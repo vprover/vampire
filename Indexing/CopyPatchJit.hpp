@@ -69,11 +69,14 @@ struct JitExecContext {
   void*            ssLookupFunc;      // [rbp + 184] (C helper: binary search over ss values[]/targets[])
   void*            ssDispatchStub;    // [rbp + 192] (shared JIT stub entered from 16-byte SS landing stubs)
   uint8_t          bailout;           // [rbp + 200] out: hard code budget hit
-  uint8_t          deopt;             // [rbp + 201] out: a cold (untiered)
-                                      //   block was reached; ctx->op says
-                                      //   where the interpreter resumes
-  uint8_t          _pad2[6];          // alignment
+  uint8_t          _pad2[7];          // alignment ([rbp + 201..207])
   void*            exitHandler;       // [rbp + 208] trampoline epilogue
+  //  Per-invocation accumulator for the block-entry weighted op count: every
+  //  compiled block HEAD adds its own length here, so one add per block entry
+  //  stands in for emitOpsExecInc's 13 bytes on every op. Drained into the
+  //  global counters by recordBlockOps after the trampoline returns, exactly
+  //  as btPops is. JIT_RATE_COUNTERS only.
+  size_t           blockOps;          // [rbp + 216] (out: sum of block lengths over entries)
 };
 
 static_assert(offsetof(JitExecContext, ftData)           ==  0, "");
@@ -102,8 +105,8 @@ static_assert(offsetof(JitExecContext, btPops)           == 176, "");
 static_assert(offsetof(JitExecContext, ssLookupFunc)     == 184, "");
 static_assert(offsetof(JitExecContext, ssDispatchStub)   == 192, "");
 static_assert(offsetof(JitExecContext, bailout)          == 200, "");
-static_assert(offsetof(JitExecContext, deopt)            == 201, "");
 static_assert(offsetof(JitExecContext, exitHandler)      == 208, "");
+static_assert(offsetof(JitExecContext, blockOps)         == 216, "");
 
 
 // --------------------------------------------------------------------------
@@ -113,11 +116,22 @@ struct StencilHole {
   enum Kind : uint8_t {
     ALT_PTR,         // 8 bytes: CodeOp* alternative (for jmpAlt; site head is bindable)
     ALT_PTR_PUSH,    // 8 bytes: CodeOp* alternative (for pushAlt)
-    FUNCTOR_IMM32,   // 4 bytes: functor/header number
+    FUNCTOR_IMM32,   // 4 bytes: functor/header number. Unused since CHECK_FUN
+                     //   moved to the fused compare below; kept so the older
+                     //   stencil can be reinstated without renumbering.
+    //  4 bytes each: (functor << ENTRY_TAG_BITS) | FUN, and the same with
+    //  FUN_UNEXPANDED. Compared against the whole low 32 bits of a
+    //  FlatTerm::Entry in ONE instruction. Exactly equivalent to the old
+    //  extract-tag/compare + extract-functor/compare pair, because the tag is
+    //  Entry bits 0-2, _number is bits 3-31, and the old sequence already
+    //  discarded bits 32-63. See compileStencilCheckFun.
+    FUN_TAGGED_IMM32,
+    FUN_UNEXP_TAGGED_IMM32,
     VAR_BYTE_OFS,    // 4 bytes: var * sizeof(TermList)  (multiple sites)
     GROUND_TERM_PTR, // 8 bytes: Term* for CHECK_GROUND_TERM
     OP_IMM_PTR,      // 8 bytes: CodeOp* for reading _content/writing op
     NEXT_REL32,      // 4 bytes: rel32 jump to next stencil (patched at layout)
+    BLOCK_LEN_IMM32, // 4 bytes: this block's op count, for the head counter
   };
   Kind     kind;
   uint16_t offset;  // byte offset within stencil bytes
@@ -154,29 +168,21 @@ public:
    *  JitExecContext into the global JITSTATS counters. Called from
    *  Matcher::executeMachineCode after the trampoline returns. */
   static void recordBtPops(size_t n);
+  /** Accumulate the per-invocation block-entry weighted op count read back from
+   *  the JitExecContext. Same contract as recordBtPops: called from
+   *  Matcher::executeMachineCode after the trampoline returns. */
+  static void recordBlockOps(size_t n);
   /** Count one soft-budget refusal (a JIT entry declined because this tree
    *  has emitted its full code budget). Called from CodeTree. */
   static void recordBudgetStop();
   static void recordBudgetStopLive();
   static bool budgetFixOn();
 
-  //  ---- tiered compilation ---------------------------------------------
-  //  A block is emitted only once it has been entered JIT_TIER_THRESHOLD
-  //  times; below that, lazyCompileBlock hands back deoptStub() and the
-  //  match continues in the interpreter. On HWV069+1, 72% of emitted bytes
-  //  belong to blocks that are entered once and never sampled again.
-  /** Bump and return this block's entry count (keyed on its first op). */
-  static unsigned noteBlockEntry(const void* firstOp);
   //  Block-base bookkeeping. CodeOp::_mcode is NOT a reliable block base: the
   //  out-of-line patch path repoints a head's _mcode at a standalone copy.
   static void* blockBase(const void* firstOp);
   static void forgetBlockBase(const void* firstOp);
-  static void forgetBlockEntries(const void* firstOp);
 
-  /** Address of the shared deopt stub, reachable from the static helpers that
-   *  emitted code calls into. One exec region per process means one stub. */
-  static void* _deoptStubAddr;
-  static void recordTierDeopt();
   static void recordEntryNotHead();
   static void recordBackptrPeak(size_t liveEntries);
   static void recordBackptrSet();
@@ -184,9 +190,6 @@ public:
   static void recordBackptrCheck();
   static void recordBackptrMismatch();
   static void recordEmptyTree();
-  static void recordDeoptNullOp();
-  static void recordTierCompile();
-  static bool deoptAllowed();
 
     //  Re-emission of a block whose op acquired an alternative late (JIT_REEMIT).
   static bool     reemitOn();
@@ -198,6 +201,13 @@ public:
   static void     noteReemitNoReferrer();
   static void     noteReemitBlock(size_t bytes);
   static size_t reemitBlockOpCap();
+  //  T2a residency probe: dead padding per emitted block, past the backtrack
+  //  stub where nothing jumps. JIT_PAD_BYTES (fixed) and JIT_PAD_PCT (share of
+  //  the block's own size) - 0 by default, so an unset environment is today's
+  //  behaviour. See the comment above padBytesFixed in the .cpp for why it
+  //  cannot live inside a stencil.
+  static size_t padBytesFixed();
+  static size_t padBytesPct();
   static void   noteReemitTooBig();
 
   // Non-copyable
@@ -218,10 +228,6 @@ public:
   TrampolineFunc trampoline() const { return _trampoline; }
 
   void* backtrackHandler() const { return _backtrackHandler; }
-  /** Entered when lazyCompileBlock declines to compile a cold block: saves the
-   *  register file into the context and leaves through the trampoline's exit,
-   *  so the interpreter can pick the match up exactly where the JIT left it. */
-  void* deoptStub() const { return _deoptStub; }
   void* successHandler()   const { return _successHandler; }
 
   void initContext(JitExecContext& ctx) const {
@@ -237,7 +243,6 @@ public:
     ctx.ssLookupFunc     = reinterpret_cast<void*>(&ssLookupHelper);
     ctx.ssDispatchStub   = _ssDispatchStub;
     ctx.bailout          = 0;
-    ctx.deopt            = 0;
     ctx.exitHandler      = _exitHandler;
   }
 
@@ -313,17 +318,16 @@ public:
 
 private:
   void compileTrampoline();
-  void compileStencilCheckFun(bool hasAlt);
-  void compileStencilCheckGroundTerm(bool hasAlt);
-  void compileStencilAssignVar(bool hasAlt);
-  void compileStencilCheckVar(bool hasAlt);
-  void compileStencilSuccessOrFail(bool hasAlt);
-  void compileStencilLitEnd(bool hasAlt);
+  void compileStencilCheckFun(bool hasAlt, bool isHead);
+  void compileStencilCheckGroundTerm(bool hasAlt, bool isHead);
+  void compileStencilAssignVar(bool hasAlt, bool isHead);
+  void compileStencilCheckVar(bool hasAlt, bool isHead);
+  void compileStencilSuccessOrFail(bool hasAlt, bool isHead);
+  void compileStencilLitEnd(bool hasAlt, bool isHead);
   void compileExpandStub();
   void compileLazyCompileStub();
   void compileBindJmpAltStub();
   void compileSsDispatchStub();
-  void compileDeoptStub();
   void emitSsDispatchTail(void* asm_ptr);
 
   void emitPushAlt(void* assembler_ptr, Stencil& s, size_t baseOffset, bool hasAlt);
@@ -381,7 +385,13 @@ private:
   void  ensureSlabSpace(size_t size);
 
   bool _initialized = false;
-  Stencil _stencils[2][7];
+  //  [hasAlt][isHead][instruction]. The isHead dimension carries the
+  //  block-head counter INSIDE the stencil, which is why it is a variant
+  //  rather than a prologue prepended in emitBlock: _mcode stays the stencil
+  //  base, so _altPatchOfs[0..2] (stencil-relative, read as _mcode + ofs by
+  //  patchAlternative) and _altPatchOfs[3] (offset to the successor) remain
+  //  correct with no arithmetic anywhere. Compiled once at initialize().
+  Stencil _stencils[2][2][7];
 
   TrampolineFunc _trampoline = nullptr;
 
@@ -398,7 +408,6 @@ private:
   void* _lazyCompileStub = nullptr;
   void* _bindJmpAltStub = nullptr;
   void* _ssDispatchStub = nullptr;
-  void* _deoptStub   = nullptr;
   void* _exitHandler = nullptr;   // trampoline's epilogue, target of the above
   void* _bailoutHandler = nullptr;
 

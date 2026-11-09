@@ -32,6 +32,7 @@
 #include "CodeTree.hpp"
 #include "CopyPatchJit.hpp"
 
+
 #define GROUND_TERM_CHECK 0
 
 #undef RSTAT_COLLECTION
@@ -657,9 +658,13 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::execute()
 //  Hand the JIT's parked backtrack entries to the interpreter.
 //
 //  The two engines share the entry shape - {tp, CodeOp*}, i.e. BTPoint - so
-//  this is a copy with no translation. That is what makes deopt cheap, and it
-//  is also why forgetting to call it fails SILENTLY rather than crashing:
-//  there is nothing to validate, so the entries are simply never read.
+//  this is a copy with no translation, and it is also why forgetting to call
+//  it fails SILENTLY rather than crashing: there is nothing to validate, so
+//  the entries are simply never read.
+//
+//  Reached only from the soft-budget path. A retrieval refused entry to JIT
+//  code mid-match still owns live entries in _jitBtBuf, and the interpreter it
+//  falls back to reads btStack.
 template<bool removing, bool checkRange, bool higherOrder>
 void CodeTree::Matcher<removing, checkRange, higherOrder>::handBacktrackStateToInterpreter()
 {
@@ -669,7 +674,6 @@ void CodeTree::Matcher<removing, checkRange, higherOrder>::handBacktrackStateToI
       btStack.push(*p);
     }
     _jitBtCursor = _jitBtBuf;
-    _deopted     = true;
   }
 }
 
@@ -689,31 +693,18 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
     case CopyPatchJit::JitMode::TermOnly:   if ( tree->_clauseCodeTree) { return execute(); } break;
     case CopyPatchJit::JitMode::Both:       break;
   }
-  //  Soft code budget: refuse to enter JIT code once the process has emitted
-  //  enough. Compilation is only ever triggered from inside JIT execution, so
-  //  this single check bounds the JIT's memory; from here the tree runs
-  //  interpreted and the proof search continues normally.
-  //
-  //  THE INTERPRETER MUST BE HANDED ANY LIVE JIT BACKTRACK STATE FIRST.
-  //  Three states reach this point and only the third is unsafe:
-  //
-  //    fresh                 the retrieval has not started. init() sets the
-  //                          cursor to the base four lines after setting
-  //                          fresh, so nothing is parked.
-  //    _deopted              the previous call already migrated into btStack
-  //                          and reset the cursor, in
-  //                          handBacktrackStateToInterpreter().
-  //    neither, and the      the previous call returned from INSIDE JIT code
-  //    cursor is off base    having yielded a match, with alternatives parked
-  //                          in _jitBtBuf. A bare `return execute()` here
-  //                          makes the interpreter backtrack against an EMPTY
-  //                          btStack; backtrack() then advances to the next
-  //                          query literal and every parked alternative is
-  //                          silently dropped.
+  // Soft code budget: refuse to enter JIT code once the process has emitted
   if (CopyPatchJit::outOfBudget()) {
     CopyPatchJit::recordBudgetStop();
     if constexpr (!removing && !checkRange) {
-      if (!fresh && !_deopted && _jitBtCursor != _jitBtBuf) {
+      if (fresh) {
+        //  A NEW retrieval that is already over budget. Nothing in _jitBtBuf
+        //  belongs to it: the cursor may still carry entries from an earlier
+        //  retrieval that was abandoned mid-way, because the only thing that
+        //  resets it is the `fresh` branch on the JIT path below, which is
+        //  past this point and unreachable once the budget is spent.
+        _jitBtCursor = _jitBtBuf;
+      } else if (_jitBtCursor != _jitBtBuf) {
         CopyPatchJit::recordBudgetStopLive();
         if (CopyPatchJit::budgetFixOn()) { handBacktrackStateToInterpreter(); }
       }
@@ -745,34 +736,6 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
     _jitBtCursor = _jitBtBuf;
   }
 
-  //  if constexpr because for `removing` matchers btStack holds BTPointRemoving
-  //  rather than BTPoint. Those never reach JIT code (the constexpr fallback
-  //  at the top of this function returns first), but the body is still
-  //  instantiated for every template argument, so the guard is required.
-  if constexpr (!removing && !checkRange) {
-    if (_deopted) {
-      //  The previous call ended in the interpreter, so the backtrack state
-      //  lives in btStack. Move it back so JIT code can own it again - the
-      //  exact inverse of handBacktrackStateToInterpreter(), and safe for the
-      //  same reason (both sides are BTPoints).
-      //
-      //  This is what lets cold blocks warm up: each call that reaches one
-      //  counts it, rather than the first deopt silencing the counter forever.
-      size_t need = btStack.size();
-      if (static_cast<size_t>(_jitBtEnd - _jitBtBuf) < need) {
-        size_t cap = static_cast<size_t>(_jitBtEnd - _jitBtBuf);
-        while (cap < need) { cap *= 2; }
-        _jitBtBuf = static_cast<BTPoint*>(realloc(_jitBtBuf, cap * sizeof(BTPoint)));
-        _jitBtEnd = _jitBtBuf + cap;
-      }
-      for (size_t i = 0; i < need; i++) { _jitBtBuf[i] = btStack[i]; }
-      _jitBtCursor = _jitBtBuf + need;
-      btStack.reset();
-      _deopted = false;
-      //  fresh is false here, so the trampoline is entered with ctx->op set
-      //  below and resumes exactly where the interpreter stopped.
-    }
-  }
 
   if (!_jitCtx) {
     _jitCtx = malloc(sizeof(JitExecContext));
@@ -808,13 +771,12 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
   ctx->op       = op;
   ctx->matched  = 0;
   ctx->btPops   = 0;
+  ctx->blockOps = 0;
   ctx->bailout  = 0;
-  ctx->deopt    = 0;
 
   jitFn(ctx);
-#ifdef JIT_RATE_COUNTERS
   CopyPatchJit::recordBtPops(ctx->btPops);
-#endif
+  CopyPatchJit::recordBlockOps(ctx->blockOps);
 
   if (ctx->bailout) {
     // The HARD code budget was hit inside JIT-called code, which cannot throw
@@ -835,38 +797,12 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
 
   //  The trampoline's total-fail handler can advance to the next query
   //  literal inside a single call, recomputing ftData in a register. Refresh
-  //  the member before anything else reads it - in particular before the
-  //  deopt path below hands the match to the interpreter, which would
-  //  otherwise carry on matching against the previous literal's flat term.
+  //  the member before anything else reads it, or a later read carries on
+  //  matching against the previous literal's flat term.
   if (linfoCnt > 0 && curLInfo < linfoCnt) {
     ft = linfos[curLInfo].ft;
   }
 
-  //  Guarded by if constexpr because for `removing` matchers btStack holds
-  //  BTPointRemoving rather than BTPoint. Those never reach JIT code (the
-  //  constexpr fallback at the top returns first), but the body is still
-  //  instantiated for every template argument.
-  //
-  //  This MUST come after the read-back above: if the JIT grew the backtrack
-  //  buffer during the call, expandBtBufferHelper realloc'd it and only
-  //  ctx->btBase is current - walking from a stale _jitBtBuf would read freed
-  //  memory. curLInfo matters for the same reason (the total-fail handler
-  //  advances it in the context, not in the member).
-  if constexpr (!removing && !checkRange) {
-    if (ctx->deopt) {
-      if (!op) { CopyPatchJit::recordDeoptNullOp(); }
-      //  A cold block was reached: hand this CALL to the interpreter.
-      //
-      //  Deopt is per call, not per matcher. Making it permanent is
-      //  self-defeating: the entry counter only rises inside
-      //  lazyCompileBlock, which is only reached from JIT code, so a matcher
-      //  that never returns to JIT code never makes anything hot. Measured,
-      //  that collapsed HWV069+1 from 113 MB of emitted code to 0.23 MB.
-      handBacktrackStateToInterpreter();   //  also sets _deopted
-      fresh = true;   //  resume AT op instead of backtracking away from it
-      return execute();
-    }
-  }
 
   if (ctx->matched) { _matched = true; return true; }
   _matched = false;
@@ -889,7 +825,6 @@ void CodeTree::Matcher<removing, checkRange, higherOrder>::init(CodeTree* tree_,
 
   fresh=true;
   _matched=false;
-  _deopted=false;
   curLInfo=0;
 
   bindings.ensure(tree->_maxVarCnt);
@@ -1811,14 +1746,6 @@ void CodeTree::incTimeStamp()
 
 //////////////// JIT-delegating to CopyPatchJit ////////////////////
 
-//  Tiered compilation: emit a block only once it has been entered this many
-//  times. 1 reproduces the old always-compile behaviour and is the transparency
-//  gate; 2 skips blocks entered exactly once, which is 72% of the emitted bytes
-//  on HWV069+1.
-#ifndef JIT_TIER_THRESHOLD
-#define JIT_TIER_THRESHOLD 2
-#endif
-
 void* CodeTree::lazyCompileBlock(CodeOp* firstOp)
 {
   if (!firstOp || firstOp->_mcode) return firstOp ? firstOp->_mcode : nullptr;
@@ -1833,21 +1760,10 @@ void* CodeTree::lazyCompileBlock(CodeOp* firstOp)
     return firstOp->_mcode;
   }
 
-#if JIT_TIER_THRESHOLD > 1
-    if (CopyPatchJit::noteBlockEntry(firstOp) < JIT_TIER_THRESHOLD
-      && CopyPatchJit::deoptAllowed()) {
-    //  Too cold to be worth emitting. Return the deopt stub - NOT nullptr,
-    //  which every caller reads as "no alternative" and would silently drop
-    //  a branch. _mcode is deliberately left null so the next entry comes
-    //  back through here and the count keeps rising.
-    CopyPatchJit::recordTierDeopt();
-    void* st = _cpJit->deoptStub();
-    return st;
-  }
-  CopyPatchJit::recordTierCompile();
-#endif
 
   jitBlock(firstOpToCodeBlock(firstOp));
+
+
   return firstOp->_mcode;
 }
 
@@ -1859,8 +1775,6 @@ void CodeTree::jitBlock(CodeBlock* block)
 
 void CodeTree::jitSearchStruct(SearchStruct* ss)
 {
-  // static int count = 0;
-  // fprintf(stderr, "jitSearchStruct %d\n", ++count);
   _cpJit->initialize();
   _cpJit->emitSearchStruct(ss);
 }
@@ -1878,10 +1792,6 @@ void CodeTree::freeJitBlock(CodeBlock* block)
       (*block)[i]._mcode = nullptr;
     }
   }
-  //  Unconditional, and deliberately outside the `if`: a block that was never
-  //  compiled still accumulated entry counts on its way to the threshold, and
-  //  those must not outlive it either.
-  CopyPatchJit::forgetBlockEntries(&(*block)[0]);
 }
 
 void CodeTree::freeJitSearchStruct(SearchStruct* ss)

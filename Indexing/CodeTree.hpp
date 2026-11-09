@@ -453,10 +453,6 @@ public:
     /** the matcher object is initialized but no execution of code was done yet */
     bool fresh;
     bool _matched;
-    /** Set once a match has been handed from JIT code back to the interpreter
-     *  (a cold block was reached). From then on this matcher's backtrack state
-     *  lives in btStack, so it must keep using execute(). */
-    bool _deopted = false;
 
     /** Stack containing backtracking points */
     Stack<std::conditional_t<removing,BTPointRemoving,BTPoint>> btStack;

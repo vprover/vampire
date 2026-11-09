@@ -27,6 +27,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <unordered_map>
+#include <x86intrin.h>   // __rdtsc, JIT_EMIT_TIMING only
 
 #ifdef __linux__
   #include <sys/mman.h>
@@ -89,12 +90,6 @@ struct JitStats {
   size_t slabsMapped = 0, slabBytes = 0;
   size_t jitInstances = 0;     // CodeTrees that JIT-compiled in this run (1 on UEQ, 2 on FOF)
 
-  //  tiered compilation
-  size_t tierDeopts = 0;       // entries into a block too cold to compile
-  size_t tierCompiled = 0;     // blocks that reached the threshold and were emitted
-  size_t deoptViaLazy = 0;     // deopts resolved through lazyCompileHelper
-  size_t deoptViaBind = 0;     // deopts resolved through bindJmpAltHelper (site left unbound)
-                               //   invariant: deoptViaLazy + deoptViaBind == tierDeopts
   size_t reemitQueued = 0;     // blocks queued for re-emission on a late alternative
   size_t reemitBlocks = 0;     // blocks actually re-emitted
   size_t reemitOps = 0;        // OPS re-emitted by the queue (not bytes)
@@ -123,13 +118,69 @@ struct JitStats {
                                // entries that had to be migrated
 
   //  Tripwires - all should stay 0 in a healthy run
-  size_t deoptNullOp = 0;      // deopt with ctx->op unset: interpreter resumes at a stale op
+  size_t funcTooWide = 0;      // functor >= 2^29, so (functor << 3) wraps out of
+                               //   the low 32 bits and the fused CHECK_FUN
+                               //   compare could alias a DIFFERENT functor.
+                               //   Unrepresentable in Entry::_number too, so
+                               //   such an op could never match before either.
   size_t bindBadSite = 0;      // site head bytes unexpected: refused to patch
   size_t patchBadSite = 0;     // patchAlternative met unexpected head bytes: refused
   size_t budgetBailouts = 0;   //HARD budget aborted a match mid-flight
 
   // trampoline instrumentation
   size_t btPops = 0;           // backtrack-stack pops resumed by the bt handler
+  size_t opsExec = 0;          // entries into a compiled op. JIT_RATE_COUNTERS only.
+  size_t blockOps = 0;         // sum of block lengths over block-HEAD entries.
+                               //   The cheap stand-in for opsExec: 11 bytes per
+                               //   block instead of 13 per op. JIT_RATE_COUNTERS
+                               //   only. See emitBlockHeadCounter.
+                               //   The ONLY counter that measures how much
+                               //   COMPILED code runs: everything else is image
+                               //   size or uncompiled-path traffic (lazy
+                               //   compiles, binds). ops_exec/emit_bytes is
+                               //   the density gate's proxy and ops_exec/bt_pops
+                               //   the fingerprint-pruning headroom metric
+                               //   (cost analysis 39.6).
+
+  //  ASSIGN_VAR case split. Which of the stencil's two resident cases actually
+  //  runs, counted per execution. JIT_PATH_PROBE only - a throwaway instrument,
+  //  13 bytes at each of two sites per op. See emitAvarProbe.
+  size_t avarVarCase = 0;      // ft[tp] tagged VAR: the ~36-byte path
+  size_t avarFunCase = 0;      // ft[tp] tagged FUN: the ~33-byte path
+
+  //  Per-kind ENTRY counts, indexed by CodeTree instruction. JIT_PATH_PROBE
+  //  only. The byte table (bytes_cfun, bytes_avar, ...) says where the IMAGE
+  //  is; this says where the EXECUTED INSTRUCTIONS are, and those are not the
+  //  same distribution - ASSIGN_VAR is 96.2% of HWV057+1's bytes but only
+  //  ~7% of its retrieval instructions. Needed to decide which stencil a
+  //  variant should target. See emitKindExecInc.
+  size_t execByKind[7] = {0};
+
+  //  CHECK_FUN path distribution. JIT_PATH_PROBE only.
+  //
+  //  WHY. CHECK_FUN is 71-90% of stencil instructions on three of the four
+  //  gate problems, and the fused tag+functor compare that would cut its hot
+  //  path from 14 instructions to 6 is only worth anything if that path is
+  //  what actually runs. These two make the split exact:
+  //
+  //    successes      = execByKind[CHECK_FUN] - cfunMismatch
+  //    fast successes = successes - cfunExpand
+  //
+  //  If cfunMismatch dominates, the 14-instruction path is not hot and the
+  //  whole estimate is wrong. If cfunExpand is large, the out-of-line slow
+  //  path would itself be hot and the fusion is a regression.
+  size_t cfunMismatch = 0;     // tag not FUN/FUN_UNEXPANDED, or functor differs
+  size_t cfunExpand = 0;       // matched, but FUN_UNEXPANDED: took the expand call
+  size_t cfunFunctorMiss = 0;  // of the mismatches, the ones that got PAST the tag
+                               //   check and failed on the functor. So:
+                               //     functor mismatches = cfunFunctorMiss   (~11 instrs)
+                               //     tag mismatches     = cfunMismatch - cfunFunctorMiss
+                               //                                        (~8 instrs)
+                               //   The split decides what a fused tag+functor
+                               //   compare is worth: it takes the 11-instruction
+                               //   case to 5 and the 8-instruction case to 5, so
+                               //   the win is 6 per functor miss and only 3 per
+                               //   tag miss.
 
   size_t emitOpsByKind[7] = {0};
   size_t emitBytesByKind[7] = {0};
@@ -137,6 +188,10 @@ struct JitStats {
   size_t altFirstAppear = 0;   // ops emitted null that later got an alternative
   size_t oolPatches = 0;       // out-of-line op copies installed
   size_t oolBytes = 0;         // bytes in those copies (NOT counted in emitBytes)
+  size_t padBytes = 0;         // T2a dead padding, counted INSIDE emitBytes
+                               //   because it is real emitted footprint.
+  uint64_t emitTsc = 0;        // T2b: reference cycles spent INSIDE emitBlock,
+                               //   i.e. compile-time work. JIT_EMIT_TIMING only.
   size_t oolUnreachable = 0;   // copy or successor outside +-2 GB: UNSOUND (must stay 0)
   size_t oolFailed = 0;        // could not emit the copy: UNSOUND (must stay 0)
   size_t altLostPatch = 0;     // late alternative with nowhere to go: UNSOUND (must stay 0)
@@ -241,6 +296,49 @@ static size_t reemitMaxOps()
   return n;
 }
 
+//  ---- T2a: the residency probe -------------------------------------------
+//
+//  Dead padding appended to every emitted block, PAST the backtrack stub, where
+//  nothing ever jumps. The point is to vary the image's SIZE while holding the
+//  search and the instruction count exactly constant, so that any cputime delta
+//  is residency cost and nothing else - cost analysis 37.6 attributes 82% of the
+//  deficit to outside the code tree and names no mechanism, and this prices the
+//  footprint half of that directly.
+//
+//  WHY PAST THE STUB, and not inside the head stencil variant. A stencil's
+//  trailing jump to its successor is ELIDED by findTrailingNextOfs when the
+//  successor immediately follows. Padding inside a stencil pushes the successor
+//  away, the elision stops firing, and every block gains an executed jump - so
+//  the instruction count moves and the experiment loses its only control. Past
+//  the stub, nothing notices: emitBlock's two stub expressions are
+//  `buf + totalSize - BT_STUB_SIZE`, so allocating totalSize + pad leaves them
+//  correct and the padding occupies [totalSize, totalSize + pad).
+//
+//  Filled with 0xCC (int3), not zeros, so that if control ever does reach it the
+//  process traps immediately instead of executing whatever zeros decode to.
+//
+//  JIT_PAD_BYTES=N   fixed N bytes per block
+//  JIT_PAD_PCT=N     N per cent of the block's own size, so 100 doubles the
+//                    image while leaving every instruction identical
+//  Both compose. Default 0, so an unset environment is today's behaviour.
+size_t CopyPatchJit::padBytesFixed()
+{
+  static const size_t n = [] {
+    const char* s = std::getenv("JIT_PAD_BYTES");
+    return s ? strtoull(s, nullptr, 10) : size_t(0);
+  }();
+  return n;
+}
+
+size_t CopyPatchJit::padBytesPct()
+{
+  static const size_t n = [] {
+    const char* s = std::getenv("JIT_PAD_PCT");
+    return s ? strtoull(s, nullptr, 10) : size_t(0);
+  }();
+  return n;
+}
+
 void CopyPatchJit::printJitStats(std::ostream& out)
 {
   const JitStats& s = g_jitStats;
@@ -248,13 +346,13 @@ void CopyPatchJit::printJitStats(std::ostream& out)
   out << "% JITSTATS"
       << " emit_blocks=" << s.emitBlocks
       << " emit_bytes=" << s.emitBytes
+      << " pad_bytes=" << s.padBytes
+      << " emit_tsc=" << s.emitTsc
       << " emit_ops=" << s.emitOps
       << " ss_emits=" << s.ssEmits
       << " ss_bytes=" << s.ssBytes
       << " ss_lookups=" << s.ssLookups
       << " ss_found=" << s.ssFound
-      << " tier_deopts=" << s.tierDeopts
-      << " tier_compiled=" << s.tierCompiled
       << " entry_not_head=" << s.entryNotHead
       << " backptr_peak=" << s.backptrPeak
       << " backptr_removes=" << s.backptrRemoves
@@ -263,9 +361,8 @@ void CopyPatchJit::printJitStats(std::ostream& out)
       << " backptr_sets=" << s.backptrSets
       << " tree_empty=" << s.treeEmpty
       << " jit_instances=" << s.jitInstances
-      << " deopt_nullop=" << s.deoptNullOp
-      << " deopt_via_lazy=" << s.deoptViaLazy
-      << " deopt_via_bind=" << s.deoptViaBind
+      << " avar_var_case=" << s.avarVarCase
+      << " avar_fun_case=" << s.avarFunCase
       << " frees=" << s.frees
       << " patch_alt_calls=" << s.patchAltCalls
       << " patch_alt_stores=" << s.patchAltStores
@@ -280,6 +377,7 @@ void CopyPatchJit::printJitStats(std::ostream& out)
       << " unbinds=" << s.unbinds
       << " bind_unreachable=" << s.bindUnreachable
       << " bind_badsite=" << s.bindBadSite
+      << " func_too_wide=" << s.funcTooWide
       << " patch_badsite=" << s.patchBadSite
       << " exec_region_mb=" << s.execRegionMB
       << " code_budget_mb=" << (CopyPatchJit::codeBudget() >> 20)
@@ -288,6 +386,8 @@ void CopyPatchJit::printJitStats(std::ostream& out)
       << " budget_stops_live=" << s.budgetStopsLive
       << " budget_bailouts=" << s.budgetBailouts
       << " bt_pops=" << s.btPops
+      << " ops_exec=" << s.opsExec
+      << " block_ops=" << s.blockOps
       << " reemit_queued=" << s.reemitQueued
       << " reemit_blocks=" << s.reemitBlocks
       << " reemit_ops=" << s.reemitOps
@@ -315,6 +415,15 @@ void CopyPatchJit::printJitStats(std::ostream& out)
       << " ss_indirect_stubs=" << s.ssIndirectStubs;
   out << " ss_len_hist=";
   for (unsigned i = 0; i < 7; i++) out << (i ? "," : "") << s.ssLenHist[i];
+
+  //  Order matches CodeTree's instruction enum, same as the dump's nm[]:
+  //  SUCCESS_OR_FAIL, CHECK_GROUND_TERM, LIT_END, CHECK_FUN, ASSIGN_VAR,
+  //  CHECK_VAR, SEARCH_STRUCT. All zero unless built -DJIT_PATH_PROBE.
+  out << " exec_by_kind=";
+  for (unsigned i = 0; i < 7; i++) out << (i ? "," : "") << s.execByKind[i];
+  out << " cfun_mismatch=" << s.cfunMismatch
+      << " cfun_functor_miss=" << s.cfunFunctorMiss
+      << " cfun_expand=" << s.cfunExpand;
 
   out << std::endl;
 }
@@ -363,8 +472,17 @@ void CopyPatchJit::noteReemitBlock(size_t nOps)
 
 void CopyPatchJit::recordBtPops(size_t n)
 {
-  #ifdef JIT_RATE_COUNTERS
+  #if defined(JIT_RATE_COUNTERS) || defined(JIT_GATE_COUNTERS)
   g_jitStats.btPops += n;
+  #else
+    (void)n;
+  #endif
+}
+
+void CopyPatchJit::recordBlockOps(size_t n)
+{
+  #if defined(JIT_RATE_COUNTERS) || defined(JIT_GATE_COUNTERS)
+  g_jitStats.blockOps += n;
   #else
     (void)n;
   #endif
@@ -392,50 +510,6 @@ static bool budgetFixEnabled()
 
 bool CopyPatchJit::budgetFixOn() { return budgetFixEnabled(); }
 
-/*
- * Tiering: how many times a block has been entered, keyed on its first op.
- *
- * Erased by forgetBlockEntries when a block is freed, which freeJitBlock calls
- * unconditionally. Leaving an entry behind is NOT harmless: CodeBlocks are heap
- * allocations and addresses get reused, so a fresh block inheriting a dead
- * one's count crosses JIT_TIER_THRESHOLD early and is compiled before it has
- * earned it. That produced five different emit_blocks readings for the same
- * problem before the erase was added (cost analysis 28).
- */
-static std::unordered_map<const void*, unsigned> g_blockEntries;
-
-unsigned CopyPatchJit::noteBlockEntry(const void* firstOp)
-{ return ++g_blockEntries[firstOp]; }
-
-//  Erase a freed block's tier count.
-//
-//  Without this, the entry survives the block and a later CodeBlock allocated
-//  at the same heap address inherits it, crossing JIT_TIER_THRESHOLD early.
-//  Erasing is also the semantically correct choice: a freshly allocated block
-//  should earn its own compilation, not inherit a dead block's credit.
-void CopyPatchJit::forgetBlockEntries(const void* firstOp)
-{
-  g_blockEntries.erase(firstOp);
-}
-
-
-bool CopyPatchJit::deoptAllowed()
-{
-  static const size_t limit = [] {
-    const char* s = std::getenv("JIT_DEOPT_LIMIT");
-    return s ? strtoull(s, nullptr, 10) : ~size_t(0);
-  }();
-  static size_t seen = 0;
-  return ++seen <= limit;
-}
-
-//  The two helpers below are static (they are called from emitted code), so
-//  they cannot reach _deoptStub through an instance. There is one exec-code
-//  region per process, hence one deopt stub; cache its address here when it is
-//  compiled.
-void* CopyPatchJit::_deoptStubAddr = nullptr;
-
-void CopyPatchJit::recordTierDeopt()   { g_jitStats.tierDeopts++; }
 void CopyPatchJit::recordEntryNotHead()   { g_jitStats.entryNotHead++; }
 void CopyPatchJit::recordBackptrPeak(size_t liveEntries)
 { if (liveEntries > g_jitStats.backptrPeak) g_jitStats.backptrPeak = liveEntries; }
@@ -444,8 +518,6 @@ void CopyPatchJit::recordBackptrCheck()    { g_jitStats.backptrChecks++; }
 void CopyPatchJit::recordBackptrMismatch() { g_jitStats.backptrMismatch++; }
 void CopyPatchJit::recordBackptrSet() { g_jitStats.backptrSets++; }
 void CopyPatchJit::recordEmptyTree()  { g_jitStats.treeEmpty++; }
-void CopyPatchJit::recordDeoptNullOp()       { g_jitStats.deoptNullOp++; }
-void CopyPatchJit::recordTierCompile() { g_jitStats.tierCompiled++; }
 
 void CopyPatchJit::setCodeBudget(size_t bytes)
 {
@@ -456,8 +528,8 @@ void CopyPatchJit::setCodeBudget(size_t bytes)
   size_t b = bytes ? bytes : CODE_BUDGET_DEFAULT;
 
   //  JIT_BUDGET_LIMIT=<bytes> lowers the soft budget far enough that the
-  //  crossing is reachable on a gate problem in seconds, exactly as
-  //  JIT_DEOPT_LIMIT made the deopt paths reachable
+  //  crossing is reachable on a gate problem in seconds, so the budget-stop
+  //  and migration paths can be exercised without a 2 GB image
   static const size_t envLimit = [] {
     const char* s = std::getenv("JIT_BUDGET_LIMIT");
     return s ? strtoull(s, nullptr, 10) : size_t(0);
@@ -509,20 +581,10 @@ void* CopyPatchJit::lazyCompileHelper(JitExecContext* ctx, CodeTree::CodeOp* alt
     return nullptr;
   }
   g_jitStats.lazyCompiles++;
-  void* res = tree->lazyCompileBlock(alt);
-  //  Compare against THIS tree's stub, not the static _deoptStubAddr: every
-  //  CodeTree owns a CopyPatchJit and each compiles its own deopt stub, so the
-  //  static names only the last one to initialize. lazyCompileBlock returns
-  //  tree->_cpJit->deoptStub(), so with two live trees the old test silently
-  //  failed and ctx->op was never set.
-  if (res == tree->_cpJit->deoptStub()) {
-    //  The block was too cold to compile, so the caller is about to jump into
-    //  the deopt stub. That stub saves the register file but cannot know which
-    //  op the interpreter should resume at, only we do.
-    g_jitStats.deoptViaLazy++;
-    ctx->op = alt;
-  }
-  return res;
+  //  Unconditional: lazyCompileBlock always compiles and always returns real
+  //  code (or nullptr for a null op), so there is no cold-block return value to
+  //  test for and no interpreter resume point to record here.
+  return tree->lazyCompileBlock(alt);
 }
 
 /*
@@ -552,16 +614,6 @@ void* CopyPatchJit::bindJmpAltHelper(JitExecContext* ctx, CodeTree::CodeOp* alt,
     target = tree->lazyCompileBlock(alt);
   }
   if (!target) return nullptr;
-  if (target == tree->_cpJit->deoptStub()) {   // this tree's stub - see lazyCompileHelper
-    //  Cold block: hand this dispatch to the interpreter, and do NOT bind the
-    //  site. Binding would wire a jmp rel32 straight to the deopt stub, so
-    //  this site would never consult the counter again and the block could
-    //  never become hot - the whole tiering mechanism would be dead for every
-    //  bound edge.
-    g_jitStats.deoptViaBind++;
-    ctx->op = alt;
-    return target;
-  }
   // SearchStruct alternatives are bindable too: the 16-byte landing stub is
   // emitted once and freed only when the SS is destroyed, and every
   // destruction path repoints + patchAlternatives the (single) incoming op
@@ -634,6 +686,7 @@ static constexpr uint64_t PH_GTERM    = 0xEE00'0000'0000'0001ULL;
 static constexpr uint64_t PH_OPPTR    = 0xFF00'0000'0000'0001ULL;
 // For the jmp-to-next-stencil, we use a raw rel32 placeholder:
 static constexpr int32_t  PH_NEXT32   = 0x7766'5544;
+static constexpr uint32_t PH_BLOCKLEN = 0xCC00'0001U;
 
 //  Helper: emit 'movabs rax, imm64' as 10 raw bytes (REX.W + B8 + imm)
 //  Prevents asmjit from optimizing zero values to 'xor eax,eax'
@@ -659,6 +712,213 @@ static size_t emitMovAbsRdx(Assembler& a, uint64_t val) {
   memcpy(buf + 2, &val, 8);
   a.embed(buf, 10);
   return immOfs;
+}
+
+/*
+ * emitOpsExecInc - count every entry into a compiled op. 13 bytes, and ONLY
+ * under JIT_RATE_COUNTERS.
+ *
+ * WHY. No counter in the default build measures how much COMPILED code
+ * executes; bt_pops and ss_lookups are themselves behind this flag, and
+ * everything else available is image size or traffic through the UNCOMPILED
+ * path (lazy_compiles, bind_calls). Cost analysis 39.6 measured
+ * every such proxy against the true instructions-saved-per-byte metric and all
+ * of them lagged the oracle badly at matched byte budgets, so this counter is a
+ * prerequisite for the density gate rather than an optimisation. It also gives
+ * ops_exec/bt_pops, which is how deep a failing traversal gets and therefore
+ * whether fingerprint pruning has any headroom.
+ *
+ * WHERE. At the TOP of each stencil, before anything branches, so it counts
+ * entries regardless of outcome. rax is dead on entry - the register file is
+ * rbp/r12/r13/r14/r15/rbx and everything else is scratch - and every stencil
+ * loads rax itself afterwards, so clobbering it here is free.
+ *
+ * NO HOLE NEEDED. The counter's address is known when the stencil is compiled
+ * at startup, and travels with the copied bytes, so unlike the ALT and FUNCTOR
+ * immediates this needs no patch at emission.
+ *
+ * COST. 13 bytes per op in the image and one load-modify-store per op executed.
+ * That is why it is gated: 37.1 is the record of what an unguarded increment in
+ * the backtrack handler cost, and timing runs must use a build without this.
+ */
+/*
+ * emitBlockHeadCounter - one add per BLOCK ENTRY, weighted by the block's own
+ * length, accumulating the quantity cost analysis 40's model needs without
+ * paying emitOpsExecInc's 13 bytes on every op.
+ *
+ *   add qword ptr [rbp + blockOps], <block length>
+ *   48 81 85 <disp32> <imm32>     -> 11 bytes
+ *
+ * GRP767-1 emits 2,076 blocks and 24,660 ops in 2,377,420 bytes, so 11 bytes
+ * per block head is 22,836 bytes (+0.96%) where the per-op counter costs
+ * 320,580 (+13.5%). The immediate is patched per block through a
+ * BLOCK_LEN_IMM32 hole, exactly as FUNCTOR_IMM32 is.
+ *
+ * WHY A STENCIL VARIANT RATHER THAN A PROLOGUE. Prepending these bytes in
+ * emitBlock would put them before op 0's stencil while _mcode still had to
+ * point at the block entry, and _mcode is read as the STENCIL base in two
+ * places: patchAlternative does `base + _altPatchOfs[3]` to find an op's
+ * successor, and the hasAlt variant's _altPatchOfs[0..2] are stencil-relative
+ * offsets written back through `_mcode + ofs`. Both would shift by the
+ * prologue size for op 0 only. Compiling the counter INTO a head variant
+ * leaves every one of those offsets naturally correct.
+ *
+ * WHAT IT MEASURES, and how it differs from ops_exec. It credits a block's
+ * whole length on every head entry, but a match can fail partway through and
+ * backtrack out, so it OVER-counts:
+ *
+ *     blockOps ~= ops_exec + k * bt_pops,   k in [0, max block length]
+ *
+ * Substituting into 40.1's model leaves the shape intact and moves only the
+ * backtrack coefficient:
+ *
+ *     saved ~= 15.7*ops_exec - 68*bt_pops
+ *           ~= 15.7*blockOps - (68 + 15.7k)*bt_pops
+ *
+ * so blockOps together with bt_pops carries the same information as ops_exec
+ * together with bt_pops, and the gate refits its own coefficients either way.
+ * Confirming that is the whole point of running both counters side by side
+ * under JIT_RATE_COUNTERS before either becomes unconditional.
+ *
+ * It also UNDER-counts twice, both small and both already instrumented:
+ *   - a mid-block entry skips the head (entry_not_head: 689 on SWC178+1);
+ *   - an out-of-line patched head has its first 5 bytes overwritten by the E9,
+ *     so the counter is bypassed for that block from then on
+ *     (alt_first_appear: 17 on GRP767-1 arm B, 1 on SWC178+1 - re-emission
+ *     now absorbs nearly all of these, see 35.3).
+ */
+static void emitBlockHeadCounter(Assembler& a, Stencil& s, size_t base)
+{
+//  JIT_GATE_COUNTERS: the two CHEAP counters the gate needs (this one, 11 bytes
+//  per block head, and the btPops inc in the trampoline, zero bytes per op)
+//  without emitOpsExecInc's 13 bytes on every op. Cost analysis 42 measured
+//  block_ops as the better gate at every budget at or below 10%, so this is the
+//  pair that ships; ops_exec stays rate-only for model work.
+#if defined(JIT_RATE_COUNTERS) || defined(JIT_GATE_COUNTERS)
+  size_t ofs = a.offset() - base;
+  uint8_t buf[11] = { 0x48, 0x81, 0x85 };   // REX.W ADD r/m64, imm32; [rbp+disp32]
+  uint32_t disp = static_cast<uint32_t>(offsetof(JitExecContext, blockOps));
+  memcpy(buf + 3, &disp, 4);
+  memcpy(buf + 7, &PH_BLOCKLEN, 4);
+  a.embed(buf, 11);
+  //  The hole is the 4-byte immediate, 7 bytes into the instruction.
+  s.holes.push_back({StencilHole::BLOCK_LEN_IMM32,
+                     static_cast<uint16_t>(ofs + 7)});
+#else
+  (void)a; (void)s; (void)base;
+#endif
+}
+
+static void emitOpsExecInc(Assembler& a)
+{
+#ifdef JIT_RATE_COUNTERS
+  emitMovAbsRax(a, reinterpret_cast<uint64_t>(&g_jitStats.opsExec));
+  a.inc(qword_ptr(rax));
+#else
+  (void)a;
+#endif
+}
+
+/*
+ * emitAvarProbe - which of ASSIGN_VAR's two resident cases actually runs.
+ *
+ * WHY. ASSIGN_VAR is 96.2% of HWV057+1's 62 MB image at 89.0 bytes per op.
+ * Of those bytes roughly 21 are the common tag dispatch, 36 the variable case
+ * and 33 the function case - and exactly ONE case executes per entry, selected
+ * by the query term's tag at ft[tp]. That tag is a property of the query, not
+ * of the code tree, so the choice cannot be specialised at emission time. It
+ * can be OUTLINED: keep the dispatch and the hot case in the straight-line
+ * path and move the cold one away. At ~33 bytes that is ~22 MB off HWV057+1,
+ * which is where cost analysis 38's deficit lives.
+ *
+ * But outlining the wrong case makes it worse, and nothing measured so far
+ * says which is hot. ops_avar counts EMITTED ops, not executed paths. Hence
+ * this probe.
+ *
+ * THROWAWAY. JIT_PATH_PROBE only, and deliberately NOT folded into
+ * JIT_RATE_COUNTERS: ops_exec-based model work must not shift underneath the
+ * density gate. A probe build must never be used for a byte or instruction
+ * comparison - it adds 26 bytes per ASSIGN_VAR op.
+ *
+ * REGISTER SAFETY. movabs+inc clobbers rax and the flags, nothing else, so
+ * rdx and r10 carry the binding and tp delta through untouched. Both call
+ * sites sit immediately before emitPushAlt, which the stencil already treats
+ * as clobbering rax and rcx. Placement matters in the FUNCTION case: it reads
+ * FUN_TERM_PTR from [rax + 8] and FUN_RIGHT_OFS from [rax + 16], so the probe
+ * must come AFTER those two loads or it corrupts the binding. No conditional
+ * branch reads flags between either site and the stencil's tail.
+ */
+static void emitAvarProbe(Assembler& a, size_t* counter)
+{
+#ifdef JIT_PATH_PROBE
+  emitMovAbsRax(a, reinterpret_cast<uint64_t>(counter));
+  a.inc(qword_ptr(rax));
+#else
+  (void)a; (void)counter;
+#endif
+}
+
+/*
+ * emitKindExecInc - count entries into each stencil KIND.
+ *
+ * WHY, on top of ops_exec. ops_exec is one number for all kinds, and the
+ * per-kind data that exists (ops_cfun, bytes_cfun, ...) is EMISSION counted at
+ * compile time. Neither says how many instructions each kind actually
+ * executes, and the two distributions come apart badly: ASSIGN_VAR is 96.2% of
+ * HWV057+1's image but an estimated 7% of its retrieval instructions, because
+ * 675,136 emitted ASSIGN_VAR ops are entered only 12.7M times while 15,507
+ * CHECK_FUN ops may be entered far more often each. Image share is a bad proxy
+ * for instruction share, so choosing which stencil to rewrite from the byte
+ * table alone would be choosing on the wrong axis.
+ *
+ * WHERE. Same position as emitOpsExecInc - the very top of the stencil, before
+ * anything is loaded, so rax is dead and the flags are not yet live. That
+ * position is already proven by ops_exec.
+ *
+ * THROWAWAY. JIT_PATH_PROBE only, 13 bytes per op. A probe build inflates
+ * every stencil and must never be used for a byte or instruction comparison.
+ */
+static void emitKindExecInc(Assembler& a, unsigned kind)
+{
+#ifdef JIT_PATH_PROBE
+  emitMovAbsRax(a, reinterpret_cast<uint64_t>(&g_jitStats.execByKind[kind]));
+  a.inc(qword_ptr(rax));
+#else
+  (void)a; (void)kind;
+#endif
+}
+
+/*
+ * taggedFunctorImm - the immediate behind a fused CHECK_FUN compare.
+ *
+ * ONE definition, deliberately shared by BOTH hole switches (emitBlock and
+ * emitOutOfLineOp). There are two of those switches and a previous change
+ * added a hole kind to only one of them. -Wswitch caught that, but the durable
+ * fix is to keep the logic itself in a single place so there is nothing to
+ * forget - above all the tripwire, which would be useless if one switch had a
+ * copy without it.
+ */
+static uint32_t taggedFunctorImm(CodeTree::CodeOp& op, StencilHole::Kind kind)
+{
+  static_assert(sizeof(unsigned) == 4,
+                "Entry::_number is CHAR_BIT * sizeof(unsigned) - ENTRY_TAG_BITS wide, "
+                "so the 29 below is only right when unsigned is 32 bits");
+  constexpr uint32_t NUMBER_BITS = 32u - FlatTerm::ENTRY_TAG_BITS;   // 29
+
+  uint32_t f = static_cast<uint32_t>(op._arg());
+
+  //  TRIPWIRE. At f >= 2^29 the shift carries out of the low 32 bits and the
+  //  truncated immediate could equal a DIFFERENT functor's entry, turning a
+  //  non-match into a match - a silently gained match, with no instrument to
+  //  catch it. Such a functor is equally unrepresentable in Entry::_number, so
+  //  the op could never have matched under the old compare either, which makes
+  //  this unreachable rather than merely unlikely. Must stay 0.
+  if (f >= (1u << NUMBER_BITS)) { g_jitStats.funcTooWide++; }
+
+  const uint32_t tag = (kind == StencilHole::FUN_TAGGED_IMM32)
+                       ? static_cast<uint32_t>(FlatTerm::FUN)
+                       : static_cast<uint32_t>(FlatTerm::FUN_UNEXPANDED);
+  return (f << FlatTerm::ENTRY_TAG_BITS) | tag;
 }
 
 
@@ -963,7 +1223,6 @@ void CopyPatchJit::releaseAll() {
   _lazyCompileStub = nullptr;
   _bindJmpAltStub = nullptr;
   _ssDispatchStub = nullptr;
-  _deoptStub = nullptr;
   _exitHandler = nullptr;
   _bailoutHandler = nullptr;
   //  JitBudget::emittedTotal is deliberately NOT reset: it is the process-wide budget
@@ -986,22 +1245,29 @@ void CopyPatchJit::initialize() {
   compileLazyCompileStub();
   compileBindJmpAltStub();
   compileSsDispatchStub();
-  compileDeoptStub();
 
   //  Two variants of every stencil: [0] for ops with no alternative, [1] for
   //  ops that have one. The no-alt variant omits the pushAlt block entirely
   //  and collapses each jmpAlt site to a bare backtrack jump. emitBlock picks
   //  per op on op.alternative().
+  //  ... and two of every one of those again for the block HEAD, which
+  //  carries the block-entry counter inside the stencil. Without
+  //  JIT_RATE_COUNTERS the head variant is byte-identical to the non-head one,
+  //  so the default build pays nothing for the extra dimension beyond 14 more
+  //  Stencil objects built once here.
   for (unsigned v = 0; v < 2; v++) {
     const bool hasAlt = (v != 0);
-    compileStencilSuccessOrFail(hasAlt);
-    compileStencilCheckGroundTerm(hasAlt);
-    compileStencilLitEnd(hasAlt);
-    compileStencilCheckFun(hasAlt);
-    compileStencilAssignVar(hasAlt);
-    compileStencilCheckVar(hasAlt);
+    for (unsigned hd = 0; hd < 2; hd++) {
+      const bool isHead = (hd != 0);
+      compileStencilSuccessOrFail(hasAlt, isHead);
+      compileStencilCheckGroundTerm(hasAlt, isHead);
+      compileStencilLitEnd(hasAlt, isHead);
+      compileStencilCheckFun(hasAlt, isHead);
+      compileStencilAssignVar(hasAlt, isHead);
+      compileStencilCheckVar(hasAlt, isHead);
+    }
   }
-  // _stencils[*][SEARCH_STRUCT] is left empty-SearchStructs are handled
+  // _stencils[*][*][SEARCH_STRUCT] is left empty-SearchStructs are handled
   // differently (they're compiled individually, not via stencils).
   static bool dumped = false;
   if (!dumped && std::getenv("JIT_DUMP_STENCILS")) {
@@ -1011,16 +1277,17 @@ void CopyPatchJit::initialize() {
       "CHECK_FUN", "ASSIGN_VAR", "CHECK_VAR", "SEARCH_STRUCT"
     };
     for (unsigned v = 0; v < 2; v++)
+    for (unsigned hd = 0; hd < 2; hd++)
     for (unsigned i = 0; i < 7; i++) {
-      const Stencil& st = _stencils[v][i];
+      const Stencil& st = _stencils[v][hd][i];
       if (st.code.empty()) continue;
       int trail = -1;
       for (const auto& h : st.holes)
         if (h.kind == StencilHole::NEXT_REL32 && size_t(h.offset) + 4 == st.code.size())
           trail = static_cast<int>(h.offset);
       std::fprintf(stderr,
-        "%% STENCIL %-18s alt=%u bytes=%zu holes=%zu alt_holes=%u trailing_jmp_at=%d\n",
-        nm[i], v, st.code.size(), st.holes.size(),
+        "%% STENCIL %-18s alt=%u head=%u bytes=%zu holes=%zu alt_holes=%u trailing_jmp_at=%d\n",
+        nm[i], v, hd, st.code.size(), st.holes.size(),
         static_cast<unsigned>(st.altHoleCount), trail);
       for (size_t b = 0; b < st.code.size(); b++)
         std::fprintf(stderr, "%02x%c", st.code[b], ((b + 1) % 16) ? ' ' : '\n');
@@ -1110,10 +1377,26 @@ void CopyPatchJit::compileTrampoline() {
   a.mov(rcx, qword_ptr(r15, 8));    // alternative CodeOp*
   a.test(rcx, rcx);
   a.jz(backtrackL);                  // null entry -> keep backtracking
-  // Instrumentation: count resumed pops (splits backtrack-dispatch traffic
-  // from jmpAlt-dispatch traffic; ~1 extra instruction per pop, remove the
-  // line for pristine timing runs if desired).
+  //  Instrumentation: count resumed pops, which splits backtrack-dispatch
+  //  traffic from jmpAlt-dispatch traffic.
+  //
+  //  GUARDED, and the guard has to be here rather than only in recordBtPops.
+  //  recordBtPops' body is already behind JIT_RATE_COUNTERS, so without this
+  //  #ifdef the trampoline paid a load-modify-store on EVERY resumed backtrack
+  //  and the value was then discarded by a function compiled to nothing - dead
+  //  cost in the hottest dispatch path in the system, inside the region the
+  //  September profile put at 4.2% of samples. It also made bt_pops read 0
+  //  across the whole campaign, so backtrack rate could not be used to pick a
+  //  profiling target (cost analysis 37).
+  //
+  //  Consequence: rate work needs a -DJIT_RATE_COUNTERS build. Timing runs use
+  //  the default build and get a trampoline with one instruction fewer per pop.
+  //  Also under JIT_GATE_COUNTERS: one instruction per resumed backtrack, in
+  //  the shared handler, so no bytes per op - ~0.12% of a 20,000 Mi budget. The
+  //  gate needs it, since 42's model is two-term in block_ops and bt_pops.
+  #if defined(JIT_RATE_COUNTERS) || defined(JIT_GATE_COUNTERS)
   a.inc(qword_ptr(rbp, offsetof(JitExecContext, btPops)));
+  #endif
   a.mov(rax, qword_ptr(rcx, offsetof(CodeTree::CodeOp, _mcode)));
   a.test(rax, rax);
   a.jnz(btHaveMcode);
@@ -1468,46 +1751,6 @@ void CopyPatchJit::compileSsDispatchStub() {
 }
 
 /*
- * compileDeoptStub - the hand-back to the interpreter.
- *
- * lazyCompileBlock returns this address instead of compiling when a block has
- * not yet been entered often enough to be worth emitting (see
- * JIT_TIER_THRESHOLD). Whichever site was resolving the block - pushAlt's pop
- * path, the bind stub, the SS dispatch stub - then jumps here exactly as it
- * would to real code.
- *
- * The helper has already stored the CodeOp* to resume at in ctx->op, so all
- * this has to do is flush the two registers C++ cannot see (tp, btCursor),
- * raise the deopt flag, and leave through the trampoline's normal epilogue.
- * The backtrack stack is left exactly as it is: entries are {tp, CodeOp*},
- * i.e. BTPoints, so executeMachineCode can hand them straight to the
- * interpreter.
- *
- * Note this is entered by jmp, not call - there is no return address and
- * nothing to unwind.
- */
-void CopyPatchJit::compileDeoptStub() {
-  auto& rt = sharedRuntime();
-  CodeHolder code;
-  code.init(rt.environment(), rt.cpu_features());
-  Assembler a(&code);
-
-  a.mov(qword_ptr(rbp, offsetof(JitExecContext, tp)), r13);
-  a.mov(qword_ptr(rbp, offsetof(JitExecContext, btCursor)), r15);
-  a.mov(byte_ptr(rbp, offsetof(JitExecContext, deopt)), 1);
-  a.mov(byte_ptr(rbp, offsetof(JitExecContext, matched)), 0);
-  a.jmp(qword_ptr(rbp, offsetof(JitExecContext, exitHandler)));
-
-  auto bytes = extractCode(code);
-  void* dest = allocExec(bytes.size());
-  memcpy(dest, bytes.data(), bytes.size());
-  flushICache(dest, bytes.size());
-  _deoptStub = dest;
-  _deoptStubAddr = dest;
-  perfMapAdd(dest, bytes.size(), "jit_deopt_stub");
-}
-
-/*
  * Emits:
  *   movabs rcx, <CodeOp* alt>   ; 10 bytes-patchable
  *   test   rcx, rcx
@@ -1652,73 +1895,121 @@ void CopyPatchJit::emitNextJump(void* asm_ptr, Stencil& s, size_t base) {
   s.holes.push_back({StencilHole::NEXT_REL32, static_cast<uint16_t>(jmpOfs + 1)});
 }
 
-void CopyPatchJit::compileStencilCheckFun(bool hasAlt) {
-  Stencil& s = _stencils[hasAlt][CodeTree::CHECK_FUN];
+void CopyPatchJit::compileStencilCheckFun(bool hasAlt, bool isHead) {
+  Stencil& s = _stencils[hasAlt][isHead][CodeTree::CHECK_FUN];
   CodeHolder code;
   auto& rt = sharedRuntime();
   code.init(rt.environment(), rt.cpu_features());
   Assembler a(&code);
   size_t base = a.offset();
+  if (isHead) emitBlockHeadCounter(a, s, base);
+  emitOpsExecInc(a);
+  emitKindExecInc(a, CodeTree::CHECK_FUN);
 
-  // Load ft[tp]
-  a.lea(rax, ptr(r12, r13, 3));       // rax = &ftData[tp]
-  a.mov(r11, qword_ptr(rax));         // r11 = entry._content
+  Label fast = a.new_label();
+  Label miss = a.new_label();
 
-  // Check tag == FUN(1) or FUN_UNEXPANDED(4)
-  a.mov(rdx, r11);
-  a.and_(rdx, 7);                      // tag
-  Label tagOk = a.new_label();
-  Label notFun = a.new_label();
-  a.cmp(rdx, FlatTerm::FUN);
-  a.je(tagOk);
-  a.cmp(rdx, FlatTerm::FUN_UNEXPANDED);
-  a.jne(notFun);
-  a.bind(tagOk);
+  /*
+   *  THE FUSED COMPARE.
+   *
+   *  The old sequence was: load the entry, copy it, mask to the 3-bit tag,
+   *  compare against FUN, compare against FUN_UNEXPANDED, copy again, shift
+   *  right 3, mask to 29 bits, compare against the functor. Nine instructions
+   *  to test two fields of one word against two constants that are both known
+   *  when the stencil is patched.
+   *
+   *  WHY ONE COMPARE IS EXACTLY EQUIVALENT, not merely close. A
+   *  FlatTerm::Entry packs _tag into bits 0-2 (ENTRY_TAG_BITS == 3) and
+   *  _number into bits 3-31 (CHAR_BIT * sizeof(unsigned) - ENTRY_TAG_BITS ==
+   *  29). The old predicate was
+   *
+   *      (content & 7) in {FUN, FUN_UNEXPANDED}  &&  ((content >> 3) & 0x1FFFFFFF) == f
+   *
+   *  and BOTH terms read only bits 0-31: `and edx, 0x1FFFFFFF` is a 32-bit
+   *  operation on an already-shifted value, so original bits 32-34 land in
+   *  edx 29-31 where the mask clears them and bits 35+ are gone with the
+   *  operand size. The old code therefore already discarded bits 32-63, which
+   *  is why comparing the low 32 bits against a tagged immediate is the SAME
+   *  predicate rather than a stricter one. No assumption about the high half
+   *  is needed.
+   *
+   *  No other tag can alias: VAR is 2, FUN_RIGHT_OFS is 3, and a
+   *  FUN_TERM_PTR entry holds an 8-byte-aligned Term* so its low 3 bits are
+   *  0 - while the two immediates end in FUN(1) and FUN_UNEXPANDED(4).
+   *
+   *  The one divergence is a functor >= 2^29, where (f << 3) overflows bit 31
+   *  and the truncation wraps onto a different functor. That is also
+   *  unrepresentable in Entry::_number, so such an op could never match
+   *  before either - hence the func_too_wide TRIPWIRE at the patch site
+   *  rather than a fallback stencil.
+   *
+   *  AND IT NEEDS NO REGISTER. Because the shift and mask are gone, the
+   *  compare can take its operand straight from memory, so the fast path is
+   *  cmp / je / add and clobbers nothing but r13, where the old one clobbered
+   *  rax, r11 and rdx.
+   *
+   *  The immediate is the last 4 bytes of `cmp r/m32, imm32` whatever REX and
+   *  SIB bytes asmjit picks, so each hole offset is derived from a.offset()
+   *  rather than hardcoded - the old code hardcoded +2 for `cmp edx, imm32`.
+   */
+  a.cmp(dword_ptr(r12, r13, 3), PH_FUNC);
+  s.holes.push_back({StencilHole::FUN_TAGGED_IMM32,
+                     static_cast<uint16_t>(a.offset() - 4 - base)});
+  a.je(fast);
 
-  // Extract functor number: (content >> 3) & 0x1FFFFFFF
-  a.mov(rdx, r11);
-  a.shr(rdx, 3);
-  a.and_(edx, 0x1FFFFFFFu);
+  //  Not the expanded form. The only other entry we accept is the SAME functor
+  //  still tagged FUN_UNEXPANDED, which needs Entry::expand() run on it first.
+  a.cmp(dword_ptr(r12, r13, 3), PH_FUNC);
+  s.holes.push_back({StencilHole::FUN_UNEXP_TAGGED_IMM32,
+                     static_cast<uint16_t>(a.offset() - 4 - base)});
+  a.jne(miss);
 
-  // Compare with the functor-4-byte immediate, patchable
-  size_t funcOfs = a.offset() - base + 2;  // cmp edx, imm32 is [81 FA <imm32>]
-  a.cmp(edx, PH_FUNC);
-  Label matched = a.new_label();
-  a.je(matched);
+  //  expandEntryHelper(&ft[tp]). The address is recomputed here instead of
+  //  being carried in a register across the fast path - that is what frees the
+  //  fast path of every register but r13. This path is 7.3-25.1% of entries on
+  //  the gate problems and the cache line is already hot from the compare.
+  a.lea(rdi, ptr(r12, r13, 3));
+  //  AFTER the lea: the probe clobbers rax and the flags, and rdi (the
+  //  argument) survives it. Nothing reads rax after the call returns.
+  emitAvarProbe(a, &g_jitStats.cfunExpand);
+  a.call(qword_ptr(rbp, offsetof(JitExecContext, expandEntryFunc)));
+  a.jmp(fast);
 
   // --- Mismatch: jmpAlt ---
-  a.bind(notFun);
+  //  Both a tag mismatch and a functor mismatch now arrive here through the
+  //  same 'jne miss', so the fused stencil CANNOT separate them and
+  //  cfun_functor_miss reads 0. That split existed only to decide whether this
+  //  rewrite was worth doing; cfun_mismatch still counts every mismatch, which
+  //  is what the old-vs-fused equality test needs.
+  a.bind(miss);
+  //  Safe: this path is leaving the stencil, so every scratch register is
+  //  dead, and emitJmpAlt clobbers rax itself in the hasAlt form.
+  emitAvarProbe(a, &g_jitStats.cfunMismatch);
   emitJmpAlt(&a, s, base, hasAlt);
 
-  // --- Match: expand if needed, pushAlt, advance, fall through ---
-  a.bind(matched);
-
-  // If tag was FUN_UNEXPANDED, call expand
-  a.test(r11, 4);
-  Label noExpand = a.new_label();
-  a.jz(noExpand);
-  // call expandEntryHelper(&ft[tp])
-  a.mov(rdi, rax);
-  a.call(qword_ptr(rbp, offsetof(JitExecContext, expandEntryFunc)));
-  a.bind(noExpand);
-
+  // --- Match ---
+  //  Placed LAST so its emitNextJump is the trailing NEXT_REL32 that
+  //  findTrailingNextOfs elides for every non-final op in a block - the same
+  //  5 bytes the old layout saved. Control never falls in from 'miss': both
+  //  emitJmpAlt variants end in an unconditional jump.
+  a.bind(fast);
   emitPushAlt(&a, s, base, hasAlt);
   a.add(r13, FlatTerm::FUNCTION_ENTRY_COUNT);
   emitNextJump(&a, s, base);
 
-  // Record the functor hole
-  s.holes.push_back({StencilHole::FUNCTOR_IMM32, static_cast<uint16_t>(funcOfs)});
-
   s.code = extractCode(code);
 }
 
-void CopyPatchJit::compileStencilCheckGroundTerm(bool hasAlt) {
-  Stencil& s = _stencils[hasAlt][CodeTree::CHECK_GROUND_TERM];
+void CopyPatchJit::compileStencilCheckGroundTerm(bool hasAlt, bool isHead) {
+  Stencil& s = _stencils[hasAlt][isHead][CodeTree::CHECK_GROUND_TERM];
   CodeHolder code;
   auto& rt = sharedRuntime();
   code.init(rt.environment(), rt.cpu_features());
   Assembler a(&code);
   size_t base = a.offset();
+  if (isHead) emitBlockHeadCounter(a, s, base);
+  emitOpsExecInc(a);
+  emitKindExecInc(a, CodeTree::CHECK_GROUND_TERM);
 
   // Load ft[tp]
   a.lea(rax, ptr(r12, r13, 3));
@@ -1757,13 +2048,16 @@ void CopyPatchJit::compileStencilCheckGroundTerm(bool hasAlt) {
   s.code = extractCode(code);
 }
 
-void CopyPatchJit::compileStencilAssignVar(bool hasAlt) {
-  Stencil& s = _stencils[hasAlt][CodeTree::ASSIGN_VAR];
+void CopyPatchJit::compileStencilAssignVar(bool hasAlt, bool isHead) {
+  Stencil& s = _stencils[hasAlt][isHead][CodeTree::ASSIGN_VAR];
   CodeHolder code;
   auto& rt = sharedRuntime();
   code.init(rt.environment(), rt.cpu_features());
   Assembler a(&code);
   size_t base = a.offset();
+  if (isHead) emitBlockHeadCounter(a, s, base);
+  emitOpsExecInc(a);
+  emitKindExecInc(a, CodeTree::ASSIGN_VAR);
 
   // Load ft[tp]
   a.lea(rax, ptr(r12, r13, 3));
@@ -1782,6 +2076,10 @@ void CopyPatchJit::compileStencilAssignVar(bool hasAlt) {
   a.and_(edx, 0x1FFFFFFFu);
   a.shl(rdx, 2);
   a.or_(rdx, 1);
+
+  //  rax is dead here: the variable case reads only r11 and rdx, and pushAlt
+  //  clobbers rax regardless. See emitAvarProbe.
+  emitAvarProbe(a, &g_jitStats.avarVarCase);
 
   emitPushAlt(&a, s, base, hasAlt);
 
@@ -1811,6 +2109,10 @@ void CopyPatchJit::compileStencilAssignVar(bool hasAlt) {
   a.shr(r10, 3);
   a.and_(r10d, 0x1FFFFFFFu);          // FUN_RIGHT_OFS
 
+  //  AFTER both [rax + N] loads - see emitAvarProbe's register note. rdx holds
+  //  the Term* and r10 the tp delta; the probe touches neither.
+  emitAvarProbe(a, &g_jitStats.avarFunCase);
+
   emitPushAlt(&a, s, base, hasAlt);
 
   // Store binding (rdx and r10 survive pushAlt-only rax,rcx clobbered)
@@ -1830,13 +2132,16 @@ void CopyPatchJit::compileStencilAssignVar(bool hasAlt) {
   s.code = extractCode(code);
 }
 
-void CopyPatchJit::compileStencilCheckVar(bool hasAlt) {
-  Stencil& s = _stencils[hasAlt][CodeTree::CHECK_VAR];
+void CopyPatchJit::compileStencilCheckVar(bool hasAlt, bool isHead) {
+  Stencil& s = _stencils[hasAlt][isHead][CodeTree::CHECK_VAR];
   CodeHolder code;
   auto& rt = sharedRuntime();
   code.init(rt.environment(), rt.cpu_features());
   Assembler a(&code);
   size_t base = a.offset();
+  if (isHead) emitBlockHeadCounter(a, s, base);
+  emitOpsExecInc(a);
+  emitKindExecInc(a, CodeTree::CHECK_VAR);
 
   // Load the existing binding from bindings[var]
   {
@@ -1894,13 +2199,16 @@ void CopyPatchJit::compileStencilCheckVar(bool hasAlt) {
   s.code = extractCode(code);
 }
 
-void CopyPatchJit::compileStencilSuccessOrFail(bool hasAlt) {
-  Stencil& s = _stencils[hasAlt][CodeTree::SUCCESS_OR_FAIL];
+void CopyPatchJit::compileStencilSuccessOrFail(bool hasAlt, bool isHead) {
+  Stencil& s = _stencils[hasAlt][isHead][CodeTree::SUCCESS_OR_FAIL];
   CodeHolder code;
   auto& rt = sharedRuntime();
   code.init(rt.environment(), rt.cpu_features());
   Assembler a(&code);
   size_t base = a.offset();
+  if (isHead) emitBlockHeadCounter(a, s, base);
+  emitOpsExecInc(a);
+  emitKindExecInc(a, CodeTree::SUCCESS_OR_FAIL);
 
   // Load op._content via op pointer
   size_t opOfs = emitMovAbsRax(a, PH_OPPTR) - base;
@@ -1938,13 +2246,16 @@ void CopyPatchJit::compileStencilSuccessOrFail(bool hasAlt) {
   s.code = extractCode(code);
 }
 
-void CopyPatchJit::compileStencilLitEnd(bool hasAlt) {
-  Stencil& s = _stencils[hasAlt][CodeTree::LIT_END];
+void CopyPatchJit::compileStencilLitEnd(bool hasAlt, bool isHead) {
+  Stencil& s = _stencils[hasAlt][isHead][CodeTree::LIT_END];
   CodeHolder code;
   auto& rt = sharedRuntime();
   code.init(rt.environment(), rt.cpu_features());
   Assembler a(&code);
   size_t base = a.offset();
+  if (isHead) emitBlockHeadCounter(a, s, base);
+  emitOpsExecInc(a);
+  emitKindExecInc(a, CodeTree::LIT_END);
 
   size_t opOfsChk = emitMovAbsRax(a, PH_OPPTR) - base;
   s.holes.push_back({StencilHole::OP_IMM_PTR, static_cast<uint16_t>(opOfsChk)});
@@ -1976,7 +2287,32 @@ void CopyPatchJit::compileStencilLitEnd(bool hasAlt) {
 //    3. Record _mcode and _altPatchOfs on the CodeOp
 //
 
+//  T2b: emission work, measured rather than inferred.
+//
+//  Cost analysis 37.6 attributes 82% of the deficit to outside the code tree and
+//  names no mechanism. T2a prices the footprint half; this prices the
+//  compile-time half by timing emitBlock outright, so emit_tsc against the run's
+//  total cycles is emission's share directly.
+//
+//  rdtsc costs ~20-30 reference cycles against an emitBlock that runs hundreds
+//  to thousands, so the error is a few per cent on small blocks and negligible
+//  on large ones - fine for a share of the total, not for per-block attribution.
+//  Behind its OWN macro because it perturbs: JIT_EMIT_TIMING, not
+//  JIT_GATE_COUNTERS, which is meant to ship.
+namespace {
+struct EmitTimer {
+#ifdef JIT_EMIT_TIMING
+  uint64_t t0;
+  EmitTimer() : t0(__rdtsc()) {}
+  ~EmitTimer() { g_jitStats.emitTsc += __rdtsc() - t0; }
+#else
+  EmitTimer() {}
+#endif
+};
+}  // namespace
+
 void CopyPatchJit::emitBlock(CodeTree::CodeBlock* block) {
+  EmitTimer _emitTimer;
   ASS(_initialized);
 
   size_t nOps = block->length();
@@ -2017,7 +2353,7 @@ void CopyPatchJit::emitBlock(CodeTree::CodeBlock* block) {
     CodeTree::CodeOp& op = (*block)[i];
     unsigned instr = op._instruction();
     ASS(instr != CodeTree::SEARCH_STRUCT);
-    const Stencil& st = _stencils[variantOf(op)][instr];
+    const Stencil& st = _stencils[variantOf(op)][i == 0][instr];
     size_t sz = st.code.size();
     if (i + 1 < nOps) {
       // Elide trailing jmp if present
@@ -2030,9 +2366,17 @@ void CopyPatchJit::emitBlock(CodeTree::CodeBlock* block) {
   }
 
     // --- Phase 2: allocate contiguous executable memory ---
-  uint8_t* buf = static_cast<uint8_t*>(allocExec(totalSize));
+  //  T2a padding goes PAST the backtrack stub, so every `buf + totalSize -
+  //  BT_STUB_SIZE` below stays correct and nothing in phases 3 and 4 moves.
+  const size_t padSize = padBytesFixed() + padBytesPct() * totalSize / 100;
+  uint8_t* buf = static_cast<uint8_t*>(allocExec(totalSize + padSize));
+  if (padSize) {
+    memset(buf + totalSize, 0xCC, padSize);   // int3: trap, never execute
+    g_jitStats.padBytes += padSize;
+  }
   size_t cursor = 0;
-  g_jitStats.emitBlocks++; g_jitStats.emitBytes += totalSize; g_jitStats.emitOps += nOps;
+  g_jitStats.emitBlocks++; g_jitStats.emitBytes += totalSize + padSize;
+  g_jitStats.emitOps += nOps;
 
   //  Record the block's true base. CodeOp::_mcode is not a substitute: the
   //  out-of-line patch path in patchAlternative can repoint the HEAD's _mcode
@@ -2045,7 +2389,10 @@ void CopyPatchJit::emitBlock(CodeTree::CodeBlock* block) {
     CodeTree::CodeOp& op = (*block)[i];
     unsigned instr = op._instruction();
     const unsigned var = variantOf(op);
-    const Stencil& st = _stencils[var][instr];
+    //  i == 0 picks the head variant, which carries the block-entry counter.
+    //  MUST match phase 1's index expression exactly or the sized and written
+    //  byte counts diverge and the block is corrupt.
+    const Stencil& st = _stencils[var][i == 0][instr];
     bool isLast = (i + 1 == nOps);
  
     // Determine the trailing NEXT_REL32 offset and copy size.
@@ -2128,6 +2475,22 @@ void CopyPatchJit::emitBlock(CodeTree::CodeBlock* block) {
         case StencilHole::FUNCTOR_IMM32: {
           uint32_t functor = static_cast<uint32_t>(op._arg());
           memcpy(target, &functor, 4);
+          break;
+        }
+
+        case StencilHole::FUN_TAGGED_IMM32:
+        case StencilHole::FUN_UNEXP_TAGGED_IMM32: {
+          uint32_t imm = taggedFunctorImm(op, hole.kind);
+          memcpy(target, &imm, 4);
+          break;
+        }
+
+        case StencilHole::BLOCK_LEN_IMM32: {
+          //  The block-head counter's immediate. Only the head variant carries
+          //  this hole, so it is reached exactly when i == 0, and nOps is this
+          //  block's length - the quantity one add per entry accumulates.
+          uint32_t len = static_cast<uint32_t>(nOps);
+          memcpy(target, &len, 4);
           break;
         }
 
@@ -2267,7 +2630,12 @@ uint8_t* CopyPatchJit::emitOutOfLineOp(CodeTree::CodeOp& op, uint8_t* successor)
 {
   unsigned instr = op._instruction();
   if (instr == CodeTree::SEARCH_STRUCT) return nullptr;
-  const Stencil& st = _stencils[1][instr];
+  //  [1][0]: the full (hasAlt) NON-head variant. An out-of-line copy is
+  //  reached by an E9 written over the original op's first five bytes, which on
+  //  a head op overwrites the block-entry counter anyway, so the copy must not
+  //  carry one - it would have no BLOCK_LEN_IMM32 patch here and would corrupt
+  //  the count. The lost counting is bounded by alt_first_appear.
+  const Stencil& st = _stencils[1][0][instr];
   if (st.code.empty()) return nullptr;
 
   const size_t copySize = st.code.size();
@@ -2316,6 +2684,13 @@ uint8_t* CopyPatchJit::emitOutOfLineOp(CodeTree::CodeOp& op, uint8_t* successor)
         break;
       }
 
+      case StencilHole::FUN_TAGGED_IMM32:
+      case StencilHole::FUN_UNEXP_TAGGED_IMM32: {
+        uint32_t imm = taggedFunctorImm(op, hole.kind);
+        memcpy(target, &imm, 4);
+        break;
+      }
+
       case StencilHole::VAR_BYTE_OFS: {
         uint32_t byteOfs = static_cast<uint32_t>(op._arg() * sizeof(TermList));
         memcpy(target, &byteOfs, 4);
@@ -2331,6 +2706,24 @@ uint8_t* CopyPatchJit::emitOutOfLineOp(CodeTree::CodeOp& op, uint8_t* successor)
       case StencilHole::OP_IMM_PTR: {
         uintptr_t opPtr = reinterpret_cast<uintptr_t>(&op);
         memcpy(target, &opPtr, 8);
+        break;
+      }
+
+      case StencilHole::BLOCK_LEN_IMM32: {
+        //  Unreachable here by construction: this function copies
+        //  _stencils[1][0][instr], the NON-head variant, and only the head
+        //  variant carries this hole. Handled explicitly rather than left to a
+        //  default, so that adding a future hole kind is a compile error here
+        //  as well as in emitBlock.
+        //
+        //  Patched to 0 rather than left alone, because an unpatched immediate
+        //  keeps PH_BLOCKLEN (0xCC000001) and would add 3.4 billion to
+        //  blockOps on every entry. Zero degrades to "this copy does not
+        //  count", which is the same undercount the E9 over the original head
+        //  already causes, and is bounded by alt_first_appear.
+        ASS(false);
+        uint32_t zero = 0;
+        memcpy(target, &zero, 4);
         break;
       }
 
