@@ -20,6 +20,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "Kernel/Substitution.hpp"
@@ -124,7 +125,6 @@ struct SynthesisInferenceExtra {
   const Kernel::Literal* thenLit = nullptr;
   const Kernel::Literal* elseLit = nullptr;
 
-  bool empty() const { return !condition && !thenLit && !elseLit; }
   void output(std::ostream& out) const;
 };
 
@@ -137,12 +137,15 @@ struct LiteralInferenceExtra : ReplayableInferenceExtra {
 
 struct TwoLiteralInferenceExtra : ReplayableInferenceExtra {
   TwoLiteralInferenceExtra(const Kernel::Literal* main, const Kernel::Literal* other,
-      const Kernel::Literal* condition = nullptr, const Kernel::Literal* thenLit = nullptr,
-      const Kernel::Literal* elseLit = nullptr)
-    : literals(main, other), synthesisExtra{condition, thenLit, elseLit} {}
+      std::unique_ptr<SynthesisInferenceExtra> synthesis = nullptr)
+    : literals(main, other), synthesisExtra(std::move(synthesis)) {}
+
+  const SynthesisInferenceExtra* synthesisInformation() const override {
+    return synthesisExtra.get();
+  }
 
   LiteralPairInformation literals;
-  SynthesisInferenceExtra synthesisExtra;
+  std::unique_ptr<SynthesisInferenceExtra> synthesisExtra;
   void output(std::ostream& out) const override;
 };
 
@@ -157,14 +160,17 @@ struct RewriteInferenceExtra : ReplayableInferenceExtra {
 struct TwoLiteralRewriteInferenceExtra : ReplayableInferenceExtra {
   TwoLiteralRewriteInferenceExtra(const Kernel::Literal* main, const Kernel::Literal* other,
       Kernel::TermList lhs, Kernel::TermList target,
-      const Kernel::Literal* condition = nullptr, const Kernel::Literal* thenLit = nullptr,
-      const Kernel::Literal* elseLit = nullptr)
+      std::unique_ptr<SynthesisInferenceExtra> synthesis = nullptr)
     : literals(main, other), rewrite(lhs, target),
-      synthesisExtra{condition, thenLit, elseLit} {}
+      synthesisExtra(std::move(synthesis)) {}
+
+  const SynthesisInferenceExtra* synthesisInformation() const override {
+    return synthesisExtra.get();
+  }
 
   LiteralPairInformation literals;
   RewriteInformation rewrite;
-  SynthesisInferenceExtra synthesisExtra;
+  std::unique_ptr<SynthesisInferenceExtra> synthesisExtra;
   void output(std::ostream& out) const override;
 };
 
