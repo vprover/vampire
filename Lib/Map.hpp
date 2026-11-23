@@ -304,7 +304,9 @@ public:
   inline Entry* firstEntryForCode(unsigned code) const
   {
     ASS(_entries)
-    return _entries + (code % _capacity);
+    // the capacity is always a power of two
+    ASS_EQ(_capacity & (_capacity - 1), 0);
+    return _entries + (code & (_capacity - 1));
   } // Map::firstEntryForCode
 
   /**
