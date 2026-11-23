@@ -296,6 +296,30 @@ static size_t reemitMaxOps()
   return n;
 }
 
+//  JIT_SHORT=0 puts the 13 stencil-internal branches back on rel32, so the
+//  short image and the long image come out of ONE binary and differ in nothing
+//  else. Default (unset) is short.
+//
+static bool shortBranchesOn()
+{
+  static const bool on = [] {
+    const char* s = std::getenv("JIT_SHORT");
+    return s ? (strtoll(s, nullptr, 10) != 0) : true;
+  }();
+  return on;
+}
+
+//  sb(a) requests the short (rel8) form for the NEXT branch when the gate is
+//  on, and does nothing when it is off. The short-form request is an option
+//  the assembler consumes on the next emitted instruction, so setting it and
+//  returning the assembler is equivalent to chaining on the setter's return
+//  value, and does not depend on that return type.
+static inline Assembler& sb(Assembler& a)
+{
+  if (shortBranchesOn()) a.short_();
+  return a;
+}
+
 //  ---- T2a: the residency probe -------------------------------------------
 //
 //  Dead padding appended to every emitted block, PAST the backtrack stub, where
@@ -424,6 +448,11 @@ void CopyPatchJit::printJitStats(std::ostream& out)
   out << " cfun_mismatch=" << s.cfunMismatch
       << " cfun_functor_miss=" << s.cfunFunctorMiss
       << " cfun_expand=" << s.cfunExpand;
+
+  //  Which branch-encoding arm ran (JIT_SHORT). LAST on the line on purpose, so
+  //  a JITSTATS line from the long arm compares byte-for-byte against an older
+  //  binary's after stripping one trailing field.
+  out << " short=" << (shortBranchesOn() ? 1 : 0);
 
   out << std::endl;
 }
@@ -1910,70 +1939,43 @@ void CopyPatchJit::compileStencilCheckFun(bool hasAlt, bool isHead) {
   Label miss = a.new_label();
 
   /*
-   *  THE FUSED COMPARE.
-   *
-   *  The old sequence was: load the entry, copy it, mask to the 3-bit tag,
-   *  compare against FUN, compare against FUN_UNEXPANDED, copy again, shift
-   *  right 3, mask to 29 bits, compare against the functor. Nine instructions
-   *  to test two fields of one word against two constants that are both known
-   *  when the stencil is patched.
-   *
-   *  WHY ONE COMPARE IS EXACTLY EQUIVALENT, not merely close. A
-   *  FlatTerm::Entry packs _tag into bits 0-2 (ENTRY_TAG_BITS == 3) and
-   *  _number into bits 3-31 (CHAR_BIT * sizeof(unsigned) - ENTRY_TAG_BITS ==
-   *  29). The old predicate was
-   *
-   *      (content & 7) in {FUN, FUN_UNEXPANDED}  &&  ((content >> 3) & 0x1FFFFFFF) == f
-   *
-   *  and BOTH terms read only bits 0-31: `and edx, 0x1FFFFFFF` is a 32-bit
-   *  operation on an already-shifted value, so original bits 32-34 land in
-   *  edx 29-31 where the mask clears them and bits 35+ are gone with the
-   *  operand size. The old code therefore already discarded bits 32-63, which
-   *  is why comparing the low 32 bits against a tagged immediate is the SAME
-   *  predicate rather than a stricter one. No assumption about the high half
-   *  is needed.
-   *
-   *  No other tag can alias: VAR is 2, FUN_RIGHT_OFS is 3, and a
-   *  FUN_TERM_PTR entry holds an 8-byte-aligned Term* so its low 3 bits are
-   *  0 - while the two immediates end in FUN(1) and FUN_UNEXPANDED(4).
-   *
-   *  The one divergence is a functor >= 2^29, where (f << 3) overflows bit 31
-   *  and the truncation wraps onto a different functor. That is also
-   *  unrepresentable in Entry::_number, so such an op could never match
-   *  before either - hence the func_too_wide TRIPWIRE at the patch site
-   *  rather than a fallback stencil.
-   *
-   *  AND IT NEEDS NO REGISTER. Because the shift and mask are gone, the
-   *  compare can take its operand straight from memory, so the fast path is
-   *  cmp / je / add and clobbers nothing but r13, where the old one clobbered
-   *  rax, r11 and rdx.
-   *
-   *  The immediate is the last 4 bytes of `cmp r/m32, imm32` whatever REX and
-   *  SIB bytes asmjit picks, so each hole offset is derived from a.offset()
-   *  rather than hardcoded - the old code hardcoded +2 for `cmp edx, imm32`.
+   *  Old compare did not utilise the structure of a flatterm in memory, instead of masking
+   *  out parts of it, we could've compared it directly the whole time.
    */
   a.cmp(dword_ptr(r12, r13, 3), PH_FUNC);
   s.holes.push_back({StencilHole::FUN_TAGGED_IMM32,
                      static_cast<uint16_t>(a.offset() - 4 - base)});
-  a.je(fast);
+  /*
+   *  short_() on every branch INTERNAL to a stencil.
+   *
+   *  WHY. AsmJit has no relaxation pass, so a jump to an unbound (forward)
+   *  label gets rel32: `0f 84` plus four bytes where `74` plus one would do.
+   *  Disassembling the dump, every internal displacement in every stencil is
+   *  +3, +10, +15, +17, +20, +32, +36 or +42 - all far inside rel8's +-127,
+   *  and all of them were paying four bytes for nothing.
+   *
+   *  The trailing emitNextJump stays rel32: it is a NEXT_REL32 hole patched to
+   *  an arbitrary successor, and the indirect `jmp [rbp + handler]` forms are
+   *  already 3 bytes and not relaxable.
+   */
+  sb(a).je(fast);
 
   //  Not the expanded form. The only other entry we accept is the SAME functor
   //  still tagged FUN_UNEXPANDED, which needs Entry::expand() run on it first.
   a.cmp(dword_ptr(r12, r13, 3), PH_FUNC);
   s.holes.push_back({StencilHole::FUN_UNEXP_TAGGED_IMM32,
                      static_cast<uint16_t>(a.offset() - 4 - base)});
-  a.jne(miss);
+  sb(a).jne(miss);
 
   //  expandEntryHelper(&ft[tp]). The address is recomputed here instead of
   //  being carried in a register across the fast path - that is what frees the
-  //  fast path of every register but r13. This path is 7.3-25.1% of entries on
-  //  the gate problems and the cache line is already hot from the compare.
+  //  fast path of every register but r13.
   a.lea(rdi, ptr(r12, r13, 3));
   //  AFTER the lea: the probe clobbers rax and the flags, and rdi (the
   //  argument) survives it. Nothing reads rax after the call returns.
   emitAvarProbe(a, &g_jitStats.cfunExpand);
   a.call(qword_ptr(rbp, offsetof(JitExecContext, expandEntryFunc)));
-  a.jmp(fast);
+  sb(a).jmp(fast);
 
   // --- Mismatch: jmpAlt ---
   //  Both a tag mismatch and a functor mismatch now arrive here through the
@@ -2019,9 +2021,9 @@ void CopyPatchJit::compileStencilCheckGroundTerm(bool hasAlt, bool isHead) {
   Label tagOk = a.new_label();
   Label notFun = a.new_label();
   a.cmp(rdx, FlatTerm::FUN);
-  a.je(tagOk);
+  sb(a).je(tagOk);
   a.cmp(rdx, FlatTerm::FUN_UNEXPANDED);
-  a.jne(notFun);
+  sb(a).jne(notFun);
   a.bind(tagOk);
 
   // Compare Term* at ft[tp+1] with the target term
@@ -2031,7 +2033,7 @@ void CopyPatchJit::compileStencilCheckGroundTerm(bool hasAlt, bool isHead) {
 
   a.cmp(rdx, qword_ptr(rax, 8));     // compare with FUN_TERM_PTR entry
   Label matched = a.new_label();
-  a.je(matched);
+  sb(a).je(matched);
 
   a.bind(notFun);
   emitJmpAlt(&a, s, base, hasAlt);
@@ -2066,7 +2068,7 @@ void CopyPatchJit::compileStencilAssignVar(bool hasAlt, bool isHead) {
   a.and_(rdx, 7);
   Label funCase = a.new_label();
   a.cmp(rdx, FlatTerm::VAR);
-  a.jne(funCase);
+  sb(a).jne(funCase);
 
   // ---- Variable case ----
   // Construct TermList for var: (number << 2) | 1
@@ -2161,7 +2163,7 @@ void CopyPatchJit::compileStencilCheckVar(bool hasAlt, bool isHead) {
   a.and_(r10, 7);
   Label funCase = a.new_label();
   a.cmp(r10, FlatTerm::VAR);
-  a.jne(funCase);
+  sb(a).jne(funCase);
 
   // ---- Variable case ----
   // Construct TermList for var and compare with binding
@@ -2172,7 +2174,7 @@ void CopyPatchJit::compileStencilCheckVar(bool hasAlt, bool isHead) {
   a.or_(r10, 1);
   Label varMatched = a.new_label();
   a.cmp(r10, rdx);
-  a.je(varMatched);
+  sb(a).je(varMatched);
   // Mismatch
   emitJmpAlt(&a, s, base, hasAlt);
   a.bind(varMatched);
@@ -2185,7 +2187,7 @@ void CopyPatchJit::compileStencilCheckVar(bool hasAlt, bool isHead) {
   a.mov(r10, qword_ptr(rax, 8));      // Term*
   Label funMatched = a.new_label();
   a.cmp(r10, rdx);
-  a.je(funMatched);
+  sb(a).je(funMatched);
   emitJmpAlt(&a, s, base, hasAlt);
   a.bind(funMatched);
   // Load FUN_RIGHT_OFS into r10 before pushAlt
@@ -2217,7 +2219,7 @@ void CopyPatchJit::compileStencilSuccessOrFail(bool hasAlt, bool isHead) {
   a.mov(rdx, qword_ptr(rax, 0));      // rdx = _content
   Label isSuccess = a.new_label();
   a.test(rdx, rdx);
-  a.jnz(isSuccess);
+  sb(a).jnz(isSuccess);
 
   // Fail: jmpAlt
   emitJmpAlt(&a, s, base, hasAlt);
@@ -2228,7 +2230,7 @@ void CopyPatchJit::compileStencilSuccessOrFail(bool hasAlt, bool isHead) {
   a.mov(rcx, qword_ptr(rbp, offsetof(JitExecContext, curLInfo)));
   Label notFirstRound = a.new_label();
   a.test(rcx, rcx);
-  a.jnz(notFirstRound);
+  sb(a).jnz(notFirstRound);
 
   // First round: pushAlt, then yield success
   emitPushAlt(&a, s, base, hasAlt);
@@ -2262,7 +2264,7 @@ void CopyPatchJit::compileStencilLitEnd(bool hasAlt, bool isHead) {
   a.mov(rdx, qword_ptr(rax, 0));
   Label notFail = a.new_label();
   a.test(rdx, rdx);
-  a.jnz(notFail);
+  sb(a).jnz(notFail);
   emitJmpAlt(&a, s, base, hasAlt);
 
   a.bind(notFail);
