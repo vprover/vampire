@@ -658,7 +658,7 @@ std::string TermList::asArgsToString() const
     }
     const Term* t = ts->term();
 
-    if(t->isSort() && static_cast<AtomicSort*>(const_cast<Term*>(t))->isArrowSort()){
+    if(t->isSort() && static_cast<const AtomicSort*>(t)->isArrowSort()){
       res += t->toString();
       continue;
     }
@@ -987,7 +987,7 @@ bool Literal::isFlexRigid() const
  *  structure if all arguments are shared.
  * @since 07/01/2008 Torrevieja
  */
-Term* Term::create(Term* t,TermList* args)
+Term* Term::create(const Term* t,TermList* args)
 {
   ASS_EQ(t->getPreDataSize(), 0);
   ASS(!t->isLiteral())
@@ -1463,7 +1463,7 @@ Literal* Literal::create(unsigned predicate, unsigned arity, bool polarity, Term
  *  into the sharing structure if all arguments are shared.
  * @since 07/01/2008 Torrevieja
  */
-Literal* Literal::create(Literal* l,bool polarity)
+Literal* Literal::create(const Literal* l,bool polarity)
 {
   ASS_EQ(l->getPreDataSize(), 0);
 
@@ -1477,7 +1477,7 @@ Literal* Literal::create(Literal* l,bool polarity)
  *  structure if all arguments are shared.
  * @since 07/01/2008 Torrevieja
  */
-Literal* Literal::create(Literal* l,TermList* args)
+Literal* Literal::create(const Literal* l,TermList* args)
 {
   return l->isEquality()
     ? Literal::createEquality(l->polarity(), args[0], args[1], SortHelper::getEqualityArgumentSort(l))

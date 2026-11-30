@@ -262,7 +262,7 @@ namespace TPTPOutput {
 QuantifiedVariables::QuantifiedVariables(const Unit* unit, Language targetLanguage)
 {
   DHMap<unsigned, TermList, FnvHash, IdentityHash> sorts;
-  SortHelper::collectVariableSorts(const_cast<Unit*>(unit), sorts, /*ignoreBound=*/true);
+  SortHelper::collectVariableSorts(unit, sorts, /*ignoreBound=*/true);
   if (unit->isClause()) {
     collect(pvi(sorts.domain()), sorts, targetLanguage);
   } else {

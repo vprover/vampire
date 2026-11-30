@@ -297,11 +297,11 @@ class BooleanSubtermIterator
 : public IteratorCore<TermList>
 {
 public:
-  BooleanSubtermIterator(Term* term, bool = false)
+  BooleanSubtermIterator(const Term* term, bool = false)
   : _used(true), _stack(8)
   {
     if(term->isLiteral()){
-      auto [lhs, rhs] = static_cast<Literal*>(term)->eqArgs();
+      auto [lhs, rhs] = static_cast<const Literal*>(term)->eqArgs();
       if(lhs.isTerm()){ _stack.push(lhs.term()); }
       if(rhs.isTerm()){ _stack.push(rhs.term()); }
       return;
@@ -319,7 +319,7 @@ public:
 private:
   bool _used;
   TermList _next;
-  Stack<Term*> _stack;
+  Stack<const Term*> _stack;
 };
 
 template<bool insideLambdasToo>
@@ -413,7 +413,7 @@ public:
    * @since 04/05/2013 Manchester, argument includeSelf added
    * @author Andrei Voronkov
    */
-  NonVariableIterator(Term* term,bool includeSelf=false)
+  NonVariableIterator(const Term* term,bool includeSelf=false)
   : _stack(8),
     _added(0)
   {
@@ -430,7 +430,7 @@ public:
   void right();
 private:
   /** available non-variable subterms */
-  Stack<Term*> _stack;
+  Stack<const Term*> _stack;
   /** the number of non-variable subterms added at the last iteration, used by right() */
   int _added;
 }; // NonVariableIterator

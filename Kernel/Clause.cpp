@@ -376,7 +376,7 @@ std::string Clause::toString() const
   std::string quantifier = "";
   if(env.options->proofExtra() != Options::ProofExtra::OFF){
     DHMap<unsigned,TermList, FnvHash, IdentityHash> varSortMap;
-    SortHelper::collectVariableSorts(const_cast<Clause*>(this),varSortMap);
+    SortHelper::collectVariableSorts(this,varSortMap);
     auto vars = Stack<unsigned>::fromIterator(varSortMap.domain());
     vars.sort();
     unsigned numVars = vars.size();

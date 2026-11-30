@@ -114,7 +114,7 @@ bool BooleanSubtermIterator::hasNext()
 
   static TermStack args;
   while(!_stack.isEmpty()){
-    Term* t = _stack.pop();
+    auto t = _stack.pop();
     if (t->isLambdaTerm()) {
       // TODO: strengthen the iterator by returning subterms
       // underneath lambdas that don't contain loose indices
@@ -222,12 +222,12 @@ bool PolishSubtermIterator::hasNext()
  */
 TermList NonVariableIterator::next()
 {
-  Term* t = _stack.pop();
+  auto t = _stack.pop();
   _added = 0;
   Term::Iterator ts(t);
   for (const TermList* ts = t->args();!ts->isEmpty();ts = ts->next()) {
     if (ts->isTerm()) {
-      _stack.push(const_cast<Term*>(ts->term()));
+      _stack.push(ts->term());
       _added++;
     }
   }

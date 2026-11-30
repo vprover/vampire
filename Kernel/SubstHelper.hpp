@@ -417,8 +417,7 @@ Term* SubstHelper::applyImpl(Term* trm, Applicator& applicator)
     TermList* argLst = args.end() - trm->arity();
     ASS_EQ(args.size(), trm->arity());
     if(trm->isLiteral()) {
-      Literal* lit = static_cast<Literal*>(trm);
-      result=Literal::create(lit,argLst);
+      result=Literal::create(static_cast<Literal*>(trm),argLst);
     } else if(trm->isSort()){
       result=AtomicSort::create(static_cast<AtomicSort*>(trm),argLst);
     } else {

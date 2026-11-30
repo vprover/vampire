@@ -42,9 +42,9 @@ struct CollectTask {
   CollectWhat fncTag;
   union {
     TermList ts;
-    Term* t; // shared by TERM and SPECIALTERM
-    Formula* f;
-    VSList* vars; // to bind/unbind by BIND/UNBIND
+    const Term* t; // shared by TERM and SPECIALTERM
+    const Formula* f;
+    const VSList* vars; // to bind/unbind by BIND/UNBIND
   };
   TermList contextSort; // only used by TERMLIST and SPECIALTERM
 };
@@ -92,7 +92,7 @@ void SortHelper::getTypeSub(const Term* t, Substitution& subst)
   OperatorType* ot       = getType(t);
   unsigned typeArgsArity = ot->numTypeArguments();
 
-  auto *typeArg = const_cast<TermList *>(t->args());
+  auto typeArg = t->args();
   for(unsigned i = 0; i < typeArgsArity; i++){
     TermList var = ot->quantifiedVar(i);
     ASS_REP(var.isVar(), t->toString());
@@ -327,10 +327,10 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
 
     switch(task.fncTag) {
       case COLLECT_TERM: {
-        Term* term = task.t;
+        auto term = task.t;
 
         unsigned position = 0;
-        for (TermList* ts = term->args(); ts->isNonEmpty(); ts = ts->next()) {
+        for (auto ts = term->args(); ts->isNonEmpty(); ts = ts->next()) {
           CollectTask newTask(COLLECT_TERMLIST);
           newTask.ts = *ts;
           newTask.contextSort = SortHelper::getArgSort(term, position++);
@@ -339,7 +339,7 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
 
         if (term->isTwoVarEquality()) {
           CollectTask newTask(COLLECT_TERMLIST);
-          newTask.ts = static_cast<Literal*>(term)->twoVarEqSort();
+          newTask.ts = static_cast<const Literal*>(term)->twoVarEqSort();
           newTask.contextSort = AtomicSort::superSort();
           todo.push(newTask);
         }
@@ -367,11 +367,11 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
       } break;
 
       case COLLECT_SPECIALTERM: {
-        Term* term = task.t;
+        auto term = task.t;
 
         ASS(term->isSpecial());
 
-        Term::SpecialTermData* sd = term->getSpecialData();
+        auto sd = term->getSpecialData();
 
         switch (term->specialFunctor()) {
           case SpecialFunctor::ITE: {
@@ -440,11 +440,11 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
       } break;
 
       case COLLECT_FORMULA: {
-        Formula* f = task.f;
+        auto f = task.f;
 
         switch (f->connective()) {
           case LITERAL: {
-            Literal* lit = f->literal();
+            auto lit = f->literal();
             CollectTask newTask(COLLECT_TERM);
             newTask.t = lit;
 
@@ -587,10 +587,10 @@ void SortHelper::collectVariableSorts(Formula* f, DHMap<unsigned,TermList, FnvHa
  * is in map already (or appears multiple times), assert that
  * the sorts are equal.
  */
-void SortHelper::collectVariableSorts(Unit* u, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound)
+void SortHelper::collectVariableSorts(const Unit* u, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound)
 {
   if (!u->isClause()) {
-    FormulaUnit* fu = static_cast<FormulaUnit*>(u);
+    auto fu = static_cast<const FormulaUnit*>(u);
 
     CollectTask task(COLLECT_FORMULA);
     task.f = fu->formula();
@@ -600,7 +600,7 @@ void SortHelper::collectVariableSorts(Unit* u, DHMap<unsigned,TermList, FnvHash,
     return;
   }
 
-  Clause* cl = static_cast<Clause*>(u);
+  auto cl = static_cast<const Clause*>(u);
   for (Literal* l : cl->iterLits()) {
 
     CollectTask task(COLLECT_TERM);

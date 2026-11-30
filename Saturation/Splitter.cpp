@@ -162,7 +162,7 @@ static Color colorFromPossiblyDeepFOConversion(SATClause* scl,Unit*& u)
   if (scl->inference()->getType() != SATInference::FO_CONVERSION) {
     ASS_EQ(scl->inference()->getType(),SATInference::PROP_INF);
     PropInference* inf = static_cast<PropInference*>(scl->inference());
-    SATClauseList* premises = inf->getPremises();
+    auto premises = inf->getPremises();
     ASS_EQ(SATClauseList::length(premises),1);
     scl = premises->head();
   }

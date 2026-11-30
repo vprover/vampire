@@ -45,7 +45,7 @@ auto withEqualitySort(Literal* eq, TermListIter iter)
 /**
  * Return the other side of an equality @b eq than the @b lhs
  */
-TermList EqHelper::getOtherEqualitySide(Literal* eq, TermList lhs)
+TermList EqHelper::getOtherEqualitySide(const Literal* eq, TermList lhs)
 {
   ASS(eq->isEquality());
 

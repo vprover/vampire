@@ -874,7 +874,7 @@ class Signature
   unsigned formulaCount(Term* t);
 
 
-  bool isTermAlgebraSort(TermList sort) { return sort.isTerm() && _termAlgebras.find(sort.term()->functor()); }
+  bool isTermAlgebraSort(TermList sort) const { return sort.isTerm() && _termAlgebras.find(sort.term()->functor()); }
   Shell::TermAlgebra *getTermAlgebraOfSort(TermList sort) {
     ASS(sort.isTerm() && sort.term()->isSort());
     return _termAlgebras.get(sort.term()->functor());

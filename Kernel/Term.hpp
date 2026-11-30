@@ -471,7 +471,7 @@ public:
     stack->loadFromIterator(args);
     return Term::create(fn, *stack); 
   }
-  static Term* create(Term* t,TermList* args);
+  static Term* create(const Term* t,TermList* args);
   static Term* cloneNonShared(Term* t);
 
   /** Create a new constant and insert in into the sharing structure */
@@ -489,7 +489,7 @@ public:
   static Term* foolFalse(); 
 
   /** Return number of bytes before the start of the term that belong to it */
-  size_t getPreDataSize() { return isSpecial() ? sizeof(SpecialTermData) : 0; }
+  size_t getPreDataSize() const { return isSpecial() ? sizeof(SpecialTermData) : 0; }
 
   /** Function or predicate symbol of a term */
   const unsigned functor() const { return _functor; }
@@ -869,7 +869,10 @@ public:
   
   /** Return pointer to structure containing extra data for special terms such as
    * if-then-else or let...in */
-  const SpecialTermData* getSpecialData() const { return const_cast<Term*>(this)->getSpecialData(); }
+  const SpecialTermData* getSpecialData() const {
+    ASS(isSpecial());
+    return reinterpret_cast<const SpecialTermData*>(this)-1;
+  }
   /** Return pointer to structure containing extra data for special terms such as
    * if-then-else or let...in */
   SpecialTermData* getSpecialData() {
@@ -1096,8 +1099,8 @@ public:
 
   static Literal* create(unsigned predicate, unsigned arity, bool polarity, TermList* args);
   static Literal* create(unsigned predicate, bool polarity, std::initializer_list<TermList>);
-  static Literal* create(Literal* l,bool polarity);
-  static Literal* create(Literal* l,TermList* args);
+  static Literal* create(const Literal* l,bool polarity);
+  static Literal* create(const Literal* l,TermList* args);
   static Literal* createEquality(bool polarity, TermList arg1, TermList arg2, TermList sort);
   static Literal* create1(unsigned predicate, bool polarity, TermList arg);
   static Literal* create2(unsigned predicate, bool polarity, TermList arg1, TermList arg2);

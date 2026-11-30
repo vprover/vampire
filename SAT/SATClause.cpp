@@ -95,7 +95,7 @@ void SATClause::setInference(SATInference* val)
 
   _inference = val;
   if(_inference->getType()==SATInference::PROP_INF) {
-    SATClauseList* premises = static_cast<PropInference*>(val)->getPremises();
+    auto premises = static_cast<PropInference*>(val)->getPremises();
     SATClauseList::Iterator pit(premises);
     while(pit.hasNext()) {
       SATClause* prem = pit.next();

@@ -220,7 +220,7 @@ std::set<SATClause *, CompareSATClauses> topological_sort(SATClause *root) {
     SATInference *inference = next->inference();
     if(inference->getType() != SATInference::InfType::PROP_INF)
       continue;
-    SATClauseList *parents =
+    auto parents =
       static_cast<PropInference *>(inference)->getPremises();
     for(SATClause *parent : iterTraits(parents->iter()))
       todo.push_back(parent);
