@@ -2134,6 +2134,15 @@ Options::Options ()
       {.short_name = "e2e",
        .description = "Equality between boolean terms changed to equivalence \n"
       "t1 : $o = t2 : $o is changed to t1 <=> t2"})
+  , _holFoDefinitions("hol_fo_definitions",this,false,
+      {.short_name = "hfd",
+       .description = "Give lambda-definitions a first-order-like form: an input formula that is, under its universal prefix, "
+        "a positive equality c = ^[X1,...,Xn]: t between a constant c (possibly with type arguments) and a lambda (either side) "
+        "is changed to ![X1,...,Xn]: c @ X1 @ ... @ Xn = t, which is equivalent under extensionality; repeated while t is itself a lambda. "
+        "Together with equality_to_equiv, a Boolean body then becomes ![X1,...,Xn]: c @ X1 @ ... @ Xn <=> t. "
+        "Meant for eta-reduced facts and definitions such as times = ^[A,B]: times @ B @ A. "
+        "Not applied under the lazy variants of cnf_on_the_fly, which proxify input formulas instead.",
+       .tag = OptionTag::HIGHER_ORDER})
   , _complexBooleanReasoning("complex_bool_reasoning",this,true,
       {.short_name = "cbe",
        .description = "Switches on primitive instantiation and elimination of leibniz equality",
@@ -2637,6 +2646,7 @@ Options::Options ()
     _piSet.addProblemConstraint(hasHigherOrder());
 
     _complexBooleanReasoning.addProblemConstraint(hasHigherOrder());
+    _holFoDefinitions.addProblemConstraint(hasHigherOrder());
 
     _heuristicInstantiation.onlyUsefulWith(ProperSaturationAlgorithm());
     _heuristicInstantiation.addProblemConstraint(hasHigherOrder());   

@@ -183,7 +183,16 @@ FormulaUnit* FOOLElimination::apply(FormulaUnit* unit) {
     }
   }
 
-  Formula* processedFormula = proxify ? convertToProxified(formula) : process(formula);
+  Formula* processedFormula;
+  if (proxify) {
+    processedFormula = convertToProxified(formula);
+  } else if (env.options->holFoDefinitions() && env.getMainProblem()->isHigherOrder()) {
+    // not on the proxified path: there, the equality of a definition is kept unproxified
+    // (see convertToProxified), which an expanded definition would lose
+    processedFormula = process(expandLambdaDefinition(formula));
+  } else {
+    processedFormula = process(formula);
+  }
   if (formula == processedFormula) {
     return rectifiedUnit;
   }
@@ -353,6 +362,70 @@ Formula* FOOLElimination::process(Formula* formula) {
       ASSERTION_VIOLATION;
   }
   ASSERTION_VIOLATION;
+}
+
+/**
+ * For hol_fo_definitions: if @b formula is, under its universal prefix, a positive equality
+ * between a constant c (possibly with type arguments) and a lambda, c = ^[X1,...,Xn]: t (either
+ * side order), return the formula with that equality replaced by ![X1,...,Xn]: c @ X1 @ ... @ Xn = t,
+ * repeated while t is itself a lambda; otherwise return @b formula. Equivalent under extensionality.
+ * The lambdas' variables are reused for the quantifier, which is safe as the unit has been rectified.
+ *
+ * Sledgehammer's TH0 exports eta-reduce universally quantified equations and definitions this way
+ * (mult.commute: times = ^[A,B]: times @ B @ A), while the first-order exports keep them as
+ * ![A,B]: times(A,B) = times(B,A). Only such definition-shaped units are expanded: negated
+ * conjectures, and lambda-equations nested in other connectives, are left alone.
+ */
+Formula* FOOLElimination::expandLambdaDefinition(Formula* formula)
+{
+  if (formula->connective() == FORALL) {
+    Formula* body = expandLambdaDefinition(formula->qarg());
+    return body == formula->qarg() ? formula : new QuantifiedFormula(FORALL, formula->vars(), body);
+  }
+  if (formula->connective() != LITERAL) {
+    return formula;
+  }
+  Literal* literal = formula->literal();
+  if (!literal->isEquality() || !literal->polarity()) {
+    return formula;
+  }
+  TermList lhs = *literal->nthArgument(0);
+  TermList rhs = *literal->nthArgument(1);
+  auto isLambda = [](TermList t) { return t.isTerm() && t.term()->isSpecial() && t.term()->isLambda(); };
+  auto isConstant = [](TermList t) { return t.isTerm() && !t.term()->isSpecial() && t.term()->numTermArguments() == 0; };
+  if (isLambda(lhs) && isConstant(rhs)) {
+    std::swap(lhs, rhs);
+  }
+  if (!isConstant(lhs) || !isLambda(rhs)) {
+    return formula;
+  }
+
+  TermList applied = lhs;
+  TermList body = rhs;
+  VSList* vars = VSList::empty();
+  while (isLambda(body)) {
+    const Term::SpecialTermData* lambda = body.term()->getSpecialData();
+    TermList sort = lambda->getSort();
+    VSList::Iterator vit(lambda->getLambdaVars());
+    while (vit.hasNext()) {
+      auto [var, varSort] = vit.next();
+      ASS_EQ(sort.domain(), varSort);
+      applied = HOL::create::app(sort, applied, TermList(var, false));
+      sort = sort.result();
+      vars = VSList::addLast(vars, std::make_pair(var, varSort));
+      _varSorts.insert(var, varSort);
+    }
+    ASS_EQ(sort, lambda->getLambdaExpSort());
+    body = lambda->getLambdaExp();
+  }
+  TermList bodySort = SortHelper::getResultSort(applied.term());
+
+  Formula* res = new QuantifiedFormula(FORALL, vars,
+      new AtomicFormula(Literal::createEquality(true, applied, body, bodySort)));
+  if (env.options->showPreprocessing()) {
+    reportProcessed(formula->toString(), res->toString());
+  }
+  return res;
 }
 
 FormulaList* FOOLElimination::process(FormulaList* formulas) {
