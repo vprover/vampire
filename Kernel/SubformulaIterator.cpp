@@ -27,13 +27,13 @@ namespace Kernel {
  */
 class SubformulaIterator::Element {
 public:
-  Element (FormulaList* list, int polarity, Element* rest)
+  Element (const FormulaList* list, int polarity, Element* rest)
     : _tag(FORMULA_LIST),
       _formulaList(list),
       _polarity(polarity),
       _rest(rest)
   {}
-  Element (Formula* f, int polarity, Element* rest)
+  Element (const Formula* f, int polarity, Element* rest)
     : _tag(FORMULA),
       _formula(f),
       _polarity(polarity),
@@ -59,8 +59,8 @@ public:
   };
   Tag _tag;
   union{
-    FormulaList* _formulaList;
-    Formula* _formula;
+    const FormulaList* _formulaList;
+    const Formula* _formula;
     const TermList* _termList;
     const Term* _term;
   };
@@ -75,7 +75,7 @@ public:
  * Build an iterator over t.
  * @since 06/01/2004 Manchester
  */
-SubformulaIterator::SubformulaIterator (Formula* f)
+SubformulaIterator::SubformulaIterator (const Formula* f)
   : _current(f),
     _currentPolarity(1),
     _reserve(0)
@@ -111,7 +111,7 @@ bool SubformulaIterator::hasNext ()
   while (_reserve) {
     switch (_reserve->_tag) {
       case Element::Tag::FORMULA_LIST: {
-        FormulaList *first = _reserve->_formulaList;
+        auto first = _reserve->_formulaList;
         if (FormulaList::isEmpty(first)) {
           Element *rest = _reserve->_rest;
           delete _reserve;
@@ -216,7 +216,7 @@ bool SubformulaIterator::hasNext ()
 /**
  * Return the next subformula.
  */
-Formula* SubformulaIterator::next ()
+const Formula* SubformulaIterator::next ()
 {
   int dummy;
   return next(dummy);
@@ -230,9 +230,9 @@ Formula* SubformulaIterator::next ()
  * @since 11/12/2004 Manchester, true and false added
  * @since 06/05/2015 Gothenburg look inside terms in search for formulas, used by FOOL
  */
-Formula* SubformulaIterator::next (int& resultPolarity)
+const Formula* SubformulaIterator::next (int& resultPolarity)
 {
-  Formula* result = _current;
+  auto result = _current;
   resultPolarity = _currentPolarity;
 
   switch (result->connective()) {

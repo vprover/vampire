@@ -74,11 +74,10 @@ void FunctionDefinitionHandler::initAndPreprocessEarly(Problem& prb)
       }
     } else {
       auto f = static_cast<FormulaUnit*>(u)->formula();
-      SubformulaIterator sfit(f);
-      while (sfit.hasNext()) {
-        auto f = sfit.next();
-        if (f->connective()==Connective::LITERAL) {
-          static_cast<AtomicFormula*>(f)->setLiteral(replaceDefinition(static_cast<AtomicFormula*>(f)->getLiteral()));
+      for (const auto& sf : iterTraits(SubformulaIterator(f))) {
+        if (sf->connective()==Connective::LITERAL) {
+          auto af = const_cast<AtomicFormula*>(static_cast<const AtomicFormula*>(sf));
+          af->setLiteral(replaceDefinition(af->getLiteral()));
         }
       }
     }

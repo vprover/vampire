@@ -89,9 +89,7 @@ bool FOOLElimination::needsElimination(FormulaUnit* unit)
    * whereas Property::_hasFOOL must be set to true.
    */
 
-  SubformulaIterator sfi(unit->formula());
-  while(sfi.hasNext()) {
-    Formula* formula = sfi.next();
+  for (const auto& formula : iterTraits(SubformulaIterator(unit->formula()))) {
     switch (formula->connective()) {
       case LITERAL:
         if (!formula->literal()->shared()) {
@@ -171,7 +169,7 @@ FormulaUnit* FOOLElimination::apply(FormulaUnit* unit) {
   // non-prenex type quantifiers, so we simply override this decision for them
   if (env.higherOrder() && proxify) {
     auto qf = Formula::removeUniversalTypePrenex(formula);
-    if (iterTraits(vi(new SubformulaIterator(qf))).any([](Formula* f) {
+    if (iterTraits(vi(new SubformulaIterator(qf))).any([](const Formula* f) {
       // quantified formulas with any type variable
       // TODO remove leading forall block as in HOL::convert::toNameless
       return (f->connective() == FORALL || f->connective() == EXISTS) &&

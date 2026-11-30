@@ -883,15 +883,14 @@ bool PredicateDefinition::tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* uni
     }
   }
 
-  SubformulaIterator sfit(rhs);
+  ;
   bool hasExtraVars = false;
 
-  while(sfit.hasNext()) {
-    Formula* sf=sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(rhs))) {
     if(sf->connective()!=LITERAL) {
       continue;
     }
-    Literal* lit=sf->literal();
+    auto lit=sf->literal();
     if(lit->functor()==lhs->functor()) {
       return false;
     }
@@ -899,7 +898,7 @@ bool PredicateDefinition::tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* uni
     while(vit.hasNext()) {
       unsigned v=vit.next().var();
       if(!counter.get(v)) {
-	hasExtraVars = true;
+        hasExtraVars = true;
       }
     }
   }

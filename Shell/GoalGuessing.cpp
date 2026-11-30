@@ -176,9 +176,7 @@ bool GoalGuessing::apply(FormulaUnit* fu)
     return true;
   }
 
-  SubformulaIterator sfit(fu->formula());
-  while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(fu->formula()))) {
     if (sf->connective() == LITERAL && apply(sf->literal())){
       fu->inference().setGoalAffinity(GoalAffinity::CONJECTURE);
       return true;
@@ -187,7 +185,7 @@ bool GoalGuessing::apply(FormulaUnit* fu)
   return false;
 }
 
-bool GoalGuessing::apply(Literal* lit)
+bool GoalGuessing::apply(const Literal* lit)
 {
   if(!_checkSymbols){ return false; }
 

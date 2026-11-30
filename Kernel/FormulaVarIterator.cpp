@@ -84,7 +84,7 @@ bool FormulaVarIterator::hasNext()
         const Formula* f = _formulas.pop();
         switch (f->connective()) {
           case LITERAL: { 
-            Literal* lit = const_cast<Literal*>(f->literal());
+            auto lit = f->literal();
             if(lit->isTwoVarEquality()){
               _instructions.push(FVI_TERM_LIST);
               _termLists.push(lit->twoVarEqSort());

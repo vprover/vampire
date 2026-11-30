@@ -28,19 +28,19 @@ namespace Kernel {
  * Implements an iterator over subformulas of a formula or formula list.
  */
 class SubformulaIterator
-: public IteratorCore<Formula*>
+: public IteratorCore<const Formula*>
 {
 public:
-  SubformulaIterator (Formula*);
+  SubformulaIterator (const Formula*);
   SubformulaIterator (FormulaList*);
   ~SubformulaIterator () override;
 
   bool hasNext () override;
-  Formula* next () override;
-  Formula* next (int& polarity);
+  const Formula* next () override;
+  const Formula* next (int& polarity);
 private:
   class Element;
-  Formula* _current;
+  const Formula* _current;
   int _currentPolarity;
   Element* _reserve;
 }; // class SubformulaIterator

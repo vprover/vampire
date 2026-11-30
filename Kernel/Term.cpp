@@ -1287,7 +1287,7 @@ bool Term::skip() const
       return false;
     }
   }
-  NonVariableIterator nvi(const_cast<Term*>(this));
+  NonVariableIterator nvi(this);
   while (nvi.hasNext()) {
     unsigned func=nvi.next().term()->functor();
     if (!env.signature->getFunction(func)->skip()) {

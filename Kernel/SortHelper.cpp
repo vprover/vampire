@@ -259,21 +259,19 @@ TermList SortHelper::getVariableSort(TermList var, Term* t)
  *
  * The variable
  */
-bool SortHelper::tryGetVariableSort(unsigned var, Formula* f, TermList& res)
+bool SortHelper::tryGetVariableSort(unsigned var, const Formula* f, TermList& res)
 {
   TermList varTerm(var, false);
 
-  SubformulaIterator sfit(f);
-  while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(f))) {
     if (sf->connective() == LITERAL){
 
-      Literal* lit = sf->literal();
+      auto lit = sf->literal();
 
       // first handle the special equality case
       if(lit->isEquality()){
-        TermList* left = lit->nthArgument(0);
-        TermList* right = lit->nthArgument(1);
+        auto left = lit->nthArgument(0);
+        auto right = lit->nthArgument(1);
         if ((left->isVar() && left->var()==var) ||
             (right->isVar() && right->var()==var)) {
 
@@ -561,7 +559,7 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
  * @since 15/05/2015 Gothenburg, FOOL support added
  * @author Andrei Voronkov, Evgeny Kotelnikov
  */
-void SortHelper::collectVariableSorts(Term* term, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map)
+void SortHelper::collectVariableSorts(const Term* term, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map)
 {
   CollectTask t(term->isSpecial() ? COLLECT_SPECIALTERM : COLLECT_TERM);
   t.t = term;
@@ -670,7 +668,7 @@ void SortHelper::normaliseSort(TermStack qVars, TermList& sort)
  *   traverses all subformulas, including those in special terms! If those invocations of tryGetVariableSortTerm
  *   would again go after these subformulas, nested useless calls could arise.
  */
-bool SortHelper::tryGetVariableSortTerm(TermList var, Term* t0, TermList& result, bool recurseToSubformulas)
+bool SortHelper::tryGetVariableSortTerm(TermList var, const Term* t0, TermList& result, bool recurseToSubformulas)
 {
   ASS(var.isVar());
 
@@ -764,12 +762,12 @@ bool SortHelper::tryGetVariableSortTerm(TermList var, Term* t0, TermList& result
  *
  * @pre Arguments of t must be shared.
  */
-bool SortHelper::areImmediateSortsValidPoly(Term* t)
+bool SortHelper::areImmediateSortsValidPoly(const Term* t)
 {
   ASS(!t->isSuper());  
 
-  if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-    Literal* lit = static_cast<Literal*>(t);
+  if (t->isLiteral() && static_cast<const Literal*>(t)->isEquality()) {
+    auto lit = static_cast<const Literal*>(t);
     TermList eqSrt = getEqualityArgumentSort(lit);
     for (unsigned i=0; i<2; i++) {
       TermList arg = *t->nthArgument(i);
@@ -805,12 +803,12 @@ bool SortHelper::areImmediateSortsValidPoly(Term* t)
  *
  * @pre Arguments of t must be shared.
  */
-bool SortHelper::areImmediateSortsValidMono(Term* t)
+bool SortHelper::areImmediateSortsValidMono(const Term* t)
 {
   ASS(!t->isSuper());  
 
-  if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-    Literal* lit = static_cast<Literal*>(t);
+  if (t->isLiteral() && static_cast<const Literal*>(t)->isEquality()) {
+    auto lit = static_cast<const Literal*>(t);
     TermList eqSrt = getEqualityArgumentSort(lit);
     for (unsigned i=0; i<2; i++) {
       TermList arg = *t->nthArgument(i);
@@ -845,7 +843,7 @@ bool SortHelper::areImmediateSortsValidMono(Term* t)
  *
  * @pre Arguments of sorts must be shared.
  */
-bool SortHelper::allTopLevelArgsAreSorts(AtomicSort* sort)
+bool SortHelper::allTopLevelArgsAreSorts(const AtomicSort* sort)
 {
   return anyArgIter(sort).all([](TermList arg) {
     return arg.isVar() || arg.term()->isSort();
@@ -883,7 +881,7 @@ bool SortHelper::areSortsValid(Clause* cl)
   }
   return true;
 }
-bool SortHelper::areSortsValid(Term* t0)
+bool SortHelper::areSortsValid(const Term* t0)
 {
   DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
   return areSortsValid(t0, varSorts);
@@ -896,7 +894,7 @@ bool SortHelper::areSortsValid(Term* t0)
  * @since 04/05/2013 Manchester, new NonVariableIterator is used
  * @author Andrei Voronkov
  */
-bool SortHelper::areSortsValid(Term* t0, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts)
+bool SortHelper::areSortsValid(const Term* t0, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts)
 {
   NonVariableIterator sit(t0,true);
   while (sit.hasNext()) {

@@ -279,11 +279,9 @@ bool Formula::parenthesesRequired(bool mightNeedOuterParens, bool subformula) co
 VSList* Formula::boundVariables () const
 {
   VSList* res = VSList::empty();
-  SubformulaIterator sfit(const_cast<Formula*>(this));
-  while(sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(this))) {
     if(sf->connective() == FORALL || sf->connective() == EXISTS) {
-      VSList* qvars = sf->vars();
+      auto qvars = sf->vars();
       VSList* qvCopy = VSList::copy(qvars);
       res = VSList::concat(qvCopy, res);
     }
@@ -300,9 +298,7 @@ unsigned Formula::weight() const
 {
   unsigned result=0;
 
-  SubformulaIterator fs(const_cast<Formula*>(this));
-  while (fs.hasNext()) {
-    const Formula* f = fs.next();
+  for (const auto& f : iterTraits(SubformulaIterator(this))) {
     switch (f->connective()) {
     case LITERAL:
       result += f->literal()->weight();
@@ -340,9 +336,7 @@ Formula* JunctionFormula::generalJunction(Connective c, FormulaList* args)
  */
 Color Formula::getColor()
 {
-  SubformulaIterator si(this);
-  while(si.hasNext()) {
-    Formula* f=si.next();
+  for (const auto& f : iterTraits(SubformulaIterator(this))) {
     if(f->connective()!=LITERAL) {
       continue;
     }
@@ -360,9 +354,7 @@ Color Formula::getColor()
  */
 bool Formula::getSkip()
 {
-  SubformulaIterator si(this);
-  while(si.hasNext()) {
-    Formula* f=si.next();
+  for (const auto& f : iterTraits(SubformulaIterator(this))) {
     if(f->connective()!=LITERAL) {
       continue;
     }

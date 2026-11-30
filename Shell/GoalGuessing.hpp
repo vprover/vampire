@@ -34,7 +34,7 @@ private:
   bool apply(UnitList*& units);
   bool apply(Clause* cl);
   bool apply(FormulaUnit* fu);
-  bool apply(Literal* lit);
+  bool apply(const Literal* lit);
 
   void countPerUnitUsage(UnitList* units);
   void collectFunctors(Unit* u);

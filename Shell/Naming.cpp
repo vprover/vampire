@@ -1057,9 +1057,7 @@ bool Naming::canBeInDefinition(Formula* f, Where where) {
 
   bool unQuant = false;
   bool exQuant = false;
-  SubformulaIterator sfit(f);
-  while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(f))) {
     if (sf->connective() == FORALL) {
       unQuant = true;
     }

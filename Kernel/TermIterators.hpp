@@ -211,7 +211,7 @@ public:
   {
     ASS(!_used);
     _used=true;
-    return std::make_pair(*_stack.top(),  SortHelper::getArgSort(const_cast<Term*>(_terms.top()), _argNums.top()));
+    return std::make_pair(*_stack.top(),  SortHelper::getArgSort(_terms.top(), _argNums.top()));
   }
 private:
   Stack<const TermList*> _stack;

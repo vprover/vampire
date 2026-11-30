@@ -218,8 +218,8 @@ Comparison Normalisation::compare (Formula* fm1, Formula* fm2)
     if (! sf2.hasNext()) {
       return GREATER;
     }
-    Formula* f1 = sf1.next();
-    Formula* f2 = sf2.next();
+    auto f1 = sf1.next();
+    auto f2 = sf2.next();
 
     Comparison comp = compare ((int)f1->connective(),
 			       (int)f2->connective ());
