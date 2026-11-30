@@ -151,12 +151,16 @@ public:
   {
     //it means fail if data==0
     SUCCESS_OR_FAIL = 0,
-    CHECK_GROUND_TERM = 1,
-    LIT_END = 2,
-    CHECK_FUN = 3,
-    ASSIGN_VAR = 4,
-    CHECK_VAR = 5,
-    SEARCH_STRUCT = 6,
+#if GROUND_TERM_CHECK
+    CHECK_GROUND_TERM = FILL,
+#endif
+    LIT_END = 1,
+    CHECK_FUN = 2,
+    ASSIGN_VAR = 3,
+    CHECK_VAR = 4,
+    ASSIGN_VAR_APP = 5,
+    CHECK_VAR_APP = 6,
+    SEARCH_STRUCT = 7,
   };
   static const unsigned INSTRUCTION_BITS = 3;
   static_assert(SEARCH_STRUCT < 1 << INSTRUCTION_BITS, "Instruction should fit within INSTRUCTION_BITS");
@@ -175,7 +179,9 @@ public:
     }
     static CodeOp getLitEnd(ILStruct* ils);
     static CodeOp getTermOp(Instruction i, unsigned num);
+#if GROUND_TERM_CHECK
     static CodeOp getGroundTermCheck(const Term* trm);
+#endif
 
     bool equalsForOpMatching(const CodeOp& o) const;
 
@@ -191,6 +197,7 @@ public:
     inline bool isLitEnd() const { return _instruction()==LIT_END; }
     inline bool isSearchStruct() const { return _instruction()==SEARCH_STRUCT; }
     inline bool isCheckFun() const { return _instruction()==CHECK_FUN; }
+#if GROUND_TERM_CHECK
     inline bool isCheckGroundTerm() const { return _instruction()==CHECK_GROUND_TERM; }
 
     inline Term* getTargetTerm() const
@@ -198,6 +205,7 @@ public:
       ASS(isCheckGroundTerm());
       return _data<Term>();
     }
+#endif
 
     template<class T> inline T* getSuccessResult() const { ASS(isSuccess()); return _data<T>(); }
 
@@ -431,7 +439,11 @@ public:
     bool doAssignVar();
     bool doCheckVar();
     bool doCheckFun();
+    bool doAssignVarApp();
+    bool doCheckVarApp();
+#if GROUND_TERM_CHECK
     bool doCheckGroundTerm();
+#endif
     bool doSearchStruct();
 
     /**

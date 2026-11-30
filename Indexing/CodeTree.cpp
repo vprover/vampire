@@ -21,6 +21,7 @@
 #include "Lib/Int.hpp"
 
 #include "Kernel/Clause.hpp"
+#include "Kernel/Matcher.hpp"
 #include "Kernel/Term.hpp"
 #include "Kernel/TermIterators.hpp"
 
@@ -322,6 +323,7 @@ CodeTree::CodeOp CodeTree::CodeOp::getTermOp(Instruction i, unsigned num)
   return res;
 }
 
+#if GROUND_TERM_CHECK
 CodeTree::CodeOp CodeTree::CodeOp::getGroundTermCheck(const Term* trm)
 {
   ASS(trm->ground());
@@ -332,6 +334,7 @@ CodeTree::CodeOp CodeTree::CodeOp::getGroundTermCheck(const Term* trm)
   ASS(res.isCheckGroundTerm());
   return res;
 }
+#endif
 
 /**
  * Return true iff @b o is equal to the object for the purpose
@@ -346,10 +349,14 @@ bool CodeTree::CodeOp::equalsForOpMatching(const CodeOp& o) const
   case LIT_END:
     return getILS()->equalsForOpMatching(*o.getILS());
   case SUCCESS_OR_FAIL:
+#if GROUND_TERM_CHECK
   case CHECK_GROUND_TERM:
+#endif
   case CHECK_FUN:
   case ASSIGN_VAR:
   case CHECK_VAR:
+  case ASSIGN_VAR_APP:
+  case CHECK_VAR_APP:
     return _content==o._content;
   default:
     //SEARCH_STRUCT operations in the tree should be handled separately
@@ -401,9 +408,11 @@ void CodeTree::printOp(std::ostream& out, const CodeTree::CodeOp& op, bool litSt
     case CodeTree::LIT_END:
       out << GREEN << "lit end" << CRESET;
       break;
+#if GROUND_TERM_CHECK
     case CodeTree::CHECK_GROUND_TERM:
       out << YELLOW << "ground " << CRESET << *op.getTargetTerm();
       break;
+#endif
     case CodeTree::CHECK_FUN: {
       out << YELLOW << "check " << CRESET << functorStr(op._arg(), litStart);
       break;
@@ -413,6 +422,12 @@ void CodeTree::printOp(std::ostream& out, const CodeTree::CodeOp& op, bool litSt
       break;
     case CodeTree::CHECK_VAR:
       out << YELLOW << "check" << CRESET << " X" << op._arg();
+      break;
+    case CodeTree::ASSIGN_VAR_APP:
+      out << YELLOW << "assign" << CRESET << " " << op._data<TermList>();
+      break;
+    case CodeTree::CHECK_VAR_APP:
+      out << YELLOW << "check" << CRESET << " " << op._data<TermList>();
       break;
     case CodeTree::SEARCH_STRUCT: {
       auto ss = op.getSearchStruct();
@@ -453,9 +468,13 @@ void CodeTree::SearchStruct::destroy()
   case FN_STRUCT:
     delete static_cast<FnSearchStruct*>(this);
     break;
+#if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
     delete static_cast<GroundTermSearchStruct*>(this);
     break;
+#endif
+  default:
+    ASSERTION_VIOLATION;
   }
 }
 
@@ -467,10 +486,12 @@ bool CodeTree::SearchStruct::getTargetOpPtr(const CodeOp& insertedOp, CodeOp**& 
     if(!insertedOp.isCheckFun()) { return false; }
     tgt=&static_cast<FnSearchStruct*>(this)->targetOp<doInsert>(insertedOp._arg());
     return true;
+#if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
     if(!insertedOp.isCheckGroundTerm()) { return false; }
     tgt=&static_cast<GroundTermSearchStruct*>(this)->targetOp<doInsert>(insertedOp.getTargetTerm());
     return true;
+#endif
   default:
     ASSERTION_VIOLATION;
   }
@@ -485,10 +506,12 @@ CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftP
   switch(kind) {
   case FN_STRUCT:
     return static_cast<FnSearchStruct*>(this)->targetOp<false>(ftPos->_number());
+#if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
     ftPos++;
     ASS_EQ(ftPos->_tag(), FlatTerm::FUN_TERM_PTR);
     return static_cast<GroundTermSearchStruct*>(this)->targetOp<false>(ftPos->_term());
+#endif
   default:
     ASSERTION_VIOLATION;
   }
@@ -592,9 +615,11 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
           ASS(RemovingBase::matchingClauses);
         }
         return true;
+#if GROUND_TERM_CHECK
       case CHECK_GROUND_TERM:
         shouldBacktrack=!doCheckGroundTerm();
         break;
+#endif
       case CHECK_FUN:
         shouldBacktrack=!doCheckFun();
         break;
@@ -603,6 +628,12 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
         break;
       case CHECK_VAR:
         shouldBacktrack=!doCheckVar();
+        break;
+      case ASSIGN_VAR_APP:
+        shouldBacktrack=!doAssignVarApp();
+        break;
+      case CHECK_VAR_APP:
+        shouldBacktrack=!doCheckVarApp();
         break;
       case SEARCH_STRUCT:
         if(doSearchStruct()) {
@@ -775,6 +806,98 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
 }
 
 template<bool removing, bool checkRange>
+inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
+{
+  ASS_EQ(op->_instruction(), ASSIGN_VAR_APP);
+
+  TermList iterm(op->_data<Term>());
+  ASS(iterm.isApplication());
+
+  const auto* fte = &(*ft)[tp];
+  ASS(fte->isFun() || fte->isVar());
+  fte++;
+  ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
+  TermList qterm(fte->_term());
+  TermList idom, ires, qdom, qres;
+
+  while (iterm.isApplication()) {
+    // too few applications in query
+    if (!qterm.isApplication()) {
+      // TODO this could be handled with full HO-matching
+      return false;
+    }
+    // save type args
+    idom = iterm.term()->typeArg(0);
+    ires = iterm.term()->typeArg(1);
+    qdom = qterm.term()->typeArg(0);
+    qres = qterm.term()->typeArg(1);
+
+    iterm = iterm.term()->termArg(0);
+    qterm = qterm.term()->termArg(0);
+  }
+
+  ASS(iterm.isVar());
+
+  // When dealing with HOL we want to avoid binding to
+  // any terms that contain loose DB indices.
+  if (qterm.containsLooseDBIndex()) {
+    return false;
+  }
+
+  // match sorts
+  Substitution subst;
+  if (!MatchingUtils::matchTerms(idom, qdom) || !MatchingUtils::matchTerms(ires, qres)) {
+    return false;
+  }
+
+  // TODO the substitution has to be added to the bindings somehow
+  // the problem is that we don't know at this point which variables
+  // have been assigned and which not, otherwise we might either
+  // overwrite variables or compare to ones not valid
+
+  bindings[iterm.var()] = qterm;
+  fte++;
+  ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
+  tp+=fte->_number();
+  return true;
+}
+
+template<bool removing, bool checkRange>
+inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
+{
+  ASS_EQ(op->_instruction(), CHECK_VAR_APP);
+
+  TermList iterm(op->_data<Term>());
+  ASS(iterm.isApplication());
+
+  const auto* fte = &(*ft)[tp];
+  ASS(fte->isFun() || fte->isVar());
+  fte++;
+  ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
+  TermList qterm(fte->_term());
+
+  while (iterm.isApplication()) {
+    // too few applications in query
+    if (!qterm.isApplication()) {
+      // TODO this could be handled with full HO-matching
+      return false;
+    }
+    iterm = iterm.term()->termArg(0);
+    qterm = qterm.term()->termArg(0);
+  }
+
+  ASS(iterm.isVar());
+
+  if (bindings[iterm.var()] != qterm) {
+    return false;
+  }
+  fte++;
+  ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
+  tp+=fte->_number();
+  return true;
+}
+
+template<bool removing, bool checkRange>
 inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
 {
   ASS_EQ(op->_instruction(), CHECK_FUN);
@@ -789,6 +912,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
   return true;
 }
 
+#if GROUND_TERM_CHECK
 template<bool removing, bool checkRange>
 inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
 {
@@ -812,6 +936,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
   tp+=fte->_number();
   return true;
 }
+#endif
 
 template<bool removing, bool checkRange>
 inline bool CodeTree::Matcher<removing, checkRange>::doSearchStruct()
@@ -986,10 +1111,12 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
 
   // TODO add LIT_END for the ground term check, but there is also
   // some problem with subsumption resolution with ground literals
-  if (GROUND_TERM_CHECK && trm->ground() && !trm->isLiteral()) {
+#if GROUND_TERM_CHECK
+  if (trm->ground() && !trm->isLiteral()) {
     code.push(CodeOp::getGroundTermCheck(trm));
     return;
   }
+#endif
 
   if (trm->isLiteral()) {
     auto lit = static_cast<const Literal*>(trm);
@@ -1058,11 +1185,13 @@ void CodeTree::Compiler<forLits>::handleSubterms(const Term* trm, Stack<unsigned
     ASS(s.isTerm());
     Term* t = s.term();
 
-    if (GROUND_TERM_CHECK && t->ground()) {
+#if GROUND_TERM_CHECK
+    if (t->ground()) {
       code.push(CodeOp::getGroundTermCheck(t));
       sti.right();
       continue;
     }
+#endif
 
     code.push(CodeOp::getTermOp(CHECK_FUN, t->functor()));
   }
@@ -1113,7 +1242,9 @@ void CodeTree::incorporate(CodeStack& code)
   }
 
   static const unsigned checkFunOpThreshold=5; //must be greater than 1 or it would cause loops
+#if GROUND_TERM_CHECK
   static const unsigned checkGroundTermOpThreshold=3; //must be greater than 1 or it would cause loops
+#endif
 
   size_t clen=code.length();
   CodeOp** tailTarget;
@@ -1126,7 +1257,9 @@ void CodeTree::incorporate(CodeStack& code)
     for (size_t i = 0; i < clen; i++) {
       CodeOp* chainStart = treeOp;
       size_t checkFunOps = 0;
+#if GROUND_TERM_CHECK
       size_t checkGroundTermOps = 0;
+#endif
       for (;;) {
         if (treeOp->isSearchStruct()) {
           //handle the SEARCH_STRUCT
@@ -1166,11 +1299,14 @@ void CodeTree::incorporate(CodeStack& code)
             compressCheckOps<SearchStruct::FN_STRUCT>(chainStart);
             treeOp = chainStart;
             checkFunOps = 0;
+#if GROUND_TERM_CHECK
             checkGroundTermOps = 0;
+#endif
             continue;
           }
         }
 
+#if GROUND_TERM_CHECK
         if (treeOp->isCheckGroundTerm()) {
           checkGroundTermOps++;
           //if there were too many CHECK_GROUND_TERM alternative operations, put them
@@ -1185,6 +1321,7 @@ void CodeTree::incorporate(CodeStack& code)
             continue;
           }
         }
+#endif
       } // for(;;)
 
       if (treeOp->isLitEnd()) {
@@ -1253,7 +1390,11 @@ void CodeTree::compressCheckOps(CodeOp* chainStart)
     if constexpr (k == SearchStruct::FN_STRUCT) {
       ofKind = op->isCheckFun();
     } else {
+#if GROUND_TERM_CHECK
       ofKind = op->isCheckGroundTerm();
+#else
+      ASSERTION_VIOLATION;
+#endif
     }
 
     if (ofKind) {
@@ -1283,7 +1424,11 @@ void CodeTree::compressCheckOps(CodeOp* chainStart)
     if constexpr (k==SearchStruct::FN_STRUCT) {
       return op1->_arg() < op2->_arg();
     } else {
+#if GROUND_TERM_CHECK
       return op1->getTargetTerm() < op2->getTargetTerm();
+#else
+      ASSERTION_VIOLATION;
+#endif
     }
   });
 
@@ -1292,8 +1437,12 @@ void CodeTree::compressCheckOps(CodeOp* chainStart)
       ASS(chfOps[i]->isCheckFun());
       res->values.push_back(chfOps[i]->_arg());
     } else {
+#if GROUND_TERM_CHECK
       ASS(chfOps[i]->isCheckGroundTerm());
       res->values.push_back(chfOps[i]->getTargetTerm());
+#else
+      ASSERTION_VIOLATION;
+#endif
     }
     res->targets.push_back(chfOps[i]);
     chfOps[i]->setAlternative(0);
@@ -1388,8 +1537,11 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
       ASS_EQ(*tgtPtr, firstOp);
       *tgtPtr=alt;
       if(alt) {
-        ASS( (ss->kind==SearchStruct::FN_STRUCT && alt->isCheckFun()) ||
-            (ss->kind==SearchStruct::GROUND_TERM_STRUCT && alt->isCheckGroundTerm()) );
+        ASS( (ss->kind==SearchStruct::FN_STRUCT && alt->isCheckFun())
+#if GROUND_TERM_CHECK
+          || (ss->kind==SearchStruct::GROUND_TERM_STRUCT && alt->isCheckGroundTerm())
+#endif
+        );
         return;
       }
       for(size_t i=0; i<ss->length(); i++) {
