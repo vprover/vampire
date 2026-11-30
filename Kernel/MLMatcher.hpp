@@ -61,9 +61,6 @@ struct ArrayStoringBinder final
     _arr[_v2pos.get(var)]=term;
     return true;
   }
-
-  void specVar(unsigned var, TermList term)
-  { ASSERTION_VIOLATION; }
 private:
   TermList* _arr;
   UUMap& _v2pos;  // Maps variable to array position
@@ -105,11 +102,6 @@ class MLMatcher
     void init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const *alts, bool multiset = false)
     {
       init(baseLits, baseLen, instance, alts, nullptr, multiset);
-    }
-
-    void init(Clause* base, Clause* instance, LiteralList const* const *alts, bool multiset = false)
-    {
-      init(base->literals(), base->length(), instance, alts, multiset);
     }
 
     void init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const *alts, Literal* resolvedLit)

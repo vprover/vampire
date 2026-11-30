@@ -52,10 +52,7 @@ public:
    *   resets the bindings,
    * - bool bind(unsigned var, TermList term)
    *   if variable @b var is unbound, binds it to @b term and returns true,
-   *   otherwise returns true iff it is bound to @b term,
-   * - void specVar(unsigned var, TermList term)
-   *   called to bind special variable @b var to @b term.
-   *
+   *   otherwise returns true iff it is bound to @b term.
    * The @b binder will be reset before the first time it is used.
    */
   template<class Binder>
@@ -177,36 +174,35 @@ bool MatchingUtils::matchArgs(Term* base, Term* instance, Binder& binder)
       subterms.push(it->next());
       subterms.push(bt->next());
     }
-    if(bt->isSpecialVar()) {
-      binder.specVar(bt->var(), *it);
-    } else if(it->isSpecialVar()) {
-      binder.specVar(it->var(), *bt);
-    } else if(bt->isTerm()) {
+    ASS(!bt->isSpecialVar());
+    ASS(!it->isSpecialVar());
+
+    if(bt->isTerm()) {
       if(!it->isTerm()) {
-	return false;
+        return false;
       }
       Term* s = bt->term();
       Term* t = it->term();
       if(s->functor()!=t->functor()) {
-	return false;
+        return false;
       }
       if(bt->term()->shared() && it->term()->shared()) {
-	if(bt->term()->ground() && *bt!=*it) {
-	  return false;
-	}
-	if(s->weight() > t->weight()) {
-	  return false;
-	}
+        if(bt->term()->ground() && *bt!=*it) {
+          return false;
+        }
+        if(s->weight() > t->weight()) {
+          return false;
+        }
       }
       if(s->arity() > 0) {
-	bt = s->args();
-	it = t->args();
-	continue;
+        bt = s->args();
+        it = t->args();
+        continue;
       }
     } else {
       ASS(bt->isOrdinaryVar());
       if(!binder.bind(bt->var(), *it)) {
-	return false;
+        return false;
       }
     }
     if(subterms.isEmpty()) {

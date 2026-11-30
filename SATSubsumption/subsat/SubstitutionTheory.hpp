@@ -101,11 +101,6 @@ public:
       return true;
     }
 
-    void specVar(VampireVar /* var */, VampireTerm /* term */)
-    {
-      ASSERTION_VIOLATION;
-    }
-
     void reset() noexcept
     {
       ASS(m_state == State::Active);

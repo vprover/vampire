@@ -584,7 +584,6 @@ void Splitter::init(SaturationAlgorithm* sa)
   _deleteDeactivated = opts.splittingDeleteDeactivated();
   _cleaveNonsplittables = opts.cleaveNonsplittables();
 
-  // _componentIdx = new SubstitutionTreeClauseVariantIndex();
   _componentIdx = new HashingClauseVariantIndex();
 }
 
