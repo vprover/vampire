@@ -654,6 +654,12 @@ public:
     return _weight;
   }
 
+  unsigned foWeight() const
+  {
+    ASS(shared());
+    return _foWeight;
+  }
+
   int kboWeight(const void* kboInstance) const
   {
     ASS(_kboInstance || _kboWeight == -1);
@@ -688,6 +694,11 @@ public:
   {
     _weight = w;
   } // setWeight
+
+  void setFoWeight(unsigned w)
+  {
+    _foWeight = w;
+  }
 
   /** Set term id */
   void setId(unsigned id);
@@ -924,6 +935,7 @@ protected:
   unsigned _isTwoVarEquality : 1;
   /** Weight of the symbol, i.e. sum of symbol and variable occurrences. */
   unsigned _weight;
+  unsigned _foWeight;
   /** Cached weight of the term for KBO, otherwise -1 and invalid. Note that
    * KBO symbol weights are not necessarily 1, so this can differ from @b _weight. */
   int _kboWeight;

@@ -74,6 +74,8 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
   TIME_TRACE(TimeTrace::TERM_SHARING);
 
     unsigned weight = 1;
+    const bool isApp = t->isApplication();
+    unsigned foWeight = isApp ? 0 : 1;
     unsigned vars = 0;
     bool hasInterpretedConstants=t->arity()==0 &&
       env.signature->getFunction(t->functor())->interpreted();
@@ -99,6 +101,9 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
         ASS(tt->isOrdinaryVar());
         vars++;
         weight += 1;
+        if (!isApp || i >= t->numTypeArguments()) {
+          foWeight += 1;
+        }
       }
       else {
         ASS(tt->isTerm());
@@ -108,6 +113,9 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
   
         vars += r->numVarOccs();
         weight += r->weight();
+        if (!isApp || i >= t->numTypeArguments()) {
+          foWeight += r->foWeight();
+        }
         hasBetaRedex |= r->hasBetaRedex();
         hasEtaRedex |= r->hasEtaRedex();
         hasLambda  |= r->hasLambda();
@@ -123,6 +131,7 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
     t->setId(_terms.size());
     t->setNumVarOccs(vars);
     t->setWeight(weight);
+    t->setFoWeight(foWeight);
     if (env.colorUsed) {
       Color fcolor = env.signature->getFunction(t->functor())->color();
       color = static_cast<Color>(color | fcolor);
@@ -177,6 +186,7 @@ void TermSharing::computeAndSetSharedSortData(AtomicSort* sort)
   sort->setId(_sorts.size());
   sort->setNumVarOccs(vars);
   sort->setWeight(weight);
+  sort->setFoWeight(weight); // same as normal weight
 
   ASS_REP(SortHelper::allTopLevelArgsAreSorts(sort), sort->toString());
   if (!SortHelper::allTopLevelArgsAreSorts(sort)){
@@ -201,6 +211,7 @@ void TermSharing::computeAndSetSharedLiteralData(Literal* t)
   TIME_TRACE(TimeTrace::TERM_SHARING);
 
     unsigned weight = 1;
+    unsigned foWeight = 1;
     unsigned vars = 0;
     Color color = COLOR_TRANSPARENT;
     bool hasInterpretedConstants=false;
@@ -214,12 +225,14 @@ void TermSharing::computeAndSetSharedLiteralData(Literal* t)
         ASS(tt->isOrdinaryVar());
         vars++;
         weight += 1;
+        foWeight += 1;
       }
       else {
         ASS_REP(tt->term()->shared(), tt->term()->toString());
         Term* r = tt->term();
         vars += r->numVarOccs();
         weight += r->weight();
+        foWeight += r->foWeight();
 
         if (env.colorUsed) {
           ASS(color == COLOR_TRANSPARENT || r->color() == COLOR_TRANSPARENT || color == r->color());
@@ -240,6 +253,7 @@ void TermSharing::computeAndSetSharedLiteralData(Literal* t)
     t->setId(_literals.size());
     t->setNumVarOccs(vars);
     t->setWeight(weight);
+    t->setFoWeight(foWeight);
     if (env.colorUsed) {
       Color fcolor = env.signature->getPredicate(t->functor())->color();
       color = static_cast<Color>(color | fcolor);

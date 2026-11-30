@@ -1539,6 +1539,7 @@ Term::Term(const Term& t) throw()
     _hasInterpretedConstants(0),
     _isTwoVarEquality(0),
     _weight(0),
+    _foWeight(0),
     _kboWeight(-1),
 #if VDEBUG
     _kboInstance(nullptr),
@@ -1575,6 +1576,7 @@ Term::Term() throw()
    _hasInterpretedConstants(0),
    _isTwoVarEquality(0),
    _weight(0),
+   _foWeight(0),
    _kboWeight(-1),
 #if VDEBUG
    _kboInstance(nullptr),
