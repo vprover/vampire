@@ -17,6 +17,7 @@
 #include "Test/GenerationTester.hpp"
 #include "Test/AlascaTestUtils.hpp"
 
+#include <iomanip> // viras.h uses std::setw without including <iomanip> itself
 #include <viras.h>
 #include <viras/test.h>
 
