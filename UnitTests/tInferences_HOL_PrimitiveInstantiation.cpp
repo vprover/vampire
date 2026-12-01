@@ -96,11 +96,11 @@ TEST_GENERATION(success_1,
 
 TEST_GENERATION(success_2,
     Generation::AsymmetricTest()
-      .input( clause({ selected(ap(f,c) == ap(ap(us,c),b)) }))
+      .input( clause({ selected(ap(f,c) == ap(us,{c,b})) }))
       .expected(exactly(
         clause({ ap(f,c) == ap(lam(srt, lam(srt, troo)), {c, b}) }),
         clause({ ap(f,c) == ap(lam(srt, lam(srt, fols)), {c, b}) }),
-        clause({ ap(f,c) == ap(lam(srt, lam(srt, ap(notP, ap(ap(ws,db1),db0)))), {c, b}) }),
+        clause({ ap(f,c) == ap(lam(srt, lam(srt, ap(notP, ap(ws,{db1,db0})))), {c, b}) }),
         clause({ ap(f,c) == ap(lam(srt, lam(srt, ap(eqP(srt),{db1,db0}))), {c, b}) }),
         clause({ ap(f,c) == ap(lam(srt, lam(srt, ap(notP, ap(eqP(srt),{db1,db0})))), {c, b}) })
       ))

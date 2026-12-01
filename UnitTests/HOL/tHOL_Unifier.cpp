@@ -196,7 +196,7 @@ void testUnifyFail(TermList lhs, TermList rhs) {
   }
 
 TEST_UNIFY_SUCCESS(success_1,
-  ap(ap(x.sort(arrow({ s, s }, s)), a), b),
+  ap(x.sort(arrow({ s, s }, s)), {a, b}),
   ap(g, {b, a}),
   {
     {
@@ -236,7 +236,7 @@ TEST_UNIFY_SUCCESS(success_3,
 
 TEST_UNIFY_SUCCESS(success_4,
   a,
-  ap(ap(x.sort(arrow({s, s}, s)), b), c),
+  ap(x.sort(arrow({s, s}, s)), {b, c}),
   {
     ResultSpec{
       { vsRight(x, lam(s, lam(s, a))) },
@@ -323,7 +323,7 @@ TEST_UNIFY_SUCCESS(success_10,
 )
 
 TEST_UNIFY_SUCCESS(success_11,
-  ap(ap(x.sort(arrow({s, s}, s)), b), a),
+  ap(x.sort(arrow({s, s}, s)), {b, a}),
   ap(g, {a, b}),
   {
     ResultSpec{
@@ -354,15 +354,15 @@ TEST_UNIFY_SUCCESS(success_11,
 )
 
 TEST_UNIFY_SUCCESS(success_12,
-  ap(ap(x.sort(arrow({arrow(s, s), s}, s)), lam(s, db0)), a),
+  ap(x.sort(arrow({arrow(s, s), s}, s)), {lam(s, db0), a}),
   a,
   {
     ResultSpec{
       {
-        vsLeft(x, lam(arrow(s,s), lam(s, ap(db1_, ap(db1_, ap(db1_, ap(ap(x.sort(arrow({arrow(s, s), s}, s)), db1_), db0)))))))
+        vsLeft(x, lam(arrow(s,s), lam(s, ap(db1_, ap(db1_, ap(db1_, ap(x.sort(arrow({arrow(s, s), s}, s)), {db1_, db0})))))))
       },
       LiteralStack{
-        a != ap(ap(x.sort(arrow({arrow(s, s), s}, s)), lam(s, db0)), a)
+        a != ap(x.sort(arrow({arrow(s, s), s}, s)), {lam(s, db0), a})
       },
     },
     ResultSpec{
@@ -573,7 +573,7 @@ TEST_UNIFY_FAIL(fail_10,
 // functional extensionality tests
 
 TEST_UNIFY_FUNCEXT_SUCCESS(funcext_success_1,
-  ap(ap(x.sort(arrow({ s, s }, s)), a), b),
+  ap(x.sort(arrow({ s, s }, s)), {a, b}),
   ap(g, {b, a}),
   {
     {
@@ -613,7 +613,7 @@ TEST_UNIFY_FUNCEXT_SUCCESS(funcext_success_3,
 
 TEST_UNIFY_FUNCEXT_SUCCESS(funcext_success_4,
   a,
-  ap(ap(x.sort(arrow({s, s}, s)), b), c),
+  ap(x.sort(arrow({s, s}, s)), {b, c}),
   {
     ResultSpec{
       { vsRight(x, lam(s, lam(s, a))) },
@@ -700,7 +700,7 @@ TEST_UNIFY_FUNCEXT_SUCCESS(funcext_success_10,
 )
 
 TEST_UNIFY_FUNCEXT_SUCCESS(funcext_success_11,
-  ap(ap(x.sort(arrow({s, s}, s)), b), a),
+  ap(x.sort(arrow({s, s}, s)), {b, a}),
   ap(g, {a, b}),
   {
     ResultSpec{
@@ -731,15 +731,15 @@ TEST_UNIFY_FUNCEXT_SUCCESS(funcext_success_11,
 )
 
 TEST_UNIFY_FUNCEXT_SUCCESS(funcext_success_12,
-  ap(ap(x.sort(arrow({arrow(s, s), s}, s)), lam(s, db0)), a),
+  ap(x.sort(arrow({arrow(s, s), s}, s)), {lam(s, db0), a}),
   a,
   {
     ResultSpec{
       {
-        vsLeft(x, lam(arrow(s,s), lam(s, ap(db1_, ap(db1_, ap(db1_, ap(ap(x.sort(arrow({arrow(s, s), s}, s)), db1_), db0)))))))
+        vsLeft(x, lam(arrow(s,s), lam(s, ap(db1_, ap(db1_, ap(db1_, ap(x.sort(arrow({arrow(s, s), s}, s)), {db1_, db0})))))))
       },
       LiteralStack{
-        a != ap(ap(x.sort(arrow({arrow(s, s), s}, s)), lam(s, db0)), a)
+        a != ap(x.sort(arrow({arrow(s, s), s}, s)), {lam(s, db0), a})
       },
     },
     ResultSpec{

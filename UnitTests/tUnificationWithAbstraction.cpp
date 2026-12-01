@@ -1057,7 +1057,7 @@ TEST_FUN(higher_order2)
   DECL_CONST(b, arrow(srt, srt))
   DECL_CONST(f, arrow({arrow(srt, srt), arrow(srt, srt)}, srt))
 
-  index->insert(tld(ap(ap(f,a),b)));
+  index->insert(tld(ap(f,{a,b})));
 
 }
 
