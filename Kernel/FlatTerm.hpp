@@ -58,7 +58,7 @@ public:
     Entry(EntryTag tag, unsigned num) { _setTag(tag); _setNumber(num); }
     Entry(Term* term) { _setTerm(term); ASS_EQ(_tag(), FUN_TERM_PTR); }
 
-    inline bool isVar() const { return _tag()==VAR; }
+    inline bool isVar() const { return _tag()==VAR || _tag()==VAR_UNEXPANDED; }
     inline bool isVar(unsigned num) const { return isVar() && _number()==num; }
     inline bool isFun() const { return _tag()==FUN || _tag()==FUN_UNEXPANDED; }
     inline bool isFun(unsigned num) const { return isFun() && _number()==num; }
@@ -107,14 +107,17 @@ private:
     while (t.isApplication()) {
       t = t.lhs();
     }
-    ASS(t.isTerm());
 
-    auto trm = t.term();
-    if constexpr (mightBeLiteral) {
-      e[pos] = Entry(FUN_UNEXPANDED, trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor());
+    if (t.isVar()) {
+      e[pos] = Entry(VAR_UNEXPANDED, t.var());
     } else {
-      ASS(!trm->isLiteral());
-      e[pos] = Entry(FUN_UNEXPANDED, trm->functor());
+      auto trm = t.term();
+      if constexpr (mightBeLiteral) {
+        e[pos] = Entry(FUN_UNEXPANDED, trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor());
+      } else {
+        ASS(!trm->isLiteral());
+        e[pos] = Entry(FUN_UNEXPANDED, trm->functor());
+      }
     }
     e[pos+1] = Entry(orig.term());
     e[pos+2] = Entry(FUN_RIGHT_OFS, getEntryCount<mightBeLiteral>(orig.term()));

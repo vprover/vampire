@@ -436,10 +436,10 @@ void CodeTree::printOp(std::ostream& out, const CodeTree::CodeOp& op, bool litSt
       out << YELLOW << "check" << CRESET << " X" << op._arg();
       break;
     case CodeTree::ASSIGN_VAR_APP:
-      out << YELLOW << "assign" << CRESET << " " << op._data<TermList>();
+      out << YELLOW << "assign" << CRESET << " " << *op._data<Term>();
       break;
     case CodeTree::CHECK_VAR_APP:
-      out << YELLOW << "check" << CRESET << " " << op._data<TermList>();
+      out << YELLOW << "check" << CRESET << " " << *op._data<Term>();
       break;
     case CodeTree::SEARCH_STRUCT: {
       auto ss = op.getSearchStruct();
@@ -825,11 +825,11 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
   TermList iterm(op->_data<Term>());
   ASS(iterm.isApplication());
 
-  const auto* fte = &(*ft)[tp];
-  ASS(fte->isFun() || fte->isVar());
-  fte++;
-  ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
-  TermList qterm(fte->_term());
+  ASS_REP((*ft)[tp].isFun() || (*ft)[tp].isVar(), (*ft)[tp]);
+  ASS_EQ((*ft)[tp+1]._tag(), FlatTerm::FUN_TERM_PTR);
+  ASS_EQ((*ft)[tp+2]._tag(), FlatTerm::FUN_RIGHT_OFS);
+
+  TermList qterm((*ft)[tp+1]._term());
   TermList idom, ires, qdom, qres;
 
   while (iterm.isApplication()) {
@@ -868,9 +868,8 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
   // overwrite variables or compare to ones not valid
 
   bindings[iterm.var()] = qterm;
-  fte++;
-  ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
-  tp+=fte->_number();
+  (*ft)[tp].expand();
+  tp+=qterm.foWeight()*FlatTerm::FUNCTION_ENTRY_COUNT;
   return true;
 }
 
@@ -882,11 +881,11 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
   TermList iterm(op->_data<Term>());
   ASS(iterm.isApplication());
 
-  const auto* fte = &(*ft)[tp];
-  ASS(fte->isFun() || fte->isVar());
-  fte++;
-  ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
-  TermList qterm(fte->_term());
+  ASS_REP((*ft)[tp].isFun() || (*ft)[tp].isVar(), (*ft)[tp]);
+  ASS_EQ((*ft)[tp+1]._tag(), FlatTerm::FUN_TERM_PTR);
+  ASS_EQ((*ft)[tp+2]._tag(), FlatTerm::FUN_RIGHT_OFS);
+
+  TermList qterm((*ft)[tp+1]._term());
 
   while (iterm.isApplication()) {
     // too few applications in query
@@ -903,9 +902,8 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
   if (bindings[iterm.var()] != qterm) {
     return false;
   }
-  fte++;
-  ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
-  tp+=fte->_number();
+  (*ft)[tp].expand();
+  tp+=qterm.foWeight()*FlatTerm::FUNCTION_ENTRY_COUNT;
   return true;
 }
 
