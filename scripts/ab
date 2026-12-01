@@ -1,0 +1,603 @@
+#!/usr/bin/env python3
+"""
+Sequential paired A/B performance test for two Vampire binaries.
+
+Each "pair" is a randomly-chosen problem from a list, run with a randomly-sampled
+(or fixed) strategy by both binaries simultaneously.
+We record user+sys CPU time of each run.
+
+The test is an anytime-valid sign-flip test (a betting martingale): under the null
+hypothesis that A and B are the same, the sign of each pair's log-ratio d = log(b/a)
+is a fair coin given |d|. We bet on the sign using bounded scores
+x = sign(d) * min(|d|/cap, 1), and reject when wealth reaches 1/alpha. By Ville's
+inequality the false-positive rate is at most alpha however often we look, so the
+run stops as soon as the evidence is in. The same test, applied to d - theta for a
+grid of shifts theta, gives an anytime-valid confidence sequence for the effect.
+
+Subcommands:
+  start   A B --problems LIST [--sampler FILE | --strategy STR] --state RUN.jsonl
+  resume  RUN.jsonl          continue an interrupted run (Ctrl-C is safe)
+  report  RUN.jsonl          analyse a run without running anything
+
+The state file is JSONL: a header (configuration) and then
+one raw record per completed pair; all analysis is recomputed from it.
+"""
+
+import argparse
+import datetime
+import hashlib
+import json
+import math
+import os
+import random
+import shlex
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+# SZS statuses meaning Vampire succeeded, split by kind of answer
+REFUTATION = {"Theorem", "Unsatisfiable", "ContradictoryAxioms"}
+SATURATION = {"Satisfiable", "CounterSatisfiable"}
+SUCCESS = REFUTATION | SATURATION
+# Vampire went wrong (Killed: hung past its own time limit):
+# not a performance result, but reported to the user
+BROKEN = {"Crash", "Unknown", "MemoryOut", "Killed"}
+
+# grid of shifts (in log space) for the confidence sequence:
+# fine near zero, where small effects live, coarser further out
+def _steps(step, upto):
+    n = round(upto / step)
+    return {round(step * i, 6) for i in range(-n, n + 1)}
+CS_GRID = sorted(_steps(0.0005, 0.02) | _steps(0.0025, 0.10) | _steps(0.025, 1.0))
+CS_RANGE = CS_GRID[-1]
+
+# maximum bet: keeps wealth well-behaved; standard choice is 1/2 to 3/4
+MAX_BET = 0.5
+
+
+def side_info(command):
+    """'build/vampire -av off' -> binary path, plus its own options."""
+    words = shlex.split(command)
+    if not words:
+        sys.exit("empty Vampire command")
+    return {"path": os.path.abspath(words[0]), "args": words[1:]}
+
+
+def describe(strategy):
+    return f" --decode {strategy}" if strategy else ""
+
+
+def log(msg):
+    print(msg, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------------------
+# Running Vampire
+# ---------------------------------------------------------------------------
+
+def parse_output(text, exit_code, killed):
+    status = None
+    reason = None
+    error = None
+    strategy = None
+    fingerprint = hashlib.sha256()
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("% SZS status "):
+            status = line.split()[3]
+        elif line.startswith("% Random strategy: "):
+            strategy = line[len("% Random strategy: "):].strip()
+        elif line.startswith("% Termination reason: "):
+            reason = line[len("% Termination reason: "):].strip()
+        elif line.startswith("% ") and "|" in line:
+            # -stat full table: counts only, no timings
+            fingerprint.update(line.encode())
+            fingerprint.update(b"\n")
+        elif "User error" in line and status is None:
+            status = "Error"
+            # the message is sometimes on the following line
+            error = " ".join(l.strip() for l in lines[i:i + 2] if l.strip())
+
+    if killed:
+        status = "Killed"
+    elif status is None:
+        if reason == "Time limit":
+            status = "Timeout"
+        elif reason == "Memory limit":
+            status = "MemoryOut"
+        elif reason == "Inappropriate":
+            # e.g. FMB on a problem it cannot handle: a deliberate refusal
+            status = "Inappropriate"
+        elif exit_code != 0:
+            status = "Crash"
+        else:
+            status = "Unknown"
+    return status, fingerprint.hexdigest()[:16], error, strategy
+
+
+def command(config, side, problem, seed):
+    """The command line for one side of a pair."""
+    if config["strategy"]:
+        base = ["--decode", config["strategy"]]
+    elif config["sampler"]:
+        # both binaries sample in-process from the same seed; the strategies
+        # they print are compared afterwards (see Analysis.add)
+        base = ["--sample_strategy", config["sampler"], "--random_strategy_seed", str(seed)]
+    else:
+        # default options, plus whatever each side was given
+        base = []
+    # after --decode, so that it overrides the strategy's own time limit
+    base += ["-t", f"{max(1, round(config['time_limit'] * 10))}d"]
+    return [config[side]["path"], *base, "-p", "off", "-stat", "full",
+            *config["vampire_args"], *config[side]["args"], problem]
+
+
+def side_result(text, exit_code, usage, killed):
+    """The record of one side of a pair."""
+    szs, fingerprint, error, sampled = parse_output(text, exit_code, killed)
+    result = {
+        "status": szs,
+        "cpu": round(usage.ru_utime + usage.ru_stime, 6),
+        "exit": exit_code,
+        "fingerprint": fingerprint,
+    }
+    if error:
+        result["error"] = error
+    if sampled:
+        result["strategy"] = sampled
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Analysis
+# ---------------------------------------------------------------------------
+
+def classify(record, T):
+    """
+    Turn a pair record into (d, censored), or None if uninformative.
+    d = log(b/a): positive means B was slower.
+    censored = True means |d| is only a lower bound.
+    Raises ValueError on a soundness conflict.
+    """
+    a, b = record["a"], record["b"]
+    sa, sb = a["status"], b["status"]
+    ta, tb = max(a["cpu"], 1e-4), max(b["cpu"], 1e-4)
+
+    if (sa in REFUTATION and sb in SATURATION) or (sa in SATURATION and sb in REFUTATION):
+        raise ValueError(f"conflicting answers {sa} (A) vs {sb} (B)")
+
+    # the same answer, or both gave up: comparable times
+    same = (sa in REFUTATION and sb in REFUTATION) \
+        or (sa in SATURATION and sb in SATURATION) \
+        or sa == sb == "GaveUp"
+    if same:
+        return math.log(tb / ta), False
+
+    # success beats any failure: the failure is censored at the time limit
+    if sa in SUCCESS and sb not in SUCCESS:
+        return max(math.log(T / ta), 0.0), True
+    if sb in SUCCESS and sa not in SUCCESS:
+        return -max(math.log(T / tb), 0.0), True
+
+    # both failed in some other way (e.g. both timed out): no information
+    return None
+
+
+def score(d, censored, theta, cap):
+    """Bounded score for the null 'd - theta is sign-symmetric'."""
+    if not censored:
+        return max(-1.0, min(1.0, (d - theta) / cap))
+    # true |d| is at least the observed: only the known direction counts
+    s = 1.0 if d > 0 else -1.0
+    return s * max(0.0, min(1.0, (abs(d) - s * theta) / cap))
+
+
+class Bettor:
+    """
+    Two-sided betting martingale for 'E[x] = 0' with x in [-1, 1],
+    using the aGRAPA betting strategy (Waudby-Smith & Ramdas, 2023).
+    Wealth is the average of a process betting on x > 0 and one betting on x < 0.
+    """
+    __slots__ = ("n", "sum", "ssd", "log_up", "log_down")
+
+    def __init__(self):
+        self.n = 0
+        self.sum = 0.0
+        self.ssd = 0.0
+        self.log_up = 0.0
+        self.log_down = 0.0
+
+    def update(self, x):
+        # predictable: bets depend only on previous observations
+        mu = self.sum / (self.n + 1)
+        var = (0.25 + self.ssd) / (self.n + 1)
+        bet = mu / (var + mu * mu)
+        up = min(max(bet, 0.0), MAX_BET)
+        down = min(max(-bet, 0.0), MAX_BET)
+        self.log_up += math.log1p(up * x)
+        self.log_down += math.log1p(-down * x)
+        self.n += 1
+        self.sum += x
+        self.ssd += (x - mu) ** 2
+
+    def log_wealth(self):
+        hi, lo = max(self.log_up, self.log_down), min(self.log_up, self.log_down)
+        return hi + math.log1p(math.exp(lo - hi)) - math.log(2)
+
+
+class Analysis:
+    def __init__(self, header):
+        self.header = header
+        self.T = header["time_limit"]
+        self.alpha = header["alpha"]
+        self.cap = header["cap"]
+        self.threshold = math.log(1 / self.alpha)
+        self.bettors = [Bettor() for _ in CS_GRID]
+        self.zero = self.bettors[CS_GRID.index(0.0)]
+        self.pairs = 0
+        self.errors = []
+        self.diverged = []
+        self.informative = 0
+        self.censored = 0
+        self.b_faster = 0
+        self.uncensored_d = []
+        self.both_finished = 0
+        self.identical = 0
+        self.conflicts = []
+        self.crashes = []
+        self.statuses = {}
+
+    def strategy(self, record):
+        """The strategy a pair ran: fixed, or as sampled by either side."""
+        a, b = record["a"], record["b"]
+        return self.header["strategy"] or a.get("strategy") or b.get("strategy")
+
+    def add(self, record):
+        self.pairs += 1
+        a, b = record["a"], record["b"]
+        strategy = self.strategy(record)
+        key = (a["status"], b["status"])
+        self.statuses[key] = self.statuses.get(key, 0) + 1
+        # a crash is not a performance result either: report it, leave it out
+        broken = [side for side in ("a", "b") if record[side]["status"] in BROKEN]
+        for side in broken:
+            self.crashes.append((side.upper(), record[side]["status"], record["problem"], strategy))
+        if broken:
+            return
+        # a user error (e.g. B does not know an option A sampled) is not a
+        # performance result: leave the pair out entirely
+        for side in ("a", "b"):
+            if record[side]["status"] == "Error":
+                self.errors.append((side.upper(), record[side].get("error", "User error"),
+                                    record["problem"], strategy))
+                return
+        # with in-process sampling, A and B must have run the same strategy;
+        # if they did not, the binaries sample differently: not comparable.
+        # A side without a strategy stopped before sampling (e.g. it timed out
+        # while parsing a large problem): it would have sampled the same one.
+        if a.get("strategy") and b.get("strategy") and a["strategy"] != b["strategy"]:
+            self.diverged.append((record["problem"], a.get("strategy"), b.get("strategy")))
+            return
+        if a["status"] == b["status"] != "Timeout":
+            self.both_finished += 1
+            if a["fingerprint"] == b["fingerprint"]:
+                self.identical += 1
+        try:
+            result = classify(record, self.T)
+        except ValueError as e:
+            self.conflicts.append((str(e), record["problem"], strategy))
+            return
+        if result is None:
+            return
+        d, censored = result
+        if d == 0.0 and not censored:
+            return
+        self.informative += 1
+        self.censored += censored
+        self.b_faster += d < 0
+        if not censored:
+            self.uncensored_d.append(d)
+        for theta, bettor in zip(CS_GRID, self.bettors):
+            bettor.update(score(d, censored, theta, self.cap))
+
+    def rejected(self):
+        return self.zero.log_wealth() >= self.threshold
+
+    def direction(self):
+        return "slower" if self.zero.log_up > self.zero.log_down else "faster"
+
+    def confidence_sequence(self):
+        """Shifts (as percent change of B relative to A) not rejected."""
+        accepted = [t for t, b in zip(CS_GRID, self.bettors) if b.log_wealth() < self.threshold]
+        if not accepted:
+            return None
+        lo, hi = min(accepted), max(accepted)
+        def fmt(theta, edge):
+            s = f"{100 * math.expm1(theta):+.2f}%"
+            return f"<={s}" if edge < 0 and theta == CS_GRID[0] else \
+                   f">={s}" if edge > 0 and theta == CS_GRID[-1] else s
+        return fmt(lo, -1), fmt(hi, 1)
+
+    def status_line(self):
+        w = math.exp(self.zero.log_wealth())
+        cs = self.confidence_sequence()
+        cs = f"[{cs[0]}, {cs[1]}]" if cs else "[empty]"
+        frac = f"{self.b_faster}/{self.informative}"
+        return (f"pairs {self.pairs} (informative {self.informative}, censored {self.censored}, "
+                f"errors {len(self.errors)}, crashes {len(self.crashes)}, diverged {len(self.diverged)}) "
+                f"B faster {frac}  wealth {w:.3g}/{1 / self.alpha:.3g}  CS {cs}")
+
+    def report(self):
+        lines = []
+        for side in ("a", "b"):
+            info = self.header[side]
+            lines.append(f"{side.upper()}:                 " + " ".join([info["path"], *info["args"]]))
+        lines.append(f"pairs:             {self.pairs} (left out: {len(self.errors)} user error, "
+                     f"{len(self.crashes)} crash etc., {len(self.diverged)} strategies diverged)")
+        if self.errors:
+            reasons = {}
+            for side, error, _, _ in self.errors:
+                reasons[(side, error)] = reasons.get((side, error), 0) + 1
+            lines.append("user errors:")
+            for (side, error), n in sorted(reasons.items(), key=lambda kv: -kv[1])[:5]:
+                lines.append(f"  {n:6}  {side}: {error}")
+        lines.append(f"informative:       {self.informative} ({self.censored} with one side failed)")
+        if self.informative:
+            lines.append(f"B faster:          {self.b_faster}/{self.informative} "
+                         f"({100 * self.b_faster / self.informative:.1f}%)")
+        if self.uncensored_d:
+            ds = sorted(self.uncensored_d)
+            median = ds[len(ds) // 2] if len(ds) % 2 else (ds[len(ds) // 2 - 1] + ds[len(ds) // 2]) / 2
+            mean = sum(ds) / len(ds)
+            sd = math.sqrt(sum((x - mean) ** 2 for x in ds) / max(1, len(ds) - 1))
+            lines.append(f"log(b/a):          median {100 * math.expm1(median):+.2f}%, "
+                         f"mean {100 * math.expm1(mean):+.2f}%, sd {100 * sd:.2f}% "
+                         f"(both finished alike; not anytime-valid)")
+        if self.both_finished:
+            lines.append(f"identical search:  {self.identical}/{self.both_finished} "
+                         f"(statistics match, of pairs finishing with the same status)")
+        common = sorted(self.statuses.items(), key=lambda kv: -kv[1])[:8]
+        lines.append("outcomes (A/B):    " + ", ".join(f"{a}/{b} {n}" for (a, b), n in common))
+        if self.crashes:
+            lines.append(f"CRASHES ETC.:      {len(self.crashes)}, e.g.:")
+            for side, status, problem, strategy in self.crashes[:5]:
+                lines.append(f"  {side} {status}: {problem}{describe(strategy)}")
+        if self.diverged:
+            lines.append("diverged:          A and B sampled different strategies from the same seed, e.g.:")
+            for problem, sa, sb in self.diverged[:3]:
+                lines.append(f"  {problem}\n    A: {sa}\n    B: {sb}")
+        if self.conflicts:
+            lines.append(f"CONFLICTS:         {len(self.conflicts)}")
+            for msg, problem, strategy in self.conflicts[:10]:
+                lines.append(f"  {msg}: {problem}{describe(strategy)}")
+        w = math.exp(self.zero.log_wealth())
+        lines.append(f"wealth:            {w:.4g} (reject at {1 / self.alpha:.4g})")
+        cs = self.confidence_sequence()
+        if cs:
+            lines.append(f"{100 * (1 - self.alpha):.0f}% conf. seq.:   B relative to A in [{cs[0]}, {cs[1]}]")
+        else:
+            lines.append(f"{100 * (1 - self.alpha):.0f}% conf. seq.:   empty (outside {100 * math.expm1(-CS_RANGE):+.0f}% to {100 * math.expm1(CS_RANGE):+.0f}%)")
+        if self.rejected():
+            lines.append(f"VERDICT:           B is {self.direction()} than A (alpha = {self.alpha})")
+        else:
+            lines.append(f"VERDICT:           no difference detected yet")
+        return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# State file
+# ---------------------------------------------------------------------------
+
+def read_state(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    # a torn final line (e.g. power loss) is dropped
+    if data and not data.endswith(b"\n"):
+        cut = data.rfind(b"\n") + 1
+        log(f"warning: dropping incomplete last line of {path}")
+        with open(path, "r+b") as f:
+            f.truncate(cut)
+        data = data[:cut]
+    records = [json.loads(line) for line in data.decode().splitlines() if line.strip()]
+    if not records or records[0].get("type") != "header":
+        sys.exit(f"{path}: not a vampire-ab state file")
+    return records[0], records[1:]
+
+
+# ---------------------------------------------------------------------------
+# Main loop
+# ---------------------------------------------------------------------------
+
+def kill(pid):
+    """Kill a Vampire process and anything it started."""
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def run(state_path, header, records, jobs):
+    analysis = Analysis(header)
+    for record in records:
+        analysis.add(record)
+    if records:
+        log(f"resuming after {len(records)} records")
+    if analysis.rejected():
+        print(analysis.report())
+        return
+    if analysis.conflicts:
+        log(f"warning: {len(analysis.conflicts)} conflicting answers already recorded")
+
+    with open(header["problems"]) as f:
+        problems = [line.strip() for line in f if line.strip() and not line.startswith("#")]
+    if not problems:
+        sys.exit("problem list is empty")
+
+    # two runs per pair; a quarter of the logical CPUs leaves room for
+    # hyperthread siblings or efficiency cores to stay idle
+    if jobs is None:
+        jobs = max(1, os.cpu_count() // 4)
+    if jobs < 1:
+        sys.exit("--jobs must be at least 1")
+    log(f"running {jobs} pair(s) at a time")
+
+    T = header["time_limit"]
+    # Vampire enforces its own limit: this only catches hangs
+    guard = max(2 * T, T + 10)
+    rng = random.SystemRandom()
+    tty = sys.stderr.isatty()
+    # pid -> (pair record being filled in, side, process, output file, deadline)
+    running = {}
+    hung = set()
+    warned = False
+
+    def start_pair():
+        pair = {"type": "pair", "problem": rng.choice(problems), "seed": rng.randrange(1, 2 ** 31)}
+        sides = ["a", "b"]
+        rng.shuffle(sides)
+        for side in sides:
+            out = tempfile.TemporaryFile()
+            proc = subprocess.Popen(command(header, side, pair["problem"], pair["seed"]),
+                                    stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                    start_new_session=True)
+            running[proc.pid] = (pair, side, proc, out, time.monotonic() + guard)
+
+    state = open(state_path, "a")
+    try:
+        for _ in range(jobs):
+            start_pair()
+        while True:
+            pid, wstatus, usage = os.wait4(-1, os.WNOHANG)
+            if pid == 0:
+                # nothing finished: kill hung processes, then wait a little
+                now = time.monotonic()
+                for pid, (_, _, _, _, deadline) in running.items():
+                    if now > deadline and pid not in hung:
+                        hung.add(pid)
+                        kill(pid)
+                time.sleep(0.05)
+                continue
+
+            pair, side, proc, out, _ = running.pop(pid)
+            proc.returncode = os.waitstatus_to_exitcode(wstatus)
+            out.seek(0)
+            text = out.read().decode(errors="replace")
+            out.close()
+            pair[side] = side_result(text, proc.returncode, usage, pid in hung)
+            if "a" not in pair or "b" not in pair:
+                continue
+
+            state.write(json.dumps(pair) + "\n")
+            state.flush()
+            conflicts, crashes = len(analysis.conflicts), len(analysis.crashes)
+            analysis.add(pair)
+            for side, status, problem, strategy in analysis.crashes[crashes:]:
+                log(f"\n{status}: {side} on {problem}{describe(strategy)}")
+            if len(analysis.conflicts) > conflicts:
+                msg, problem, strategy = analysis.conflicts[-1]
+                log(f"\nCONFLICT: {msg}\n  {problem}{describe(strategy)}")
+                raise SystemExit(1)
+            if analysis.rejected():
+                break
+            start_pair()
+
+            wasted = len(analysis.errors) + len(analysis.diverged)
+            if not warned and analysis.pairs >= 20 and wasted > analysis.pairs / 4:
+                warned = True
+                log(f"\nwarning: {wasted}/{analysis.pairs} pairs left out by user errors or diverged strategies "
+                    f"(binary older than sampler file?); `vampire-ab report` lists the reasons")
+            line = analysis.status_line()
+            if tty:
+                sys.stderr.write("\r\033[K" + line)
+                sys.stderr.flush()
+            else:
+                log(line)
+    except KeyboardInterrupt:
+        log("\ninterrupted: discarding pairs in flight; resume with `vampire-ab resume`")
+    finally:
+        # pairs in flight are never recorded
+        for pid, (_, _, _, out, _) in running.items():
+            kill(pid)
+            try:
+                os.waitpid(pid, 0)
+            except ChildProcessError:
+                pass  # reaped just before an interrupt
+            out.close()
+        state.close()
+        if tty:
+            sys.stderr.write("\n")
+    print(analysis.report())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    start = sub.add_parser("start", help="start a new run")
+    start.add_argument("a", help="baseline Vampire binary (A), optionally with options: 'build/vampire -av off'")
+    start.add_argument("b", help="candidate Vampire binary (B), optionally with options")
+    start.add_argument("--problems", required=True, help="file listing problem paths, one per line")
+    group = start.add_mutually_exclusive_group()
+    group.add_argument("--sampler", help="strategy sampler file, e.g. samplers/samplerFOL.smp; both binaries "
+                       "sample in-process from the same seed (no per-side options allowed)")
+    group.add_argument("--strategy", help="fixed encoded strategy, as for --decode "
+                       "(with neither, both sides run with default options plus their own)")
+    start.add_argument("--state", required=True, help="JSONL file to record results in")
+    start.add_argument("-t", "--time-limit", type=float, default=5.0, help="seconds per run (default 5)")
+    start.add_argument("--alpha", type=float, default=0.05, help="significance level (default 0.05)")
+    start.add_argument("--cap", type=float, default=0.15,
+                       help="|log(b/a)| at which a pair counts as a full vote (default 0.15)")
+    start.add_argument("--jobs", type=int, help="pairs to run at once (default: logical CPUs / 4)")
+    start.add_argument("--vampire-args", default="", help="extra arguments for both binaries, e.g. '-m 4096'")
+
+    resume = sub.add_parser("resume", help="continue a run")
+    resume.add_argument("state")
+    resume.add_argument("--jobs", type=int)
+
+    report = sub.add_parser("report", help="analyse a run")
+    report.add_argument("state")
+
+    args = parser.parse_args()
+
+    if args.command == "start":
+        if os.path.exists(args.state):
+            sys.exit(f"{args.state} exists: use `resume` to continue it")
+        header = {
+            "type": "header",
+            "a": side_info(args.a),
+            "b": side_info(args.b),
+            "problems": os.path.abspath(args.problems),
+            "sampler": os.path.abspath(args.sampler) if args.sampler else None,
+            "strategy": args.strategy,
+            "time_limit": args.time_limit,
+            "alpha": args.alpha,
+            "cap": args.cap,
+            "vampire_args": args.vampire_args.split(),
+            "started": datetime.datetime.now().isoformat(timespec="seconds"),
+            "host": socket.gethostname(),
+        }
+        if args.sampler and (header["a"]["args"] or header["b"]["args"]):
+            sys.exit("per-side options cannot be combined with --sampler: sampling happens after the "
+                     "command line is read, so it would override them and sample a different strategy "
+                     "on each side; use --vampire-args for options both sides should get")
+        if header["a"] == header["b"]:
+            log("note: A and B are the same command (fine for an A/A test)")
+        with open(args.state, "w") as f:
+            f.write(json.dumps(header) + "\n")
+        run(args.state, header, [], args.jobs)
+    elif args.command == "resume":
+        header, records = read_state(args.state)
+        run(args.state, header, records, args.jobs)
+    else:
+        header, records = read_state(args.state)
+        analysis = Analysis(header)
+        for record in records:
+            analysis.add(record)
+        print(analysis.report())
+
+
+if __name__ == "__main__":
+    main()
