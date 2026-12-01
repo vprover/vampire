@@ -530,7 +530,10 @@ public:
 
     void handleTerm(const Term* trm);
     void handleVar(unsigned var, Stack<unsigned>* globalCounterparts = nullptr);
+
+  private:
     void handleSubterms(const Term* trm, Stack<unsigned>& globalCounterparts);
+    bool tryInsertVar(unsigned var, unsigned& res, Stack<unsigned>* globalCounterparts);
 
     CodeStack& code;
     unsigned nextVarNum;

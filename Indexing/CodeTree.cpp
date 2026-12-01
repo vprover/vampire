@@ -22,7 +22,7 @@
 
 #include "Kernel/Clause.hpp"
 #include "Kernel/Matcher.hpp"
-#include "Kernel/Renaming.hpp"
+#include "Kernel/SubstHelper.hpp"
 #include "Kernel/Term.hpp"
 #include "Kernel/TermIterators.hpp"
 
@@ -1147,86 +1147,85 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
   static Stack<unsigned> globalCounterparts;
   globalCounterparts.reset();
 
-  if (env.higherOrder()) {
-    TermStack todo;
-    todo.emplace(trm);
-    while (todo.isNonEmpty()) {
-      auto s = todo.pop();
-      // DBG("term ", s);
-      if (s.isVar()) {
-        handleVar(s.var(), &globalCounterparts);
-        continue;
-      }
-      auto orig = s;
-      TermList dom, res;
-
-      while (s.isApplication()) {
-        todo.emplace(s.term()->termArg(1));
-        dom = s.term()->typeArg(0);
-        res = s.term()->typeArg(1);
-        s = s.term()->termArg(0);
-      }
-      if (s.isVar()) {
-        auto var = s.var();
-        unsigned* varNumPtr;
-        if (varMap.getValuePtr(var,varNumPtr)) {
-          // we use the current fresh var for the var itself,
-          // then normalize the sorts too
-          // TODO this is still not correct, we have to normalize
-          // such that the variables we have encountered are not
-          // normalized to new variables
-          *varNumPtr = nextVarNum++;
-          Renaming r(nextVarNum);
-          r.normalizeVariables(dom);
-          r.normalizeVariables(res);
-
-          code.push(CodeOp::getVarAppOp(ASSIGN_VAR_APP, Renaming::normalize(orig.term())));
-
-          if constexpr (forLits) {
-            unsigned* globalVarNumPtr;
-            if (globalVarMap.getValuePtr(var,globalVarNumPtr)) {
-              *globalVarNumPtr = nextGlobalVarNum++;
-            }
-            globalCounterparts.push(*globalVarNumPtr);
-          }
-        } else {
-          code.push(CodeOp::getVarAppOp(CHECK_VAR_APP, orig.term()));
-        }
-        continue;
-      }
-
-      auto t = s.term();
-      if (t->isLiteral()) {
-        auto lit = static_cast<const Literal*>(t);
-        code.push(CodeOp::getTermOp(CHECK_FUN, lit->header()));
-      } else {
-        code.push(CodeOp::getTermOp(CHECK_FUN, t->functor()));
-      }
-
-      unsigned i = t->arity();
-      while (i) {
-        i--;
-        todo.emplace(*t->nthArgument(i));
-      }
+  TermStack todo;
+  todo.emplace(trm);
+  while (todo.isNonEmpty()) {
+    auto s = todo.pop();
+    if (s.isVar()) {
+      handleVar(s.var(), &globalCounterparts);
+      continue;
     }
-  } else {
+
     // TODO add LIT_END for the ground term check, but there is also
     // some problem with subsumption resolution with ground literals
 #if GROUND_TERM_CHECK
     if (trm->ground() && !trm->isLiteral()) {
       code.push(CodeOp::getGroundTermCheck(trm));
-      return;
+      continue;
     }
 #endif
 
-    if (trm->isLiteral()) {
-      auto lit = static_cast<const Literal*>(trm);
-      code.push(CodeOp::getTermOp(CHECK_FUN, lit->header()));
-    } else {
-      code.push(CodeOp::getTermOp(CHECK_FUN, trm->functor()));
+    auto orig = s;
+    TermList dom, res;
+
+    while (s.isApplication()) {
+      todo.emplace(s.term()->termArg(1));
+      dom = s.term()->typeArg(0);
+      res = s.term()->typeArg(1);
+      s = s.term()->termArg(0);
+    }
+    if (s.isVar()) {
+      auto var = s.var();
+      unsigned unused;
+      if (tryInsertVar(var, unused, &globalCounterparts)) {
+        // we use the current fresh var for the var itself,
+        // then normalize the sorts too
+        auto norm = [this,&unused](TermList t) {
+          if(t.isOrdinaryVar()) {
+            tryInsertVar(t.var(), unused, &globalCounterparts);
+          } else if(t.isTerm()) {
+            for (const auto& var : iterTraits(VariableIterator(t.term()))) {
+              tryInsertVar(var.var(), unused, &globalCounterparts);
+            }
+          }
+        };
+
+        norm(dom);
+        norm(res);
+
+        struct Applicator {
+          Applicator(Compiler& parent) : _parent(parent) {}
+          // TODO this is still not correct, we normalize the
+          // sort variables but the rest is yet to be normalized,
+          // so applying this here might result in ill-typed terms
+          TermList apply(unsigned var) {
+            auto res = _parent.varMap.findPtr(var);
+            return TermList::var(res ? *res : var);
+          }
+        private:
+          const Compiler& _parent;
+        } appl(*this);
+
+        code.push(CodeOp::getVarAppOp(ASSIGN_VAR_APP, SubstHelper::apply(orig.term(), appl)));
+      } else {
+        code.push(CodeOp::getVarAppOp(CHECK_VAR_APP, orig.term()));
+      }
+      continue;
     }
 
-    handleSubterms(trm, globalCounterparts);
+    auto t = s.term();
+    if (t->isLiteral()) {
+      auto lit = static_cast<const Literal*>(t);
+      code.push(CodeOp::getTermOp(CHECK_FUN, lit->header()));
+    } else {
+      code.push(CodeOp::getTermOp(CHECK_FUN, t->functor()));
+    }
+
+    unsigned i = t->arity();
+    while (i) {
+      i--;
+      todo.emplace(*t->nthArgument(i));
+    }
   }
 
   // If literal is equality, we add a type argument
@@ -1257,11 +1256,21 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
 template<bool forLits>
 void CodeTree::Compiler<forLits>::handleVar(unsigned var, Stack<unsigned>* globalCounterparts)
 {
-  unsigned* varNumPtr;
-  if (varMap.getValuePtr(var,varNumPtr)) {
-    *varNumPtr = nextVarNum++;
-    code.push(CodeOp::getTermOp(ASSIGN_VAR, *varNumPtr));
+  unsigned res;
+  if (tryInsertVar(var, res, globalCounterparts)) {
+    code.push(CodeOp::getTermOp(ASSIGN_VAR, res));
+  } else {
+    code.push(CodeOp::getTermOp(CHECK_VAR, res));
+  }
+}
 
+template<bool forLits>
+bool CodeTree::Compiler<forLits>::tryInsertVar(unsigned var, unsigned& res, Stack<unsigned>* globalCounterparts)
+{
+  unsigned* ptr;
+  auto inserted = varMap.getValuePtr(var,ptr);
+  if (inserted) {
+    *ptr = nextVarNum++;
     if constexpr (forLits) {
       unsigned* globalVarNumPtr;
       if (globalVarMap.getValuePtr(var,globalVarNumPtr)) {
@@ -1269,9 +1278,9 @@ void CodeTree::Compiler<forLits>::handleVar(unsigned var, Stack<unsigned>* globa
       }
       globalCounterparts->push(*globalVarNumPtr);
     }
-  } else {
-    code.push(CodeOp::getTermOp(CHECK_VAR, *varNumPtr));
   }
+  res = *ptr;
+  return inserted;
 }
 
 template<bool forLits>
