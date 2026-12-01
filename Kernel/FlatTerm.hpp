@@ -47,9 +47,10 @@ public:
      */
     FUN_RIGHT_OFS = 3,
     FUN_UNEXPANDED = 4,
+    VAR_UNEXPANDED = 5,
   };
   static const unsigned ENTRY_TAG_BITS = 3;
-  static_assert(FUN_UNEXPANDED < 1 << ENTRY_TAG_BITS, "EntryTag should fit within ENTRY_TAG_BITS");
+  static_assert(VAR_UNEXPANDED < 1 << ENTRY_TAG_BITS, "EntryTag should fit within ENTRY_TAG_BITS");
 
   struct Entry
   {
@@ -97,8 +98,16 @@ private:
     if (t.isVar()) {
       ASS(t.isOrdinaryVar());
       e[pos++] = Entry(VAR, t.var());
+      e[pos++] = Entry(nullptr);
+      e[pos++] = Entry(FUN_RIGHT_OFS, FUNCTION_ENTRY_COUNT);
       return;
     }
+
+    auto orig = t;
+    while (t.isApplication()) {
+      t = t.lhs();
+    }
+    ASS(t.isTerm());
 
     auto trm = t.term();
     if constexpr (mightBeLiteral) {
@@ -107,8 +116,8 @@ private:
       ASS(!trm->isLiteral());
       e[pos] = Entry(FUN_UNEXPANDED, trm->functor());
     }
-    e[pos+1] = Entry(trm);
-    e[pos+2] = Entry(FUN_RIGHT_OFS, getEntryCount<mightBeLiteral>(trm));
+    e[pos+1] = Entry(orig.term());
+    e[pos+2] = Entry(FUN_RIGHT_OFS, getEntryCount<mightBeLiteral>(orig.term()));
     pos += e[pos+2]._number();
   }
 

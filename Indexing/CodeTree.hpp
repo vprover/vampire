@@ -179,6 +179,7 @@ public:
     }
     static CodeOp getLitEnd(ILStruct* ils);
     static CodeOp getTermOp(Instruction i, unsigned num);
+    static CodeOp getVarAppOp(Instruction i, Term* t);
 #if GROUND_TERM_CHECK
     static CodeOp getGroundTermCheck(const Term* trm);
 #endif

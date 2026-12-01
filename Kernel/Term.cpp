@@ -308,6 +308,11 @@ unsigned TermList::weight() const
   return isVar() ? 1 : term()->weight();
 }
 
+unsigned TermList::foWeight() const
+{
+  return isVar() ? 1 : term()->foWeight();
+}
+
 bool TermList::isArrowSort() const {
   return !isVar() && term()->isSort() &&
          static_cast<const AtomicSort*>(term())->isArrowSort();

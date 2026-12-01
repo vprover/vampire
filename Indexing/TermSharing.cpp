@@ -211,7 +211,6 @@ void TermSharing::computeAndSetSharedLiteralData(Literal* t)
   TIME_TRACE(TimeTrace::TERM_SHARING);
 
     unsigned weight = 1;
-    unsigned foWeight = 1;
     unsigned vars = 0;
     Color color = COLOR_TRANSPARENT;
     bool hasInterpretedConstants=false;
@@ -219,6 +218,7 @@ void TermSharing::computeAndSetSharedLiteralData(Literal* t)
     if (t->isEquality()) {
       weight += SortHelper::getEqualityArgumentSort(t).weight() - 1;
     }
+    unsigned foWeight = weight;
 
     for (TermList* tt = t->args(); ! tt->isEmpty(); tt = tt->next()) {
       if (tt->isVar()) {
@@ -303,6 +303,7 @@ void TermSharing::computeAndSetSharedVarEqData(Literal* t, TermList sort)
     // However, we don't want the calculation to depend on _poly
     // which switches from 1 to possibly 0 only after preprocessing.
     t->setWeight(3 + (sort.weight() - 1));
+    t->setFoWeight(t->weight());
     if (env.colorUsed) {
       t->setColor(COLOR_TRANSPARENT);
     }

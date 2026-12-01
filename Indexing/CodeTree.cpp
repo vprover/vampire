@@ -22,6 +22,7 @@
 
 #include "Kernel/Clause.hpp"
 #include "Kernel/Matcher.hpp"
+#include "Kernel/Renaming.hpp"
 #include "Kernel/Term.hpp"
 #include "Kernel/TermIterators.hpp"
 
@@ -320,6 +321,17 @@ CodeTree::CodeOp CodeTree::CodeOp::getTermOp(Instruction i, unsigned num)
   CodeOp res;
   res._setInstruction(i);
   res._setArg(num);
+  return res;
+}
+
+CodeTree::CodeOp CodeTree::CodeOp::getVarAppOp(Instruction i, Term* t)
+{
+  ASS(i==ASSIGN_VAR_APP || i==CHECK_VAR_APP);
+
+  CodeOp res;
+  res._setInstruction(i);
+  res._setData(t);
+  ASS_EQ(res._instruction(), i);
   return res;
 }
 
@@ -746,7 +758,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
       }
     }
     bindings[var]=TermList::var(fte->_number());
-    tp++;
+    tp+=FlatTerm::FUNCTION_ENTRY_COUNT;
   }
   else {
     // in the removing case we are looking for variants
@@ -784,7 +796,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
     if(bindings[var]!=TermList::var(fte->_number())) {
       return false;
     }
-    tp++;
+    tp+=FlatTerm::FUNCTION_ENTRY_COUNT;
   }
   else {
     // in the removing case we are looking for variants
@@ -1109,23 +1121,87 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
   static Stack<unsigned> globalCounterparts;
   globalCounterparts.reset();
 
-  // TODO add LIT_END for the ground term check, but there is also
-  // some problem with subsumption resolution with ground literals
+  if (env.higherOrder()) {
+    TermStack todo;
+    todo.emplace(trm);
+    while (todo.isNonEmpty()) {
+      auto s = todo.pop();
+      // DBG("term ", s);
+      if (s.isVar()) {
+        handleVar(s.var(), &globalCounterparts);
+        continue;
+      }
+      auto orig = s;
+      TermList dom, res;
+
+      while (s.isApplication()) {
+        todo.emplace(s.term()->termArg(1));
+        dom = s.term()->typeArg(0);
+        res = s.term()->typeArg(1);
+        s = s.term()->termArg(0);
+      }
+      if (s.isVar()) {
+        auto var = s.var();
+        unsigned* varNumPtr;
+        if (varMap.getValuePtr(var,varNumPtr)) {
+          // we use the current fresh var for the var itself,
+          // then normalize the sorts too
+          // TODO this is still not correct, we have to normalize
+          // such that the variables we have encountered are not
+          // normalized to new variables
+          *varNumPtr = nextVarNum++;
+          Renaming r(nextVarNum);
+          r.normalizeVariables(dom);
+          r.normalizeVariables(res);
+
+          code.push(CodeOp::getVarAppOp(ASSIGN_VAR_APP, Renaming::normalize(orig.term())));
+
+          if constexpr (forLits) {
+            unsigned* globalVarNumPtr;
+            if (globalVarMap.getValuePtr(var,globalVarNumPtr)) {
+              *globalVarNumPtr = nextGlobalVarNum++;
+            }
+            globalCounterparts.push(*globalVarNumPtr);
+          }
+        } else {
+          code.push(CodeOp::getVarAppOp(CHECK_VAR_APP, orig.term()));
+        }
+        continue;
+      }
+
+      auto t = s.term();
+      if (t->isLiteral()) {
+        auto lit = static_cast<const Literal*>(t);
+        code.push(CodeOp::getTermOp(CHECK_FUN, lit->header()));
+      } else {
+        code.push(CodeOp::getTermOp(CHECK_FUN, t->functor()));
+      }
+
+      unsigned i = t->arity();
+      while (i) {
+        i--;
+        todo.emplace(*t->nthArgument(i));
+      }
+    }
+  } else {
+    // TODO add LIT_END for the ground term check, but there is also
+    // some problem with subsumption resolution with ground literals
 #if GROUND_TERM_CHECK
-  if (trm->ground() && !trm->isLiteral()) {
-    code.push(CodeOp::getGroundTermCheck(trm));
-    return;
-  }
+    if (trm->ground() && !trm->isLiteral()) {
+      code.push(CodeOp::getGroundTermCheck(trm));
+      return;
+    }
 #endif
 
-  if (trm->isLiteral()) {
-    auto lit = static_cast<const Literal*>(trm);
-    code.push(CodeOp::getTermOp(CHECK_FUN, lit->header()));
-  } else {
-    code.push(CodeOp::getTermOp(CHECK_FUN, trm->functor()));
-  }
+    if (trm->isLiteral()) {
+      auto lit = static_cast<const Literal*>(trm);
+      code.push(CodeOp::getTermOp(CHECK_FUN, lit->header()));
+    } else {
+      code.push(CodeOp::getTermOp(CHECK_FUN, trm->functor()));
+    }
 
-  handleSubterms(trm, globalCounterparts);
+    handleSubterms(trm, globalCounterparts);
+  }
 
   // If literal is equality, we add a type argument
   // to properly match with two variable equalities.

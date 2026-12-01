@@ -68,26 +68,19 @@ size_t FlatTerm::getEntryCount(Term* t)
     if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
       // we add the type to the flat term for equalities as an extra,
       // which requires some additional calculation
-      auto sort = SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t));
-      unsigned numVarOccs = t->numVarOccs();
-      if (!t->isTwoVarEquality()) {
-        // in case of non-two-var equalities, the variables in
-        // the type are not counted by Term::numVarOccs
-        numVarOccs += sort.isVar() ? 1 : sort.term()->numVarOccs();
-      }
       // the weight is corrected to be conservative in the
       // monomorphic case, we uncorrect it by adding 1
-      return (t->weight()+1)*FUNCTION_ENTRY_COUNT-(FUNCTION_ENTRY_COUNT-1)*numVarOccs;
+      return (t->foWeight()+1)*FUNCTION_ENTRY_COUNT;
     }
   } else {
     ASS(!t->isLiteral());
   }
-  return t->weight()*FUNCTION_ENTRY_COUNT-(FUNCTION_ENTRY_COUNT-1)*t->numVarOccs();
+  return t->foWeight()*FUNCTION_ENTRY_COUNT;
 }
 
 FlatTerm* FlatTerm::create(TermList t)
 {
-  size_t entries = t.isVar() ? 1 : getEntryCount</*mightBeLiteral=*/true>(t.term());
+  size_t entries = t.isVar() ? FUNCTION_ENTRY_COUNT : getEntryCount</*mightBeLiteral=*/true>(t.term());
   auto res = new(entries) FlatTerm(entries);
 
   size_t pos = 0;
@@ -101,7 +94,7 @@ FlatTerm* FlatTerm::create(TermStack ts)
 {
   size_t entries=0;
   for (auto& tl : ts) {
-    entries += tl.isVar() ? 1 : getEntryCount</*mightBeLiteral=*/true>(tl.term());
+    entries += tl.isVar() ? FUNCTION_ENTRY_COUNT : getEntryCount</*mightBeLiteral=*/true>(tl.term());
   }
 
   FlatTerm* res=new(entries) FlatTerm(entries);
@@ -138,15 +131,11 @@ void FlatTerm::swapCommutativePredicateArguments()
   ASS(lit->isEquality());
 
   auto getLen = [this](size_t start) -> unsigned {
-    if ((*this)[start]._tag() == FUN || (*this)[start]._tag() == FUN_UNEXPANDED) {
-      ASS_EQ((*this)[start+2]._tag(), FUN_RIGHT_OFS);
-      return (*this)[start+2]._number();
-    }
-    ASS_EQ((*this)[start]._tag(), VAR);
-    return 1;
+    ASS_EQ((*this)[start+2]._tag(), FUN_RIGHT_OFS);
+    return (*this)[start+2]._number();
   };
 
-  size_t firstStart = 3;
+  size_t firstStart = FUNCTION_ENTRY_COUNT;
   size_t firstLen = getLen(firstStart);
 
   size_t secStart = firstStart+firstLen;
@@ -168,31 +157,45 @@ void FlatTerm::swapCommutativePredicateArguments()
 
   DEBUG_CODE(
     auto sort = SortHelper::getEqualityArgumentSort(lit);
-    secLen += sort.isVar() ? 1 : getEntryCount</*mightBeLiteral=*/false>(sort.term());
+    secLen += sort.isVar() ? FUNCTION_ENTRY_COUNT : getEntryCount</*mightBeLiteral=*/false>(sort.term());
   )
   ASS_EQ(secStart+secLen,_length);
 }
 
 void FlatTerm::Entry::expand()
 {
-  if (_tag()==FUN) {
+  if (_tag()==FUN || _tag()==VAR) {
     return;
   }
-  ASS_EQ(_tag(), FUN_UNEXPANDED);
+  ASS(_tag()==FUN_UNEXPANDED || _tag()==VAR_UNEXPANDED);
   ASS_EQ(this[1]._tag(), FUN_TERM_PTR);
   ASS_EQ(this[2]._tag(), FUN_RIGHT_OFS);
-  Term* t = this[1]._term();
+  TermList tl(this[1]._term());
   size_t pos = FlatTerm::FUNCTION_ENTRY_COUNT;
 
-  for (unsigned i = 0; i < t->arity(); i++) {
-    pushTerm</*mightBeLiteral=*/false>(this, pos, *t->nthArgument(i));
+  TermStack args;
+  while (tl.isApplication()) {
+    args.push(tl.term()->termArg(1));
+    tl = tl.term()->termArg(0);
   }
 
-  // If literal is equality, we add a type argument
-  // to properly match with two variable equalities.
-  // This has to be done also in the code tree.
-  if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-    pushTerm</*mightBeLiteral=*/false>(this, pos, SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t)));
+  if (tl.isTerm()) {
+    auto t = tl.term();
+    for (unsigned i = 0; i < t->arity(); i++) {
+      pushTerm</*mightBeLiteral=*/false>(this, pos, *t->nthArgument(i));
+    }
+
+    // If literal is equality, we add a type argument
+    // to properly match with two variable equalities.
+    // This has to be done also in the code tree.
+    if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
+      ASS(args.isEmpty());
+      pushTerm</*mightBeLiteral=*/false>(this, pos, SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t)));
+    }
+  }
+
+  for (const auto& arg : iterTraits(args.iter())) {
+    pushTerm</*mightBeLiteral=*/false>(this, pos, arg);
   }
 
   ASS_EQ(pos,this[2]._number());
