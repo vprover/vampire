@@ -290,4 +290,179 @@ TEST_SIMPLIFICATION(test_hol5,
     .justifications({ /* nothing */ });
 )
 
+// ---------------------------------------------------------------------------
+// A. Applied-variable patterns: variable heads, binding to full terms
+// ---------------------------------------------------------------------------
+
+// y := f_ (a constant head); full application, no leftover
+TEST_SIMPLIFICATION(test_hol_match_flex_const,
+  testerHOL()
+    .simplifyWith({ clause({ ap(y.sort(arrow({s, s}, s)), {a, x}) == x }) })
+    .toSimplify({ clause({ ap(g_, ap(f_, {a, b})) != a }) })
+    .expected({ clause({ ap(g_, b) != a }) });
+)
+
+// y := (u a): a flex-headed *prefix* of the target is bound to the pattern variable
+// (right-aligned binding: y takes the leading arguments of `u a b`, the pattern consumes `b`)
+TEST_SIMPLIFICATION(test_hol_match_flex_binds_flex_prefix,
+  testerHOL()
+    .simplifyWith({ clause({ ap(y.sort(arrow(s, s)), b) == b }) })
+    .toSimplify({ clause({ ap(u.sort(arrow({s, s}, s)), {a, b}) != a }) })
+    .expected({ clause({ b != a }) });
+)
+
+// pattern variable inside an argument position; y := (f_ a), x := b
+TEST_SIMPLIFICATION(test_hol_match_flex_in_argument,
+  testerHOL()
+    .simplifyWith({ clause({ ap(g_, ap(y.sort(arrow(s, s)), x)) == ap(y.sort(arrow(s, s)), x) }) })
+    .toSimplify({ clause({ ap(g_, ap(f_, {a, b})) != a }) })
+    .expected({ clause({ ap(f_, {a, b}) != a }) });
+)
+
+// ---------------------------------------------------------------------------
+// B. Non-linear patterns (consistency of repeated variables)
+// ---------------------------------------------------------------------------
+
+// x occurs twice: both occurrences bind to `a`
+TEST_SIMPLIFICATION(test_hol_match_nonlinear_ok,
+  testerHOL()
+    .simplifyWith({ clause({ ap(y.sort(arrow({s, s}, s)), {x, x}) == x }) })
+    .toSimplify({ clause({ ap(g_, ap(f_, {a, a})) != b }) })
+    .expected({ clause({ ap(g_, a) != b }) });
+)
+
+// x would need to be both `a` and `b`
+TEST_SIMPLIFICATION(test_hol_match_nonlinear_fail,
+  testerHOL()
+    .simplifyWith({ clause({ ap(y.sort(arrow({s, s}, s)), {x, x}) == x }) })
+    .toSimplify({ clause({ ap(g_, ap(f_, {a, b})) != b }) })
+    .expected({ /* nothing */ })
+    .justifications({ /* nothing */ });
+)
+
+// the *head* variable y occurs twice: both occurrences must be bound to f_
+TEST_SIMPLIFICATION(test_hol_match_repeated_flex_head_ok,
+  testerHOL()
+    .simplifyWith({ clause({
+        ap(y.sort(arrow({s, s}, s)), {a, ap(y.sort(arrow({s, s}, s)), {a, b})}) == b }) })
+    .toSimplify({ clause({ ap(f_, {a, ap(f_, {a, b})}) != a }) })
+    .expected({ clause({ b != a }) });
+)
+
+// second occurrence has a different head (variable u instead of f_): must not match
+TEST_SIMPLIFICATION(test_hol_match_repeated_flex_head_fail,
+  testerHOL()
+    .simplifyWith({ clause({
+        ap(y.sort(arrow({s, s}, s)), {a, ap(y.sort(arrow({s, s}, s)), {a, b})}) == b }) })
+    .toSimplify({ clause({ ap(f_, {a, ap(u.sort(arrow({s, s}, s)), {a, b})}) != a }) })
+    .expected({ /* nothing */ })
+    .justifications({ /* nothing */ });
+)
+
+// ---------------------------------------------------------------------------
+// C. Negative cases: types and arity
+// ---------------------------------------------------------------------------
+
+// pattern variable y : s -> s -> s cannot bind u : s2 -> s -> s
+// (and x : s cannot bind c : s2)
+TEST_SIMPLIFICATION(test_hol_match_sort_mismatch,
+  testerHOL()
+    .simplifyWith({ clause({ ap(y.sort(arrow({s, s}, s)), {x, z}) == z }) })
+    .toSimplify({ clause({ ap(u.sort(arrow({s2, s}, s)), {c, b}) != a }) })
+    .expected({ /* nothing */ })
+    .justifications({ /* nothing */ });
+)
+
+// pattern applies its head to two arguments; the target has only one (g_ a)
+TEST_SIMPLIFICATION(test_hol_match_too_few_args,
+  testerHOL()
+    .simplifyWith({ clause({ ap(y.sort(arrow({s, s}, s)), {a, b}) == b }) })
+    .toSimplify({ clause({ ap(g_, a) != b }) })
+    .expected({ /* nothing */ })
+    .justifications({ /* nothing */ });
+)
+
+// ---------------------------------------------------------------------------
+// D. Polymorphic patterns (check the poly-constant syntax, see notes)
+// ---------------------------------------------------------------------------
+
+// y : alpha -> alpha -> alpha with alpha := s
+TEST_SIMPLIFICATION(test_hol_match_poly_head,
+  testerHOL()
+    .simplifyWith({ clause({
+        ap(y.sort(arrow({alpha, alpha}, alpha)), {x.sort(alpha), x.sort(alpha)}) == x.sort(alpha) }) })
+    .toSimplify({ clause({ ap(g_, ap(f_, {a, a})) != b }) })
+    .expected({ clause({ ap(g_, a) != b }) });
+)
+
+// the target head is itself a polymorphic constant instance h<s -> s -> s>
+TEST_SIMPLIFICATION(test_hol_match_poly_target,
+  testerHOL()
+    .simplifyWith({ clause({ ap(y.sort(arrow({s, s}, s)), {x, x}) == x }) })
+    .toSimplify({ clause({ ap(h(arrow({s, s}, s)), {a, a}) != b }) })
+    .expected({ clause({ a != b }) });
+)
+
+// ---------------------------------------------------------------------------
+// E. Prefix rewriting (expected behaviour for a prefix-aware demodulator)
+// ---------------------------------------------------------------------------
+// Note: Vampire should not perform prefix rewriting, due to ArgCong
+
+// lhs `f_ a` is a proper prefix of `f_ a b`; leftover argument b is reattached
+TEST_SIMPLIFICATION(test_hol_prefix_leftover,
+  testerHOL()
+    .simplifyWith({ clause({ ap(f_, a) == g_ }) })
+    .toSimplify({ clause({ ap(f_, {a, b}) != a }) })
+    // .expected({ clause({ ap(g_, b) != a }) });
+    .expected({ /* nothing */ })
+    .justifications({ /* nothing */ });
+)
+
+// no leftover: the instance of `f_ a` is an entire (function-typed) side
+TEST_SIMPLIFICATION(test_hol_prefix_no_leftover,
+  testerHOL()
+    .simplifyWith({ clause({ ap(f_, a) == g_ }) })
+    .toSimplify({ clause({ ap(f_, a) != ap(f_, b) }) })
+    .expected({ clause({ g_ != ap(f_, b) }) });
+)
+
+// prefix redex under a context
+TEST_SIMPLIFICATION(test_hol_prefix_under_context,
+  testerHOL()
+    .simplifyWith({ clause({ ap(f_, a) == g_ }) })
+    .toSimplify({ clause({ ap(g_, ap(f_, {a, b})) != a }) })
+    // .expected({ clause({ ap(g_, ap(g_, b)) != a }) });
+    .expected({ /* nothing */ })
+    .justifications({ /* nothing */ });
+)
+
+// flex-headed *pattern* matching a prefix: y := f_, leftover b
+TEST_SIMPLIFICATION(test_hol_prefix_flex_pattern,
+  testerHOL()
+    .simplifyWith({ clause({ ap(y.sort(arrow({s, s}, s)), a) == g_ }) })
+    .toSimplify({ clause({ ap(f_, {a, b}) != a }) })
+    // .expected({ clause({ ap(g_, b) != a }) });
+    .expected({ /* nothing */ })
+    .justifications({ /* nothing */ });
+)
+
+// same, but the target head is a variable: y := u, leftover b
+TEST_SIMPLIFICATION(test_hol_prefix_flex_pattern_flex_target,
+  testerHOL()
+    .simplifyWith({ clause({ ap(y.sort(arrow({s, s}, s)), a) == g_ }) })
+    .toSimplify({ clause({ ap(u.sort(arrow({s, s}, s)), {a, b}) != a }) })
+    // .expected({ clause({ ap(g_, b) != a }) });
+    .expected({ /* nothing */ })
+    .justifications({ /* nothing */ });
+)
+
+// one direction only: lhs `f_ a b` is longer than the target `f_ a`
+TEST_SIMPLIFICATION(test_hol_prefix_pattern_longer_than_target,
+  testerHOL()
+    .simplifyWith({ clause({ ap(f_, {a, b}) == a }) })
+    .toSimplify({ clause({ ap(f_, a) != g_ }) })
+    .expected({ /* nothing */ })
+    .justifications({ /* nothing */ });
+)
+
 }

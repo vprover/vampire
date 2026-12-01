@@ -87,6 +87,8 @@ public:
   void changeLiteralPolarity()
   { _data[0]._setNumber(_data[0]._number()^1); _data[1]._setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[1]._term()))); }
 
+  size_t length() const { return _length; }
+
 private:
   template<bool mightBeLiteral>
   static size_t getEntryCount(Term* t);

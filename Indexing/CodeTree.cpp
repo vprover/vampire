@@ -598,40 +598,36 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
     }
     switch(op->_instruction()) {
       case SUCCESS_OR_FAIL:
-        if(op->isFail()) {
+        if(op->isFail() || (0 < tp && tp < ft->length())) {
           shouldBacktrack=true;
           break;
         }
+        ASS(tp == 0 || tp == ft->length());
         if constexpr (removing) {
-          if (RemovingBase::matchingClauses) {
-            //we can succeed only in certain depth and that will be handled separately
-            shouldBacktrack=true;
-          }
-          else {
+          if (!RemovingBase::matchingClauses) {
             //we are matching terms in a TermCodeTree
             return true;
           }
+          //otherwise we can succeed only in certain depth and that will be handled separately
         } else {
           //yield successes only in the first round (we don't want to yield the
           //same thing for each query literal)
           if(curLInfo==firstLInfo) {
             return true;
           }
-          else {
-            shouldBacktrack=true;
-          }
         }
+        shouldBacktrack=true;
         break;
       case LIT_END:
         if constexpr (removing) {
           ASS(RemovingBase::matchingClauses);
         }
+        if (0 < tp && tp < ft->length()) {
+          shouldBacktrack = true;
+          break;
+        }
+        ASS(tp == 0 || tp == ft->length());
         return true;
-#if GROUND_TERM_CHECK
-      case CHECK_GROUND_TERM:
-        shouldBacktrack=!doCheckGroundTerm();
-        break;
-#endif
       case CHECK_FUN:
         shouldBacktrack=!doCheckFun();
         break;
@@ -656,6 +652,11 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
           shouldBacktrack=true;
         }
         break;
+#if GROUND_TERM_CHECK
+      case CHECK_GROUND_TERM:
+        shouldBacktrack=!doCheckGroundTerm();
+        break;
+#endif
       default: {
         ASSERTION_VIOLATION;
       }
@@ -749,8 +750,12 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
 {
   ASS_EQ(op->_instruction(), ASSIGN_VAR);
 
+  if (tp >= ft->length()) {
+    return false;
+  }
+
   unsigned var=op->_arg();
-  const FlatTerm::Entry* fte=&(*ft)[tp];
+  const auto* fte=&(*ft)[tp];
   if(fte->isVar()) {
     if constexpr (checkRange) {
       if (!RemovingBase::range.insert(fte->_number())) {
@@ -790,8 +795,12 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
 {
   ASS_EQ(op->_instruction(), CHECK_VAR);
 
+  if (tp >= ft->length()) {
+    return false;
+  }
+
   unsigned var=op->_arg();
-  const FlatTerm::Entry* fte=&(*ft)[tp];
+  const auto* fte=&(*ft)[tp];
   if (fte->isVar()) {
     if(bindings[var]!=TermList::var(fte->_number())) {
       return false;
@@ -821,6 +830,10 @@ template<bool removing, bool checkRange>
 inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
 {
   ASS_EQ(op->_instruction(), ASSIGN_VAR_APP);
+
+  if (tp >= ft->length()) {
+    return false;
+  }
 
   TermList iterm(op->_data<Term>());
   ASS(iterm.isApplication());
@@ -869,7 +882,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
 
   bindings[iterm.var()] = qterm;
   (*ft)[tp].expand();
-  tp+=qterm.foWeight()*FlatTerm::FUNCTION_ENTRY_COUNT;
+  tp += qterm.foWeight()*FlatTerm::FUNCTION_ENTRY_COUNT;
   return true;
 }
 
@@ -877,6 +890,10 @@ template<bool removing, bool checkRange>
 inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
 {
   ASS_EQ(op->_instruction(), CHECK_VAR_APP);
+
+  if (tp >= ft->length()) {
+    return false;
+  }
 
   TermList iterm(op->_data<Term>());
   ASS(iterm.isApplication());
@@ -912,9 +929,12 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
 {
   ASS_EQ(op->_instruction(), CHECK_FUN);
 
-  unsigned functor=op->_arg();
-  FlatTerm::Entry& fte=(*ft)[tp];
-  if(!fte.isFun(functor)) {
+  if (tp >= ft->length()) {
+    return false;
+  }
+
+  auto& fte=(*ft)[tp];
+  if(!fte.isFun(op->_arg())) {
     return false;
   }
   fte.expand();
@@ -928,12 +948,16 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
 {
   ASS_EQ(op->_instruction(), CHECK_GROUND_TERM);
 
-  const FlatTerm::Entry* fte=&(*ft)[tp];
+  if (tp >= ft->length()) {
+    return false;
+  }
+
+  const auto* fte=&(*ft)[tp];
   if(!fte->isFun()) {
     return false;
   }
 
-  Term* trm=op->getTargetTerm();
+  auto trm=op->getTargetTerm();
 
   fte++;
   ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
@@ -953,8 +977,12 @@ inline bool CodeTree::Matcher<removing, checkRange>::doSearchStruct()
 {
   ASS_EQ(op->_instruction(), SEARCH_STRUCT);
 
-  const FlatTerm::Entry* fte=&(*ft)[tp];
-  CodeOp* target=op->getSearchStruct()->getTargetOp(fte);
+  if (tp >= ft->length()) {
+    return false;
+  }
+
+  const auto* fte=&(*ft)[tp];
+  auto target=op->getSearchStruct()->getTargetOp(fte);
   if(!target) {
     return false;
   }
