@@ -18,7 +18,6 @@
 
 #include "Kernel/Clause.hpp"
 #include "Lib/Slice.hpp"
-#include <chrono>
 
 #include "./subsat/subsat.hpp"
 
@@ -443,8 +442,6 @@ private:
   Kernel::Clause *generateConclusion(bool forward);
 
 public:
-  using clock = std::chrono::steady_clock;
-
   SATSubsumptionAndResolution() : _sidePremise(nullptr), _mainPremise(nullptr),
                                  _m(0), _n(0)
   { }
