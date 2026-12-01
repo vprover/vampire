@@ -757,13 +757,33 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
   unsigned var=op->_arg();
   const auto* fte=&(*ft)[tp];
   if(fte->isVar()) {
-    if constexpr (checkRange) {
-      if (!RemovingBase::range.insert(fte->_number())) {
+    auto bvar = fte->_number();
+    fte++;
+    ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
+    auto t = fte->_term();
+    if (!t) {
+      if constexpr (checkRange) {
+        if (!RemovingBase::range.insert(bvar)) {
+          return false;
+        }
+      }
+      bindings[var]=TermList::var(bvar);
+      tp+=FlatTerm::FUNCTION_ENTRY_COUNT;
+    } else {
+      // same as below
+      if constexpr (removing) {
         return false;
       }
+      // When dealing with HOL we want to avoid binding to
+      // any terms that contain loose DB indices.
+      if (TermList(t).containsLooseDBIndex()) {
+        return false;
+      }
+      bindings[var]=TermList(fte->_term());
+      fte++;
+      ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
+      tp+=fte->_number();
     }
-    bindings[var]=TermList::var(fte->_number());
-    tp+=FlatTerm::FUNCTION_ENTRY_COUNT;
   }
   else {
     // in the removing case we are looking for variants
@@ -802,10 +822,27 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
   unsigned var=op->_arg();
   const auto* fte=&(*ft)[tp];
   if (fte->isVar()) {
-    if(bindings[var]!=TermList::var(fte->_number())) {
-      return false;
+    auto bvar = fte->_number();
+    fte++;
+    ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
+    auto t = fte->_term();
+    if (!t) {
+      if(bindings[var]!=TermList::var(bvar)) {
+        return false;
+      }
+      tp+=FlatTerm::FUNCTION_ENTRY_COUNT;
+    } else {
+      // same as below
+      if constexpr (removing) {
+        return false;
+      }
+      if(bindings[var]!=TermList(fte->_term())) {
+        return false;
+      }
+      fte++;
+      ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
+      tp+=fte->_number();
     }
-    tp+=FlatTerm::FUNCTION_ENTRY_COUNT;
   }
   else {
     // in the removing case we are looking for variants
@@ -845,6 +882,11 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
   TermList qterm((*ft)[tp+1]._term());
   TermList idom, ires, qdom, qres;
 
+  // we have a normal (unapplied) variable
+  if (!qterm.term()) {
+    return false;
+  }
+
   while (iterm.isApplication()) {
     // too few applications in query
     if (!qterm.isApplication()) {
@@ -870,15 +912,25 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
   }
 
   // match sorts
-  Substitution subst;
-  if (!MatchingUtils::matchTerms(idom, qdom) || !MatchingUtils::matchTerms(ires, qres)) {
+  struct Binder {
+    bool bind(unsigned v, TermList t) {
+      if (t.containsLooseDBIndex()) {
+        return false;
+      }
+      ASS_LE(v, nextVar);
+      if (v == nextVar) {
+        bindings[v] = t;
+        nextVar++;
+        return true;
+      }
+      return bindings[v] == t;
+    }
+    BindingArray& bindings;
+    unsigned nextVar;
+  } binder { bindings, iterm.var()+1 };
+  if (!MatchingUtils::matchTerms(idom, qdom, binder) || !MatchingUtils::matchTerms(ires, qres, binder)) {
     return false;
   }
-
-  // TODO the substitution has to be added to the bindings somehow
-  // the problem is that we don't know at this point which variables
-  // have been assigned and which not, otherwise we might either
-  // overwrite variables or compare to ones not valid
 
   bindings[iterm.var()] = qterm;
   (*ft)[tp].expand();
@@ -903,6 +955,11 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
   ASS_EQ((*ft)[tp+2]._tag(), FlatTerm::FUN_RIGHT_OFS);
 
   TermList qterm((*ft)[tp+1]._term());
+
+  // we have a normal (unapplied) variable
+  if (!qterm.term()) {
+    return false;
+  }
 
   while (iterm.isApplication()) {
     // too few applications in query
@@ -1144,6 +1201,19 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
 {
   ASS(!forLits || trm->isLiteral());
 
+  struct Applicator {
+    Applicator(Compiler& parent) : _parent(parent) {}
+    // TODO this is still not correct, we normalize the
+    // sort variables but the rest is yet to be normalized,
+    // so applying this here might result in ill-typed terms
+    TermList apply(unsigned var) {
+      auto res = _parent.varMap.findPtr(var);
+      return TermList::var(res ? *res : var);
+    }
+  private:
+    const Compiler& _parent;
+  } appl(*this);
+
   static Stack<unsigned> globalCounterparts;
   globalCounterparts.reset();
 
@@ -1193,22 +1263,9 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
         norm(dom);
         norm(res);
 
-        struct Applicator {
-          Applicator(Compiler& parent) : _parent(parent) {}
-          // TODO this is still not correct, we normalize the
-          // sort variables but the rest is yet to be normalized,
-          // so applying this here might result in ill-typed terms
-          TermList apply(unsigned var) {
-            auto res = _parent.varMap.findPtr(var);
-            return TermList::var(res ? *res : var);
-          }
-        private:
-          const Compiler& _parent;
-        } appl(*this);
-
         code.push(CodeOp::getVarAppOp(ASSIGN_VAR_APP, SubstHelper::apply(orig.term(), appl)));
       } else {
-        code.push(CodeOp::getVarAppOp(CHECK_VAR_APP, orig.term()));
+        code.push(CodeOp::getVarAppOp(CHECK_VAR_APP, SubstHelper::apply(orig.term(), appl)));
       }
       continue;
     }

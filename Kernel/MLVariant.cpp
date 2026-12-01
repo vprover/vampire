@@ -57,9 +57,6 @@ struct ArrayStoringBinder
     _arr[_v2pos.get(var)]=term.var();
     return true;
   }
-
-  void specVar(unsigned var, TermList term)
-  { ASSERTION_VIOLATION; }
 private:
   unsigned* _arr;
   UUMap& _v2pos;
