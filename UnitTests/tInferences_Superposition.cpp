@@ -282,20 +282,20 @@ TEST_GENERATION(test_21,
 TEST_GENERATION(test_22,
     Generation::SymmetricTest()
       .inputs({
-        clause({ selected(ap(f_, ap(ap(x.sort(arrow({arrow(s, s), s}, s)), lam(s, db0)), a)) == lam(s, a)), x != lam(arrow(s, s), ap(f_(), b)) }),
+        clause({ selected(ap(f_, ap(x.sort(arrow({arrow(s, s), s}, s)), {lam(s, db0), a})) == lam(s, a)), x != lam(arrow(s, s), ap(f_(), b)) }),
         clause({ selected(ap(f_, a) != lam(s, b)) }),
       })
       .options({ { "hol_unif_depth", "0" } })
       .selfApplications(false)
       .expected(exactly(
-        clause({ lam(s, a) != lam(s, b), x != lam(arrow(s, s), ap(f_(), b)), ap(ap(x.sort(arrow({arrow(s, s), s}, s)), lam(s, db0)), a) != a })
+        clause({ lam(s, a) != lam(s, b), x != lam(arrow(s, s), ap(f_(), b)), ap(x.sort(arrow({arrow(s, s), s}, s)), {lam(s, db0), a}) != a })
       ))
     )
 
 TEST_GENERATION(test_23,
     Generation::SymmetricTest()
       .inputs({
-        clause({ selected(ap(f_, ap(ap(x.sort(arrow({arrow(s, s), s}, s)), lam(s, db0)), a)) == lam(s, a)), x != lam(arrow(s, s), ap(f_(), b)) }),
+        clause({ selected(ap(f_, ap(x.sort(arrow({arrow(s, s), s}, s)), {lam(s, db0), a})) == lam(s, a)), x != lam(arrow(s, s), ap(f_(), b)) }),
         clause({ selected(ap(f_, a) != lam(s, b)) }),
       })
       .options({ { "hol_unif_depth", "1" } })
@@ -303,8 +303,8 @@ TEST_GENERATION(test_23,
       .expected(exactly(
         clause({
           lam(s, a) != lam(s, b),
-          lam(arrow(s,s), lam(s, ap(db1_, ap(ap(x.sort(arrow({arrow(s, s), s}, s)), db1_), db0)))) != lam(arrow(s, s), ap(f_(), b)),
-          ap(ap(x.sort(arrow({arrow(s, s), s}, s)), lam(s, db0)), a) != a
+          lam(arrow(s,s), lam(s, ap(db1_, ap(x.sort(arrow({arrow(s, s), s}, s)), {db1_, db0})))) != lam(arrow(s, s), ap(f_(), b)),
+          ap(x.sort(arrow({arrow(s, s), s}, s)), {lam(s, db0), a}) != a
         }),
         clause({
           lam(s, a) != lam(s, b),

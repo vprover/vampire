@@ -54,8 +54,8 @@ TEST_FUN(flex_unary)
 TEST_FUN(binary_spines)
 {
   __ALLOW_UNUSED(MY_SYNTAX_SUGAR)
-  CHECK_WEIGHT(clause({ ap(ap(f2, a), a) == a }), 5)
-  CHECK_WEIGHT(clause({ ap(ap(F2, a), a) == a }), 7)
+  CHECK_WEIGHT(clause({ ap(f2, {a, a}) == a }), 5)
+  CHECK_WEIGHT(clause({ ap(F2, {a, a}) == a }), 7)
 }
 
 // f @ (F @ a): the outer spine is rigid, the inner one flex
