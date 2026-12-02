@@ -104,6 +104,7 @@ std::ostream &operator<<(std::ostream &out, OptionComparison c) {
   case OptionComparison::GREATER_EQUAL:
     return out << "greater than or equal";
   }
+  ASSERTION_VIOLATION;
 }
 
 template<OptionComparison C, typename T>
@@ -167,6 +168,7 @@ std::ostream &operator<<(std::ostream &out, Connective c) {
   case Connective::OR:
     return out << "or";
   }
+  ASSERTION_VIOLATION;
 }
 
 template<Connective C, typename L, typename R>
