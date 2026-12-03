@@ -29,8 +29,6 @@ using namespace Kernel;
 using namespace Indexing;
 namespace Shell {
 
-namespace { unsigned literalPosition(Clause* clause, Literal* literal); }
-
 InferenceRecorder* InferenceRecorder::_active = nullptr;
 
 InferenceRecorder::InferenceRecorder(Clause* goal)
@@ -113,8 +111,8 @@ void InferenceRecorder::superposition(Clause* conclusion, Clause* main,
   if (!info) { return; }
   auto extra = std::make_unique<Inferences::TwoLiteralRewriteInferenceExtra>(
       rewrittenLiteral, equalityLiteral, lhs, target);
-  extra->literals.main.position = literalPosition(main, rewrittenLiteral);
-  extra->literals.other.position = literalPosition(equality, equalityLiteral);
+  extra->literals.main.position = main->getLiteralPosition(rewrittenLiteral);
+  extra->literals.other.position = equality->getLiteralPosition(equalityLiteral);
   extra->rewrite.lhs.position = extra->literals.other.position;
   extra->rewrite.target.position = extra->literals.main.position;
   ASS_LE(constraintCount, conclusion->length());
@@ -133,8 +131,8 @@ void InferenceRecorder::resolution(Clause* conclusion, Clause* left, Clause* rig
       substitutions, &renaming);
   if (!info) { return; }
   auto extra = std::make_unique<Inferences::TwoLiteralInferenceExtra>(resolvedLeft, resolvedRight);
-  extra->literals.main.position = literalPosition(left, resolvedLeft);
-  extra->literals.other.position = literalPosition(right, resolvedRight);
+  extra->literals.main.position = left->getLiteralPosition(resolvedLeft);
+  extra->literals.other.position = right->getLiteralPosition(resolvedRight);
   recordConstraints(conclusion, info->constraints.emplace(), renaming, 0, constraintCount);
   extra->replay = std::make_unique<InferenceInformation>(std::move(*info));
   _information = std::move(extra);
@@ -156,8 +154,8 @@ void InferenceRecorder::factoring(Clause* conclusion, Clause* premise,
   auto info = record(conclusion, {premise}, substitutions);
   if (info) {
     auto extra = std::make_unique<Inferences::TwoLiteralInferenceExtra>(selectedLiteral, removedLiteral);
-    extra->literals.main.position = literalPosition(premise, selectedLiteral);
-    extra->literals.other.position = literalPosition(premise, removedLiteral);
+    extra->literals.main.position = premise->getLiteralPosition(selectedLiteral);
+    extra->literals.other.position = premise->getLiteralPosition(removedLiteral);
     extra->replay = std::make_unique<InferenceInformation>(std::move(*info));
     _information = std::move(extra);
   }
@@ -171,7 +169,7 @@ void InferenceRecorder::forwardDemodulation(Clause* conclusion, Clause* premise,
   if (info) {
     auto extra = std::make_unique<Inferences::RewriteInferenceExtra>(lhs, target);
     extra->rewrite.lhs.position = 0;
-    extra->rewrite.target.position = literalPosition(premise, rewrittenLiteral);
+    extra->rewrite.target.position = premise->getLiteralPosition(rewrittenLiteral);
     extra->replay = std::make_unique<InferenceInformation>(std::move(*info));
     _information = std::move(extra);
   }
@@ -206,14 +204,6 @@ TermList InferenceRecorder::DemodulationApplicator::apply(unsigned variable) con
 }
 
 namespace {
-unsigned literalPosition(Clause* clause, Literal* literal)
-{
-  for (unsigned i = 0; i < clause->length(); ++i) {
-    if ((*clause)[i] == literal) { return i; }
-  }
-  ASSERTION_VIOLATION;
-}
-
 // Compare multisets, retaining duplicate occurrences and equality symmetry.
 bool sameLiteralOccurrences(Clause* clause, Clause* goal, const Substitution& renaming)
 {
