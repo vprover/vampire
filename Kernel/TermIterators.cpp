@@ -290,7 +290,7 @@ const Term* NonVariableNonTypeIterator::next()
   for(unsigned i = taArity; i < arity; i++){
     ts = t->nthArgument(i);
     if (ts->isTerm()) {
-      _stack.push(const_cast<Term*>(ts->term()));
+      _stack.push(ts->term());
       _added++;
     }
   }
