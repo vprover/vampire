@@ -55,7 +55,7 @@ class MLMatcherSD final
      * - All literals in 'alts' must appear in 'instance'
      * - 'instance' must not have duplicate literals (during normal operation this is ensured by Inferences::DuplicateLiteralRemovalISE)
      */
-    void init(Literal** baseLits,
+    void init(const Literal** baseLits,
               unsigned baseLen,
               Clause* instance,
               LiteralList const* const *alts);
@@ -79,7 +79,7 @@ class MLMatcherSD final
      * May only be called in a matched state (i.e., after nextMatch() has returned true).
      * May return nullptr in case of subsumption (i.e., complete multiset match).
      */
-    Literal* getEqualityForDemodulation() const;
+    const Literal* getEqualityForDemodulation() const;
 
     /**
      * Returns a bitmap that indicates which alts are currently matched by some base literal.

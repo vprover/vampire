@@ -55,7 +55,7 @@ public:
   {
     Entry() = default;
     Entry(EntryTag tag, unsigned num) { _setTag(tag); _setNumber(num); }
-    Entry(Term* term) { _setTerm(term); ASS_EQ(_tag(), FUN_TERM_PTR); }
+    Entry(const Term* term) { _setTerm(term); ASS_EQ(_tag(), FUN_TERM_PTR); }
 
     inline bool isVar() const { return _tag()==VAR; }
     inline bool isVar(unsigned num) const { return isVar() && _number()==num; }
@@ -88,7 +88,7 @@ public:
 
 private:
   template<bool mightBeLiteral>
-  static size_t getEntryCount(Term* t);
+  static size_t getEntryCount(const Term* t);
 
   // pushes a term (as unexpanded if proper term) and adds its entry size to pos
   template<bool mightBeLiteral>

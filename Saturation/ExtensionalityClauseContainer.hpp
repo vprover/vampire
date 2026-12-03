@@ -28,10 +28,10 @@ using namespace Shell;
 struct ExtensionalityClause
 {
   ExtensionalityClause () {}
-  ExtensionalityClause (Clause* clause, Literal* literal, TermList sort)
+  ExtensionalityClause (Clause* clause, const Literal* literal, TermList sort)
     : clause(clause), literal(literal), sort(sort) {}
   Clause* clause;
-  Literal* literal;
+  const Literal* literal;
   TermList sort;
 };
 
@@ -52,8 +52,8 @@ public:
   {
     _onlyKnown = (opt.extensionalityResolution() == Options::ExtensionalityResolution::KNOWN);
   }
-  Literal* addIfExtensionality(Clause* c);
-  static Literal* getSingleVarEq(Clause* c);
+  const Literal* addIfExtensionality(Clause* c);
+  static const Literal* getSingleVarEq(Clause* c);
   ExtensionalityClauseIterator activeIterator(TermList sort);
   unsigned size() const { return _size; }
   void print(std::ostream& o);

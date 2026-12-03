@@ -113,7 +113,7 @@ void EqualityProxy::addLocalAxioms(UnitList*& units, TermList sort)
   unsigned v0 = _poly ? 1 : 0;
 
   // reflexivity
-  Stack<Literal*> lits;
+  LiteralStack lits;
   lits.push(makeProxyLiteral(true,TermList(v0,false),TermList(v0,false), sort));
   UnitList::push(createEqProxyAxiom(lits),units);
 
@@ -253,8 +253,8 @@ void EqualityProxy::addCongruenceAxioms(UnitList*& units)
     if (!getArgumentEqualityLiterals(arity, lits, vars1, vars2, fnType, /*skipSortsWithoutEquality=*/false)) {
       continue;
     }
-    Term* t1 = Term::create(i, arity, vars1.begin());
-    Term* t2 = Term::create(i, arity, vars2.begin());
+    auto t1 = Term::create(i, arity, vars1.begin());
+    auto t2 = Term::create(i, arity, vars2.begin());
     srt = SortHelper::getResultSort(t1);
     lits.push(makeProxyLiteral(true, TermList(t1), TermList(t2), srt));
 
@@ -297,11 +297,11 @@ void EqualityProxy::addCongruenceAxioms(UnitList*& units)
 Clause* EqualityProxy::apply(Clause* cl)
 {
   UnitStack proxyPremises;
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   bool modified = false;
-  for (Literal* lit : cl->iterLits()) {
-    Literal* rlit=apply(lit);
+  for (auto lit : cl->iterLits()) {
+    auto rlit=apply(lit);
     resLits->push(rlit);
     if (rlit != lit) {
       ASS(lit->isEquality());
@@ -345,7 +345,7 @@ Clause* EqualityProxy::apply(Clause* cl)
  * @author Andrei Voronkov
  * @since 16/05/2014 Manchester
  */
-Literal* EqualityProxy::apply(Literal* lit)
+const Literal* EqualityProxy::apply(const Literal* lit)
 {
   if (!lit->isEquality()) {
     return lit;
@@ -353,7 +353,7 @@ Literal* EqualityProxy::apply(Literal* lit)
 
   TermList sort = SortHelper::getEqualityArgumentSort(lit);
   return makeProxyLiteral(lit->polarity(), *lit->nthArgument(0), *lit->nthArgument(1), sort);
-} // EqualityProxy::apply(Literal*)
+} // EqualityProxy::apply(const Literal*)
 
 /**
  * True if the sort has a proxy predicate. In the polymorphic case a single proxy predicate
@@ -404,14 +404,14 @@ unsigned EqualityProxy::getProxyPredicate(TermList sort)
   TermList var1 = TermList(_poly ? 1 : 0,false);
   TermList var2 = TermList(_poly ? 2 : 1,false);
 
-  Literal* proxyLit;
+  const Literal* proxyLit;
   if (_poly) {
     TermList args[] = {sort, var1, var2};
     proxyLit = Literal::create(newPred, 3, true, args);
   } else {
     proxyLit = Literal::create2(newPred,true,var1,var2);
   }
-  Literal* eqLit = Literal::createEquality(true,var1,var2,sort);
+  auto eqLit = Literal::createEquality(true,var1,var2,sort);
   Formula* defForm = new BinaryFormula(IFF, new AtomicFormula(proxyLit), new AtomicFormula(eqLit));
   Formula* quantDefForm = Formula::quantify(defForm);
 
@@ -434,7 +434,7 @@ unsigned EqualityProxy::getProxyPredicate(TermList sort)
  * Return the definition the given equality proxy literal came from,
  * or 0 if the literal is not an equality proxy one.
  */
-Unit* EqualityProxy::premiseFor(Literal* proxyLit) const
+Unit* EqualityProxy::premiseFor(const Literal* proxyLit) const
 {
   if (_poly) {
     return (_defUnit && proxyLit->functor() == _proxyPredicate) ? _defUnit : 0;
@@ -482,7 +482,7 @@ Clause* EqualityProxy::createEqProxyAxiom(const LiteralStack& literalStack)
  * @since 16/05/2014 Manchester
  * @since 23/10/2020 Leicester
  */
-Literal* EqualityProxy::makeProxyLiteral(bool polarity, TermList arg0, TermList arg1, TermList sort)
+const Literal* EqualityProxy::makeProxyLiteral(bool polarity, TermList arg0, TermList arg1, TermList sort)
 {
   unsigned pred = getProxyPredicate(sort);
   if (_poly) {

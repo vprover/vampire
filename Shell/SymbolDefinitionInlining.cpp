@@ -19,7 +19,7 @@ using namespace Lib;
 using namespace Kernel;
 using namespace Shell;
 
-SymbolDefinitionInlining::SymbolDefinitionInlining(Term* lhs, TermList rhs, unsigned freshVarOffset)
+SymbolDefinitionInlining::SymbolDefinitionInlining(const Term* lhs, TermList rhs, unsigned freshVarOffset)
   : _isPredicate(lhs->isBoolean()), _lhs(lhs), _rhs(rhs),
     _bound(0), _counter(0), _freshVarOffset(freshVarOffset), _varRenames(0)
 {
@@ -164,7 +164,7 @@ Formula* SymbolDefinitionInlining::process(Formula* formula)
 {
   switch (formula->connective()) {
     case LITERAL: {
-      Literal* literal = formula->literal();
+      auto literal = formula->literal();
       Term::Iterator terms(literal);
 
       if (_isPredicate && (literal->functor() == _lhs->functor())) {
@@ -299,14 +299,14 @@ void SymbolDefinitionInlining::collectBoundVariables(TermList ts)
   collectBoundVariables(ts.term());
 }
 
-void SymbolDefinitionInlining::collectBoundVariables(Term* t)
+void SymbolDefinitionInlining::collectBoundVariables(const Term* t)
 {
   if (t->shared()) {
     return;
   }
 
   if (t->isSpecial()) {
-    Term::SpecialTermData* sd = t->getSpecialData();
+    auto sd = t->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::FORMULA: {
         collectBoundVariables(sd->getFormula());

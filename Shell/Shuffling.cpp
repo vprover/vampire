@@ -54,7 +54,7 @@ void Shuffling::polarityFlip(Problem& prb)
     }
   }
 
-  Stack<Literal*> newLits;
+  LiteralStack newLits;
   UnitList::RefIterator us(prb.units());
   while (us.hasNext()) {
     Unit* &u = us.next(); ASS(u->isClause()); Clause* cl = u->asClause();
@@ -63,7 +63,7 @@ void Shuffling::polarityFlip(Problem& prb)
     newLits.reset();
     bool modified = false;
     for (unsigned i = 0; i < cl->length(); i++) {
-      Literal* l = (*cl)[i];
+      auto l = (*cl)[i];
       // cout << "  bef: " << l->toString() << std::endl;
       if (flippage[l->functor()]) {
         l = Literal::complementaryLiteral(l);
@@ -267,12 +267,13 @@ void Shuffling::shuffleIter(Shufflable sh) {
         default:
           ASSERTION_VIOLATION;
         }
-    } else if (sh.is<Literal*>()) {
-      Literal* lit = sh.unwrap<Literal*>();
+    } else if (sh.is<const Literal*>()) {
+      auto lit = sh.unwrap<const Literal*>();
 
       if (!lit->shared()) {
         if (lit->isEquality() && Random::getBit()) {
-          lit->argSwap();
+          // TODO bad
+          const_cast<Literal*>(lit)->argSwap();
         }
 
         Term::Iterator it(lit);

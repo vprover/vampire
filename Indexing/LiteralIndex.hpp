@@ -28,7 +28,7 @@ class NonGeneralizingLiteralIndex
 : public Index
 {
 public:
-  auto getUnifications(Literal* lit, bool complementary, bool retrieveSubstitutions = true)
+  auto getUnifications(const Literal* lit, bool complementary, bool retrieveSubstitutions = true)
   {
     // in higher-order logic, syntactic unification also goes into lambda bodies; see RetrievalAlgorithms::keepsDBIndicesBound
     // (which needs the substitution, so it is always retrieved then)
@@ -37,7 +37,7 @@ public:
         .filter([lit, check](auto const &qr) { return !check || RetrievalAlgorithms::keepsDBIndicesBound(*qr.unifier, lit, qr.data->literal); });
   }
 
-  auto getUwa(Literal* lit, bool complementary, Options::UnificationWithAbstraction uwa, bool fixedPointIteration)
+  auto getUwa(const Literal* lit, bool complementary, Options::UnificationWithAbstraction uwa, bool fixedPointIteration)
   {
     // in higher-order logic, syntactic unification also goes into lambda bodies; see RetrievalAlgorithms::keepsDBIndicesBound
     bool check = env.higherOrder() && uwa == Options::UnificationWithAbstraction::OFF;
@@ -46,7 +46,7 @@ public:
   }
 
   template<bool higherOrder>
-  auto getInstances(Literal* lit, bool complementary, bool retrieveSubstitutions = true)
+  auto getInstances(const Literal* lit, bool complementary, bool retrieveSubstitutions = true)
   {
     if constexpr (higherOrder) {
       // TODO(HOL): implement proper higher-order matching here
@@ -73,7 +73,7 @@ class GeneralizingLiteralIndex
 : public Index
 {
 public:
-  auto getGeneralizations(Literal* lit, bool complementary) const
+  auto getGeneralizations(const Literal* lit, bool complementary) const
   { return _is.getGeneralizations(lit, complementary); }
 
 protected:
@@ -167,10 +167,10 @@ public:
   }
 protected:
   void handleClause(Clause* c, bool adding) override;
-  Literal* getGreater(Clause* c);
+  const Literal* getGreater(Clause* c);
 
 private:
-  void handleEquivalence(Clause* c, Literal* cgr, Clause* d, Literal* dgr, bool adding);
+  void handleEquivalence(Clause* c, const Literal* cgr, Clause* d, const Literal* dgr, bool adding);
 
   LiteralSubstitutionTree<LiteralClause> _partialIndex;
   DHMap<unsigned,Clause*, FnvHash, IdentityHash> _counterparts;

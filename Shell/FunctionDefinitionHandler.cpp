@@ -44,7 +44,7 @@ bool canBeUsedForRewriting(Term* lhs, Clause* cl)
   return true;
 }
 
-Literal* replaceDefinition(Literal* lit)
+const Literal* replaceDefinition(const Literal* lit)
 {
   unsigned orig_fn;
   if (env.signature->isBoolDefPred(lit->functor(), orig_fn)) {
@@ -163,14 +163,14 @@ void FunctionDefinitionHandler::initAndPreprocessLate(Problem& prb,const Options
   }
 }
 
-void FunctionDefinitionHandler::addFunctionBranch(Term* header, TermList body)
+void FunctionDefinitionHandler::addFunctionBranch(const Term* header, TermList body)
 {
   auto fn = header->functor();
   RecursionTemplate* templ;
   _templates.getValuePtr(make_pair(fn,SymbolType::FUNC), templ, RecursionTemplate(header));
 
   // handle for induction
-  std::vector<Term*> recursiveCalls;
+  std::vector<const Term*> recursiveCalls;
   if (body.isTerm()) {
     NonVariableNonTypeIterator it(body.term(), true);
     while (it.hasNext()) {
@@ -183,15 +183,15 @@ void FunctionDefinitionHandler::addFunctionBranch(Term* header, TermList body)
   templ->addBranch(std::move(recursiveCalls), header);
 }
 
-void FunctionDefinitionHandler::addPredicateBranch(Literal* header, const LiteralStack& conditions)
+void FunctionDefinitionHandler::addPredicateBranch(const Literal* header, const LiteralStack& conditions)
 {
   auto fn = header->functor();
   RecursionTemplate* templ;
   _templates.getValuePtr(make_pair(fn,SymbolType::PRED), templ, RecursionTemplate(header));
 
   // handle for induction
-  std::vector<Term*> recursiveCalls;
-  ASS(static_cast<Literal*>(header)->isPositive());
+  std::vector<const Term*> recursiveCalls;
+  ASS(static_cast<const Literal*>(header)->isPositive());
   for(const auto& lit : conditions) {
     if (!lit->isEquality() && fn == lit->functor()) {
       recursiveCalls.push_back(lit->isPositive() ? lit : Literal::complementaryLiteral(lit));
@@ -200,7 +200,7 @@ void FunctionDefinitionHandler::addPredicateBranch(Literal* header, const Litera
   templ->addBranch(std::move(recursiveCalls), header);
 }
 
-const InductionTemplate* FunctionDefinitionHandler::matchesTerm(Term* t, Stack<Term*>& inductionTerms) const
+const InductionTemplate* FunctionDefinitionHandler::matchesTerm(const Term* t, Stack<const Term*>& inductionTerms) const
 {
   if (!InductionHelper::isStructInductionOn()) {
     return nullptr;
@@ -315,7 +315,7 @@ bool RecursionTemplate::finalize()
 
 void RecursionTemplate::checkWellDefinedness()
 {
-  std::vector<Term*> cases;
+  std::vector<const Term*> cases;
   for (auto& b : _branches) {
     cases.push_back(b._header);
   }
@@ -332,13 +332,13 @@ void RecursionTemplate::checkWellDefinedness()
       for(const auto& arg : m) {
         args.push(arg);
       }
-      Term* t;
+      const Term* t;
       if (_isLit) {
-        t = Literal::create(static_cast<Literal*>(_branches[0]._header), args.begin());
+        t = Literal::create(static_cast<const Literal*>(_branches[0]._header), args.begin());
       } else {
         t = Term::create(_functor, _arity, args.begin());
       }
-      addBranch(std::vector<Term*>(), Renaming::normalize(t));
+      addBranch(std::vector<const Term*>(), Renaming::normalize(t));
     }
     if (env.options->showInduction()) {
       cout << ". New template is " << toString() << endl;
@@ -356,11 +356,11 @@ bool RecursionTemplate::Branch::contains(const RecursionTemplate::Branch& other)
   for (auto recCall2 : other._recursiveCalls) {
     bool found = false;
     for (auto recCall1 : _recursiveCalls) {
-      Term* l1;
-      Term* l2;
+      const Term* l1;
+      const Term* l2;
       if (_header->isLiteral()) {
-        l1 = subst.apply(static_cast<Literal*>(recCall1), 0);
-        l2 = subst.apply(static_cast<Literal*>(recCall2), 1);
+        l1 = subst.apply(static_cast<const Literal*>(recCall1), 0);
+        l2 = subst.apply(static_cast<const Literal*>(recCall2), 1);
       } else {
         l1 = subst.apply(TermList(recCall1), 0).term();
         l2 = subst.apply(TermList(recCall2), 1).term();
@@ -393,7 +393,7 @@ bool RecursionTemplate::checkUsefulness() const
 
 bool RecursionTemplate::checkWellFoundedness()
 {
-  std::vector<pair<Term*, Term*>> relatedTerms;
+  std::vector<pair<const Term*, const Term*>> relatedTerms;
   for (auto& b : _branches) {
     for (auto& r : b._recursiveCalls) {
       relatedTerms.push_back(make_pair(b._header, r));
@@ -415,7 +415,7 @@ RecursionTemplate::RecursionTemplate(const Term* t)
                : env.signature->getFunction(_functor)->type()),
   _branches(), _indPos(_arity, false) {}
 
-void RecursionTemplate::addBranch(std::vector<Term*>&& recursiveCalls, Term* header)
+void RecursionTemplate::addBranch(std::vector<const Term*>&& recursiveCalls, const Term* header)
 {
   ASS(header->arity() == _arity && header->isLiteral() == _isLit && header->functor() == _functor);
   Branch branch(std::move(recursiveCalls), std::move(header));
@@ -472,7 +472,7 @@ std::string RecursionTemplate::toString() const
  * Try to find a lexicographic order between the arguments
  * by exhaustively trying all combinations.
  */
-bool checkWellFoundednessHelper(const std::vector<pair<Term*,Term*>>& relatedTerms,
+bool checkWellFoundednessHelper(const std::vector<pair<const Term*,const Term*>>& relatedTerms,
   const std::set<unsigned>& indices, const std::set<unsigned>& positions)
 {
   if (indices.empty()) {
@@ -505,7 +505,7 @@ bool checkWellFoundednessHelper(const std::vector<pair<Term*,Term*>>& relatedTer
   return false;
 }
 
-bool InductionPreprocessor::checkWellFoundedness(const std::vector<pair<Term*,Term*>>& relatedTerms)
+bool InductionPreprocessor::checkWellFoundedness(const std::vector<pair<const Term*,const Term*>>& relatedTerms)
 {
   if (relatedTerms.empty()) {
     return true;
@@ -537,7 +537,7 @@ bool InductionPreprocessor::checkWellFoundedness(const std::vector<pair<Term*,Te
  * Check well-definedness for term algebra arguments and
  * in the process generate all missing cases.
  */
-bool InductionPreprocessor::checkWellDefinedness(const std::vector<Term*>& cases, std::vector<std::vector<TermList>>& missingCases)
+bool InductionPreprocessor::checkWellDefinedness(const std::vector<const Term*>& cases, std::vector<std::vector<TermList>>& missingCases)
 {
   if (cases.empty()) {
     return false;

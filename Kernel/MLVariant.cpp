@@ -65,7 +65,7 @@ private:
   UUMap& _v2pos;
 };
 
-bool createLiteralBindings(Literal* baseLit, LiteralList* alts, Clause* instCl,
+bool createLiteralBindings(const Literal* baseLit, LiteralList* alts, Clause* instCl,
     unsigned*& boundVarData, unsigned**& altBindingPtrs, unsigned*& altBindingData)
 {
   static UUMap variablePositions;
@@ -95,7 +95,7 @@ bool createLiteralBindings(Literal* baseLit, LiteralList* alts, Clause* instCl,
   LiteralList::Iterator ait(alts);
   while(ait.hasNext()) {
     //handle multiple matches in equality!
-    Literal* alit=ait.next();
+    auto alit=ait.next();
     if(alit->isEquality()) {
       //we must try both possibilities
       if(MatchingUtils::haveVariantArgs(baseLit,alit)) {
@@ -153,7 +153,7 @@ struct MatchingData {
   TriangularArray<unsigned>* remaining;
   unsigned* nextAlts;
 
-  Literal** bases;
+  const Literal** bases;
   LiteralList** alts;
   Clause* instance;
 
@@ -293,9 +293,9 @@ struct MatchingData {
 
 };
 
-MatchingData* getMatchingData(Literal* const * baseLits0, unsigned baseLen, Clause* instance, LiteralList** alts)
+MatchingData* getMatchingData(const Literal* const * baseLits0, unsigned baseLen, Clause* instance, LiteralList** alts)
 {
-  static DArray<Literal*> baseLits(32);
+  static DArray<const Literal*> baseLits(32);
   static DArray<LiteralList*> altsArr(32);
   baseLits.initFromArray(baseLen,baseLits0);
   altsArr.initFromArray(baseLen,alts);
@@ -382,7 +382,7 @@ using namespace MLVariant_AUX;
 /**
  *
  */
-bool MLVariant::isVariant(Literal* const * cl1Lits, Clause* cl2, LiteralList** alts)
+bool MLVariant::isVariant(const Literal* const * cl1Lits, Clause* cl2, LiteralList** alts)
 {
   unsigned clen=cl2->length();
 
@@ -442,7 +442,7 @@ bool MLVariant::isVariant(Literal* const * cl1Lits, Clause* cl2, LiteralList** a
 }
 
 
-bool MLVariant::isVariant(Literal* const * cl1Lits, Clause* cl2, bool complementary)
+bool MLVariant::isVariant(const Literal* const * cl1Lits, Clause* cl2, bool complementary)
 {
   bool fail=false;
   unsigned clen=cl2->length();

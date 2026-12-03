@@ -45,7 +45,7 @@ public:
 protected:
   Formula* applyLiteral(Formula* f) override
   {
-    Literal* lit = f->literal();
+    auto lit = f->literal();
     if(Signature::isDistinctLiteral(lit)){
       Formula* expansion = _owner.expandLiteral(lit);
       // the parsers only ever build positive $distinct atoms, but do not rely on it
@@ -76,7 +76,7 @@ private:
 };
 
 /** true if every argument of @c lit is a constant, i.e. the occurrence could be a group */
-bool allArgsAreConstants(Literal* lit)
+bool allArgsAreConstants(const Literal* lit)
 {
   for(unsigned i = 0; i < lit->arity(); i++){
     TermList arg = *lit->nthArgument(i);
@@ -117,7 +117,7 @@ bool DistinctGroupExpansion::apply(UnitList*& units)
  * disequalities. The arguments need not be constants (SMT-LIB's distinct accepts
  * arbitrary terms), but they do all have the same sort, which the parsers enforce.
  */
-Formula* DistinctGroupExpansion::expandLiteral(Literal* lit)
+Formula* DistinctGroupExpansion::expandLiteral(const Literal* lit)
 {
   ASS_G(lit->arity(),1);
 
@@ -145,7 +145,7 @@ Formula* DistinctGroupExpansion::processTopLevel(Formula* f, Unit* premise)
 {
   switch(f->connective()){
   case LITERAL: {
-    Literal* lit = f->literal();
+    auto lit = f->literal();
     if(Signature::isDistinctLiteral(lit) && lit->isPositive() && allArgsAreConstants(lit)){
       unsigned grpIdx = env.signature->createDistinctGroup(premise);
       for(unsigned i = 0; i < lit->arity(); i++){

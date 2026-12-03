@@ -154,7 +154,7 @@ private:
   void eliminate(Problem &prb, unsigned pred);
   /** the indices of the literals of @b cl with the given predicate and polarity */
   void collectPredLiterals(Clause *cl, unsigned pred, bool polarity, Lib::Stack<unsigned> &idxs) const;
-  Literal *findPredLiteral(Clause *cl, unsigned pred, bool polarity) const;
+  const Literal* findPredLiteral(Clause *cl, unsigned pred, bool polarity) const;
 
   // (hyper-)resolvent construction; nullptr means no clause results (tautology / non-unifiable tuple).
   // choice[j] picks, out of sats/satLits, the satellite whose (unique) pred-literal gets

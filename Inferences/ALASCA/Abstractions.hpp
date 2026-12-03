@@ -47,7 +47,7 @@ class Abstraction
       Clause* current;
       unsigned idx;
 
-      Literal* deref() const { return (*current)[idx]; }
+      const Literal* deref() const { return (*current)[idx]; }
       Option<TermList> derefTermList() const { return {}; }
       bool isUnderFloor() const { return false; }
       bool isShielded() const { return false; }
@@ -60,7 +60,7 @@ class Abstraction
     };
 
     struct LiteralEntry {
-      Literal* current;
+      const Literal* current;
       unsigned idx;
       bool shielded;
 
@@ -167,7 +167,7 @@ class Abstraction
 
 // private:
 //     unsigned arity(TermList t) const { return t.isTerm() ? t.term()->numTermArguments() : 0; }
-//     unsigned arity(Literal* l) const { return l->numTermArguments(); }
+//     unsigned arity(const Literal* l) const { return l->numTermArguments(); }
 // public:
 //     unsigned currentArity() const { return derefCurrent([&](auto t) { return arity(t); }); }
 
@@ -202,7 +202,7 @@ class Abstraction
           concatIters(
             iterItems(ASig::eq(false, newVar, currentTerm().unwrap())),
             range(0, clause.current->size())
-             .map([&](auto i) -> Literal* {
+             .map([&](auto i) -> const Literal* {
                if (i != clause.idx) {
                  return (*clause.current)[i];
                } else {
@@ -234,7 +234,7 @@ class Abstraction
       }
     }
 
-    Literal* abstractLiteral(TermList newVar) const {
+    const Literal* abstractLiteral(TermList newVar) const {
       auto l = litIdx->current;
       auto idx = litIdx->idx;
       return Literal::createFromIter(l, 

@@ -406,7 +406,7 @@ Formula* Formula::createLet(Formula* binder, Formula* body)
  * Creates a formula of the form ∀ uVars. lhs := rhs, where := is an internal predicate,
  * @b lhs and @b rhs are terms, to track that rhs is the definition of lhs.
  */
-Formula* Formula::createDefinition(Term* lhs, TermList rhs, VList* uVars)
+Formula* Formula::createDefinition(const Term* lhs, TermList rhs, VList* uVars)
 {
   auto sort = lhs->isBoolean() ? AtomicSort::boolSort() : SortHelper::getResultSort(lhs);
   auto lit = Literal::create(env.signature->getDefPred(), /*polarity*/true, { sort, TermList(lhs), rhs });

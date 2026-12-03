@@ -85,7 +85,7 @@ static std::ostream &operator<<(std::ostream &out, Escaped escaped) {
 
 struct FunctionName {
   FunctionName(const Signature::Symbol* symbol) : symbol(symbol) {}
-  FunctionName(Term *t) : FunctionName(env.signature->getFunction(t->functor())) {}
+  FunctionName(const Term *t) : FunctionName(env.signature->getFunction(t->functor())) {}
   const Signature::Symbol* symbol;
 };
 
@@ -210,7 +210,7 @@ static std::ostream &operator<<(std::ostream &out, FunctionName name) {
 
 struct PredicateName {
   PredicateName(const Signature::Symbol* symbol) : symbol(symbol) {}
-  PredicateName(Literal *l) : PredicateName(env.signature->getPredicate(l->functor())) {}
+  PredicateName(const Literal *l) : PredicateName(env.signature->getPredicate(l->functor())) {}
   const Signature::Symbol* symbol;
 };
 
@@ -350,7 +350,7 @@ static std::ostream &operator<<(std::ostream &out, SortName<Prefix> name) {
 }
 
 struct Args {
-  TermList *start;
+  const TermList *start;
   SortMap &conclSorts;
   SortMap &otherSorts;
 };
@@ -360,9 +360,9 @@ static std::ostream &operator<<(std::ostream &out, Args args)
   if (args.start->isEmpty())
     return out;
 
-  Stack<TermList *> todo;
+  Stack<const TermList *> todo;
   TermList empty;
-  TermList *current = args.start;
+  auto current = args.start;
   while (true) {
     out << " ";
     if (current->isVar()) {
@@ -374,7 +374,7 @@ static std::ostream &operator<<(std::ostream &out, Args args)
       current = current->next();
     }
     else if (current->isTerm()) {
-      Term *term = current->term();
+      auto term = current->term();
       FunctionName name(term);
       if (term->arity()) {
         if(name.symbol->interpreted()) {
@@ -463,14 +463,14 @@ carry_on:
 }
 
 struct Lit {
-  Literal *literal;
+  const Literal *literal;
   SortMap &conclSorts;
   SortMap &otherSorts;
 };
 
 static std::ostream &operator<<(std::ostream &out, Lit lit)
 {
-  Literal *literal = lit.literal;
+  auto literal = lit.literal;
   PredicateName name(literal);
   if (!literal->polarity())
     out << "(not ";
@@ -531,27 +531,27 @@ static std::ostream &operator<<(std::ostream &out, Split<flip> split)
 }
 
 struct Identity {
-  Literal *operator()(Literal *l) { return l; }
+  const Literal *operator()(const Literal *l) { return l; }
 };
 
 struct DoSubst {
   Substitution &subst;
   DoSubst(Substitution &subst) : subst(subst) {}
-  Literal *operator()(Literal *l) { return SubstHelper::apply(l, subst); }
+  const Literal *operator()(const Literal *l) { return SubstHelper::apply(l, subst); }
 };
 
 template <unsigned bank>
 struct DoRobSubst {
   const RobSubstitution &subst;
   DoRobSubst(const RobSubstitution &subst) : subst(subst) {}
-  Literal *operator()(Literal *l) { return subst.apply(l, bank); }
+  const Literal *operator()(const Literal *l) { return subst.apply(l, bank); }
 };
 
 template <typename Transform = Identity>
 static void outputPremise(std::ostream &out, SortMap &conclSorts, Clause *cl, Transform transform = Transform{})
 {
   out << "(assert (or";
-  for (Literal *l : *cl) {
+  for (auto l : *cl) {
     l = transform(l);
     SortMap otherSorts;
     SortHelper::collectVariableSorts(l, otherSorts);
@@ -569,7 +569,7 @@ static void outputPremise(std::ostream &out, SortMap &conclSorts, Clause *cl, Tr
 static void outputConclusion(std::ostream &out, SortMap &conclSorts, Clause *cl)
 {
   SortMap otherSorts;
-  for (Literal *l : *cl)
+  for (auto l : *cl)
     out << "(assert " << Lit{Literal::complementaryLiteral(l), conclSorts, otherSorts} << ")\n";
 
   if (cl->splits()) {
@@ -596,7 +596,7 @@ struct ConclusionSubstitution {
   std::unordered_map<unsigned, TermList> bindings;
   unsigned fresh = 0;
 
-  ConclusionSubstitution(Stack<Literal*> &literals, Clause *concl)
+  ConclusionSubstitution(LiteralStack &literals, Clause *concl)
   {
     fresh = concl->maxVar() + 1;
 
@@ -609,9 +609,9 @@ struct ConclusionSubstitution {
       return;
 
     Stack<LiteralList*> alternatives;
-    for (Literal *literal : literals) {
+    for (auto literal : literals) {
       LiteralList *matches = nullptr;
-      for (Literal *candidate : *concl)
+      for (auto candidate : *concl)
         if (MatchingUtils::match(literal, candidate, false))
           LiteralList::push(candidate, matches);
       alternatives.push(matches);
@@ -640,7 +640,7 @@ template <unsigned bank>
 struct DoConclusionSubst {
   const RobSubstitution &subst;
   const ConclusionSubstitution &conclusion;
-  Literal *operator()(Literal *literal) {
+  const Literal *operator()(const Literal *literal) {
     return SubstHelper::apply(subst.apply(literal, bank), conclusion);
   }
 };
@@ -651,18 +651,18 @@ static void resolution(std::ostream &out, SortMap &conclSorts, Clause *concl)
   const auto &br = env.proofExtra.get<Inferences::BinaryResolutionExtra>(concl);
 
   auto uwa = AbstractingUnifier::empty(AbstractionOracle(env.options->unificationWithAbstraction()));
-  Literal *selectedLeft = br.selectedLiteral.selectedLiteral;
-  Literal *selectedRight = br.otherLiteral;
+  auto selectedLeft = br.selectedLiteral.selectedLiteral;
+  auto selectedRight = br.otherLiteral;
   for(unsigned i = 0; i < selectedLeft->arity(); i++)
     ALWAYS(uwa.unifyOnce((*selectedLeft)[i], 0, (*selectedRight)[i], 1))
   ASS_NEQ(selectedLeft->polarity(), selectedRight->polarity())
   RobSubstitution &subst = uwa.subs();
 
-  Stack<Literal*> literals;
-  for (Literal *literal : *left)
+  LiteralStack literals;
+  for (auto literal : *left)
     if (literal != selectedLeft)
       literals.push(subst.apply(literal, 0));
-  for (Literal *literal : *right)
+  for (auto literal : *right)
     if (literal != selectedRight)
       literals.push(subst.apply(literal, 1));
   ConclusionSubstitution conclusion(literals, concl);
@@ -676,7 +676,7 @@ static void subsumptionResolution(std::ostream &out, SortMap &conclSorts, Clause
 {
   auto [left, right] = getParents<2>(concl);
   auto sr = env.proofExtra.get<Inferences::LiteralInferenceExtra>(concl);
-  Literal *m = sr.selectedLiteral;
+  auto m = sr.selectedLiteral;
 
   // reconstruct match by calling into the SATSR code
   SATSubsumption::SATSubsumptionAndResolution satSR;
@@ -693,14 +693,14 @@ static void factoring(std::ostream &out, SortMap &conclSorts, Clause *concl) {
   const auto &fact = env.proofExtra.get<Inferences::FactoringExtra>(concl);
 
   RobSubstitution subst;
-  Literal *selected = fact.selectedLiteral.selectedLiteral;
-  Literal *other = fact.otherLiteral;
+  auto selected = fact.selectedLiteral.selectedLiteral;
+  auto other = fact.otherLiteral;
   ASS_EQ(selected->polarity(), other->polarity())
   ASS_EQ(selected->functor(), other->functor())
   ALWAYS(subst.unify(TermList(selected), 0, TermList(other), 0));
 
-  Stack<Literal*> literals;
-  for (Literal *literal : *premise)
+  LiteralStack literals;
+  for (auto literal : *premise)
     if (literal != other)
       literals.push(subst.apply(literal, 0));
   ConclusionSubstitution conclusion(literals, concl);
@@ -714,13 +714,13 @@ static void equalityResolution(std::ostream &out, SortMap &conclSorts, Clause *c
   const auto &res = env.proofExtra.get<Inferences::EqualityResolutionExtra>(concl);
 
   RobSubstitution subst;
-  Literal *selected = res.selectedLiteral;
+  auto selected = res.selectedLiteral;
   ASS(selected->isEquality())
   ASS(selected->isNegative())
   TermList s = selected->termArg(0), t = selected->termArg(1);
   ALWAYS(subst.unify(s, 0, t, 0));
-  Stack<Literal*> literals;
-  for (Literal *literal : *premise)
+  LiteralStack literals;
+  for (auto literal : *premise)
     if (literal != selected)
       literals.push(subst.apply(literal, 0));
   ConclusionSubstitution conclusion(literals, concl);
@@ -736,8 +736,8 @@ static void superposition(std::ostream &out, SortMap &conclSorts, Clause *concl)
 
   // compute unifier for selected literals
   RobSubstitution subst;
-  Literal *leftSelected = sup.selected.selectedLiteral.selectedLiteral;
-  Literal *rightSelected = sup.selected.otherLiteral;
+  auto leftSelected = sup.selected.selectedLiteral.selectedLiteral;
+  auto rightSelected = sup.selected.otherLiteral;
   TermList from = sup.rewrite.lhs;
   TermList to = EqHelper::getOtherEqualitySide(rightSelected, from);
   TermList target = sup.rewrite.rewritten;
@@ -764,7 +764,7 @@ static void superposition(std::ostream &out, SortMap &conclSorts, Clause *concl)
 
 // check whether `demodulator` l = r rewrites left-to-right in the context of C[t] -> C[s]
 // TODO copied from Dedukti, merge at some point
-static bool isL2RDemodulatorFor(Literal *demodulator, Clause *rewritten, TermList target, Clause *result)
+static bool isL2RDemodulatorFor(const Literal *demodulator, Clause *rewritten, TermList target, Clause *result)
 {
   ASS(demodulator->isEquality())
   ASS(demodulator->isPositive())
@@ -776,7 +776,7 @@ static bool isL2RDemodulatorFor(Literal *demodulator, Clause *rewritten, TermLis
     return false;
   TermList rhsSubst = SubstHelper::apply(demodulator->termArg(1), subst);
 
-  for (Literal *l : rewritten->iterLits())
+  for (auto l : rewritten->iterLits())
     if (!result->contains(l) && !result->contains(EqHelper::replace(l, target, rhsSubst)))
       return false;
 
@@ -789,7 +789,7 @@ static void demodulation(std::ostream &out, SortMap &conclSorts, Clause *concl)
   auto rw = env.proofExtra.get<Inferences::RewriteInferenceExtra>(concl);
 
   Substitution subst;
-  Literal *rightLit = (*right)[0];
+  auto rightLit = (*right)[0];
   TermList target = rw.rewritten;
   TermList from = rightLit->termArg(!isL2RDemodulatorFor(rightLit, left, target, concl));
   ASS(rightLit->isEquality())
@@ -821,7 +821,7 @@ static void splitClause(std::ostream &out, SortMap &conclSorts, Unit *concl)
     SortMap otherSorts;
     SortHelper::collectVariableSorts(component, otherSorts);
     out << "(assert (= " << Split {component->splits()->sval()} << " (or";
-    for(Literal *l : *component)
+    for(auto l : *component)
       out << ' ' << Lit {l, conclSorts, otherSorts};
     out << ")))\n";
   }

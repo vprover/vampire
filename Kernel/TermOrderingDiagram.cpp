@@ -73,7 +73,7 @@ void TermOrderingDiagram::init(const SubstApplicator* appl)
   _appl = appl;
 }
 
-void* TermOrderingDiagram::next()
+const void* TermOrderingDiagram::next()
 {
   ASS(_appl);
   ASS(_curr);
@@ -392,7 +392,7 @@ const TermOrderingDiagram::Trace* TermOrderingDiagram::getCurrentTrace()
 
 // Branch
 
-TermOrderingDiagram::Branch::Branch(void* data, Branch alt)
+TermOrderingDiagram::Branch::Branch(const void* data, Branch alt)
 {
   setNode(new Node(data, alt));
 }
@@ -446,7 +446,7 @@ TermOrderingDiagram::Branch& TermOrderingDiagram::Branch::operator=(Branch other
 
 // Node
 
-TermOrderingDiagram::Node::Node(void* data, Branch alternative)
+TermOrderingDiagram::Node::Node(const void* data, Branch alternative)
   : tag(T_DATA), data(data), alternative(alternative) {}
 
 TermOrderingDiagram::Node::Node(TermList lhs, TermList rhs)
@@ -666,7 +666,7 @@ bool TermOrderingDiagram::AppliedNodeIterator::next(Result& res, POStruct& pos)
   if (termNode) {
     Branch* b;
     if (traversal.next(b, pos)) {
-      res = *static_cast<Result*>(b->node()->data);
+      res = *static_cast<const Result*>(b->node()->data);
       return true;
     }
   }

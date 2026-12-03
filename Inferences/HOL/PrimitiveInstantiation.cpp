@@ -48,7 +48,7 @@ struct PrimitiveInstResultFn
     return res;
   }
 
-  ClauseIterator operator() (Literal* lit)
+  ClauseIterator operator() (const Literal* lit)
   {
     const bool pragmatic = _piSet == Options::PISet::PRAGMATIC;
     const bool include_not_eq = _piSet == Options::PISet::ALL ||
@@ -81,7 +81,7 @@ struct PrimitiveInstResultFn
       subst.reset();
       subst.bind(headFlex.var(), binding);
       results.push(Clause::fromIterator(
-        _cl->iterLits().map([](Literal* lit) { return SubstHelper::apply(lit, subst); }),
+        _cl->iterLits().map([](const Literal* lit) { return SubstHelper::apply(lit, subst); }),
         GeneratingInference1(InferenceRule::PRIMITIVE_INSTANTIATION, _cl)));
     };
 
@@ -193,7 +193,7 @@ ClauseIterator PrimitiveInstantiation::generateClauses(Clause* premise)
 {
   // TODO is doing this only on selected literals correct?
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l) { return l->isFlexRigid() && SortHelper::getEqualityArgumentSort(l).isBoolSort(); })
+    .filter([](const Literal* l) { return l->isFlexRigid() && SortHelper::getEqualityArgumentSort(l).isBoolSort(); })
     .flatMap(PrimitiveInstResultFn(premise, _piSet, _heads))
     .timeTraced("primitive instantiation"));
 }

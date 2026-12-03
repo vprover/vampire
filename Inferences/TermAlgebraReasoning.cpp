@@ -32,9 +32,9 @@ using namespace Lib;
 namespace Inferences {
 
   // copy clause c, replacing literal a by b
-  Clause* replaceLit(Clause *c, Literal *a, Literal *b, const Inference& inf)
+  Clause* replaceLit(Clause *c, const Literal *a, const Literal *b, const Inference& inf)
   {
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
     for (auto lit : c->iterLits()) {
       resLits->push(lit == a ? b : lit);
     }
@@ -47,7 +47,7 @@ namespace Inferences {
     ASS_GE(i, 0);
     ASS_L(i, c->length());
 
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
     for (auto j : range(0, c->size())) {
       if (j != i) {
         resLits->push((*c)[j]);
@@ -59,7 +59,7 @@ namespace Inferences {
 
   // return f is the term has the form f(x1 ... xn) and f is a term
   // algebra constructor, or nullptr otherwise
-  const Signature::Symbol* termAlgebraConstructor(TermList *t)
+  const Signature::Symbol* termAlgebraConstructor(const TermList *t)
   {
     if (t->isTerm()) {
       const Signature::Symbol* s = env.signature->getFunction(t->term()->functor());
@@ -74,7 +74,7 @@ namespace Inferences {
   // true iff the literal has the form f(x1 ... xn) =? g(y1 ... ym)
   // where f and g term algebra constructors. =? stands for either
   // equality of disequality
-  bool distinctConstructorsEquality(Literal *lit)
+  bool distinctConstructorsEquality(const Literal *lit)
   {
     if (!lit->isEquality())
       return false;
@@ -87,7 +87,7 @@ namespace Inferences {
 
   // true iff the literal has the form f(x1 ... xn) = f(y1 ... yn)
   // where f is a term algebra constructor
-  bool sameConstructorsEquality(Literal *lit)
+  bool sameConstructorsEquality(const Literal *lit)
   {
     if (!lit->isEquality())
       return false;
@@ -105,7 +105,7 @@ namespace Inferences {
     
     int length = c->length();
     for (int i = length - 1; i >= 0; i--) {
-      Literal *lit = (*c)[i];
+      auto lit = (*c)[i];
       if (distinctConstructorsEquality(lit)) {
         if (lit->isPositive()) {
           // equality of the form f(x) = g(y), delete literal from clause
@@ -130,7 +130,7 @@ namespace Inferences {
    */
   struct InjectivityGIE::SubtermIterator
   {
-    SubtermIterator(Clause *clause, Literal *lit)
+    SubtermIterator(Clause *clause, const Literal *lit)
       : _index(0),
         _lit(lit),
         _clause(clause)
@@ -151,7 +151,7 @@ namespace Inferences {
       // from the clause f(x1 ... xn) = f(y1 .. yn) \/ C, we create
       // a new clause xi = yi \/ C. In this case, next() can be
       // called n times to create the n relevant conclusions.
-      Literal *l = Literal::createEquality(true,
+      auto l = Literal::createEquality(true,
                                            *_lit->nthArgument(0)->term()->nthArgument(_index),
                                            *_lit->nthArgument(1)->term()->nthArgument(_index),
                                            SortHelper::getArgSort(_lit->nthArgument(0)->term(), _index));
@@ -167,7 +167,7 @@ namespace Inferences {
                           // a negative equality between two
                           // constructors, 0 in any other case
     unsigned int _index; // between 0 and _length
-    Literal* _lit;
+    const Literal* _lit;
     Clause* _clause;
   };
 
@@ -175,7 +175,7 @@ namespace Inferences {
   {
     SubtermEqualityFn(Clause* premise)
       : _premise(premise) {}
-    VirtualIterator<Clause*> operator()(Literal* lit)
+    VirtualIterator<Clause*> operator()(const Literal* lit)
     {
       return pvi(SubtermIterator(_premise, lit));
     }
@@ -198,10 +198,10 @@ namespace Inferences {
 
     int length = c->length();
     for (int i = length - 1; i >= 0; i--) {
-      Literal *lit = (*c)[i];
+      auto lit = (*c)[i];
       if (sameConstructorsEquality(lit) && lit->isPositive()) {
         if (lit->nthArgument(0)->term()->arity() == 1) {
-          Literal *newlit = Literal::createEquality(true,
+          auto newlit = Literal::createEquality(true,
                                                     *lit->nthArgument(0)->term()->nthArgument(0),
                                                     *lit->nthArgument(1)->term()->nthArgument(0),
                                                     SortHelper::getArgSort(lit->nthArgument(0)->term(), 0));
@@ -217,12 +217,12 @@ namespace Inferences {
 
   bool NegativeInjectivityISE::litCondition(Clause *c, unsigned i)
   {
-    Literal *lit = (*c)[i];
+    auto lit = (*c)[i];
     if (sameConstructorsEquality(lit) && !lit->polarity()) {
       unsigned numTypeArguments = lit->nthArgument(0)->term()->numTypeArguments();
       unsigned arity = lit->nthArgument(0)->term()->arity();
       for (unsigned j = numTypeArguments; j < arity; j++) {
-        Literal *l = Literal::createEquality(true,
+        auto l = Literal::createEquality(true,
                                              *lit->nthArgument(0)->term()->nthArgument(j),
                                              *lit->nthArgument(1)->term()->nthArgument(j),
                                              SortHelper::getArgSort(lit->nthArgument(0)->term(),j));
@@ -246,14 +246,14 @@ namespace Inferences {
 
     for (int i = c->length() - 1; i >= 0; i--) {
       if (litCondition(c, i)) {
-        Literal *lit = (*c)[i];
+        auto lit = (*c)[i];
         TermList lhs = *lit->nthArgument(0);
         ASS(lhs.isTerm());
         unsigned arity = lhs.term()->arity();
         unsigned numTypeArgs = lhs.term()->numTypeArguments();
 
-        RStack<Literal*> resLits;
-        Literal *newLit = Literal::createEquality(false,
+        RStack<const Literal*> resLits;
+        auto newLit = Literal::createEquality(false,
                                                   *lit->nthArgument(0)->term()->nthArgument(numTypeArgs),
                                                   *lit->nthArgument(1)->term()->nthArgument(numTypeArgs),
                                                   SortHelper::getArgSort(lhs.term(), numTypeArgs));
@@ -306,12 +306,12 @@ namespace Inferences {
       while (premises.hasNext()) {
         UnitList::push(premises.next(), ulpremises);
       }
-      RStack<Literal*> resLits;
+      RStack<const Literal*> resLits;
 
       premises.reset(qres->premises);
 
       while(literals.hasNext() && premises.hasNext() && clausesTheta.hasNext()) {
-        Literal *l = literals.next();
+        auto l = literals.next();
         Clause *p = premises.next();
         Clause *c = clausesTheta.next();
 
@@ -346,7 +346,7 @@ namespace Inferences {
       _aidx(aidx),
       _premise(premise)
     {}
-    VirtualIterator<Clause*> operator()(Literal* lit)
+    VirtualIterator<Clause*> operator()(const Literal* lit)
     {
       return pvi(AcyclicityGenIterator(_premise, _aidx->queryCycles(lit, _premise)));
     }
@@ -363,14 +363,14 @@ namespace Inferences {
     return pvi(std::move(it3));
   }
 
-  void pushSubterms(TermList *tl, Stack<TermList*> &stack)
+  void pushSubterms(const TermList *tl, Stack<const TermList*> &stack)
   {
     if (!termAlgebraConstructor(tl)) {
       return;
     }
 
     ASS(tl->isTerm());
-    Term *t = tl->term();
+    auto t = tl->term();
     
     TermList sort = SortHelper::getResultSort(t);
     ASS(env.signature->isTermAlgebraSort(sort));
@@ -379,11 +379,11 @@ namespace Inferences {
       return;
     }
 
-    Stack<Term*> toVisit;
+    Stack<const Term*> toVisit;
 
     for (unsigned i = 0; i < t->arity(); i++) {
       if (SortHelper::getArgSort(t, i) == sort) {
-        TermList *s = t->nthArgument(i);
+        auto s = t->nthArgument(i);
         stack.push(s);
         if (s->isTerm()) {
           toVisit.push(s->term());
@@ -392,11 +392,11 @@ namespace Inferences {
     }
 
     while (toVisit.isNonEmpty()) {
-      Term *u = toVisit.pop();
+      auto u = toVisit.pop();
       if (env.signature->getFunction(u->functor())->termAlgebraCons()) {
         for (unsigned i = 0; i < u->arity(); i++) {
           if (SortHelper::getArgSort(u, i) == sort) {
-            TermList *s = u->nthArgument(i);
+            auto s = u->nthArgument(i);
             stack.push(s);
             if (s->isTerm()) {
               toVisit.push(s->term());
@@ -410,7 +410,7 @@ namespace Inferences {
 
   struct AcyclicityGIE1::SubtermDisequalityIterator
   {
-    SubtermDisequalityIterator(Clause *clause, Literal *lit)
+    SubtermDisequalityIterator(Clause *clause, const Literal *lit)
       :
       _clause(clause),
       _lit(lit),
@@ -437,7 +437,7 @@ namespace Inferences {
     
     ElementType next()
     {
-      Literal *newlit = Literal::createEquality(false,
+      auto newlit = Literal::createEquality(false,
                                                 *_lit->nthArgument(_leftSide ? 0 : 1),
                                                 *_subterms.pop(),
                                                 _sort);
@@ -446,8 +446,8 @@ namespace Inferences {
         
   private:
     Clause *_clause;
-    Literal *_lit;
-    Stack<TermList*> _subterms;
+    const Literal *_lit;
+    Stack<const TermList*> _subterms;
     bool _leftSide;
     TermList _sort;
   };
@@ -456,7 +456,7 @@ namespace Inferences {
   {
     SubtermDisequalityFn(Clause* premise)
       : _premise(premise) {}
-    VirtualIterator<Clause*> operator()(Literal* lit)
+    VirtualIterator<Clause*> operator()(const Literal* lit)
     {
       return pvi(SubtermDisequalityIterator(_premise, lit));
     }
@@ -473,7 +473,7 @@ namespace Inferences {
       _clause(clause)
     {}
 
-    using ElementType = Literal *;
+    using ElementType = const Literal *;
 
     bool hasNext() { return _index < _length; }
 

@@ -866,7 +866,7 @@ unsigned Signature::getDistinctPredicate(unsigned arity, TermList sort)
   return result;
 }
 
-bool Signature::isDistinctLiteral(Literal* l)
+bool Signature::isDistinctLiteral(const Literal* l)
 {
   return !l->isEquality() && env.signature->getPredicate(l->functor())->distinctPred();
 }

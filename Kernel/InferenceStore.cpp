@@ -22,7 +22,6 @@
 
 #include "Shell/Options.hpp"
 #include "Shell/TPTPProofPrinter.hpp"
-#include "Shell/UIHelper.hpp"
 #include "Shell/SMTCheck.hpp"
 
 #include "Parse/TPTP.hpp"
@@ -58,7 +57,7 @@ using namespace SAT;
 /**
  * Records information needed for outputting proofs of general splitting
  */
-void InferenceStore::recordSplittingNameLiteral(Unit* us, Literal* lit)
+void InferenceStore::recordSplittingNameLiteral(Unit* us, const Literal* lit)
 {
   //each clause is result of a splitting only once
   ALWAYS(_splittingNameLiterals.insert(us->number(), lit));
@@ -77,7 +76,7 @@ void InferenceStore::recordIntroducedSymbol(Unit* u, const Signature::Symbol* sy
   pStack->push(sym);
 }
 
-void InferenceStore::recordIntroducedSkolemSymbol(Unit* u, const Signature::Symbol* sym, unsigned replacedVar, Term* symTerm)
+void InferenceStore::recordIntroducedSkolemSymbol(Unit* u, const Signature::Symbol* sym, unsigned replacedVar, const Term* symTerm)
 {
   ASS_REP(sym->introduced(), sym->name());
 
@@ -769,7 +768,7 @@ protected:
     }
   }
 
-  static void outputAppl(std::ostream& out, Term* t)
+  static void outputAppl(std::ostream& out, const Term* t)
   {
 
     if (t->isSpecial()) {
@@ -842,7 +841,7 @@ protected:
   }
 
 
-  static void outputLiteral(std::ostream& out, Literal* lit) 
+  static void outputLiteral(std::ostream& out, const Literal* lit)
   {
     if (lit->isNegative()) {
       out << "(not ";

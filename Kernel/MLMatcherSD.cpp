@@ -47,7 +47,7 @@ using namespace Kernel;
  * Why do we pass these weird references to pointers?
  * => It allows us to create a single linear array at the beginning of matcher initialization, and thus avoids many small dynamic allocations.
  */
-void createLiteralBindings(Literal* baseLit, LiteralList const* const alts, Clause* instCl, unsigned*& boundVarData, TermList**& altBindingPtrs, TermList*& altBindingData)
+void createLiteralBindings(const Literal* baseLit, LiteralList const* const alts, Clause* instCl, unsigned*& boundVarData, TermList**& altBindingPtrs, TermList*& altBindingData)
 {
   static UUMap variablePositions;
   static BinaryHeap<unsigned,Int> varNums;
@@ -77,7 +77,7 @@ void createLiteralBindings(Literal* baseLit, LiteralList const* const alts, Clau
 
   LiteralList::Iterator ait(alts);
   while(ait.hasNext()) {
-    Literal* alit=ait.next();
+    auto alit=ait.next();
     if(alit->isEquality()) {
       //we must try both possibilities
       if(MatchingUtils::matchArgs(baseLit,alit)) {
@@ -233,7 +233,7 @@ struct MatchingData final {
    *
    * bases[bi] is the bi-th base literal, with 0 <= bi < len.
    */
-  Literal** bases;
+  const Literal** bases;
 
   /**
    * bases[bi] can be matched to the alternatives in the list alts[bi], for 0 <= bi < len.
@@ -673,10 +673,10 @@ class MLMatcherSD::Impl final
     Impl();
     ~Impl() = default;
 
-    void init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts);
+    void init(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts);
     bool nextMatch();
 
-    Literal* getEqualityForDemodulation() const;
+    const Literal* getEqualityForDemodulation() const;
 
     void getMatchedAltsBitmap(std::vector<bool>& outMatchedBitmap) const;
 
@@ -689,12 +689,12 @@ class MLMatcherSD::Impl final
     Impl& operator=(Impl&&) = delete;
 
   private:
-    void initMatchingData(Literal** baseLits0, unsigned baseLen, Clause* instance, LiteralList const* const* alts);
+    void initMatchingData(const Literal** baseLits0, unsigned baseLen, Clause* instance, LiteralList const* const* alts);
 
   private:
     // Backing storage for the pointers in s_matchingData, used and set up in initMatchingData
     // (the split between this class and MatchingData is purely historical; the transition from the previous implementation with global variables was easier like this)
-    DArray<Literal*> s_baseLits;
+    DArray<const Literal*> s_baseLits;
     DArray<LiteralList const*> s_altsArr;
     DArray<unsigned> s_varCnts;
     DArray<unsigned*> s_boundVarNums;
@@ -727,7 +727,7 @@ MLMatcherSD::Impl::Impl()
 { }
 
 
-void MLMatcherSD::Impl::initMatchingData(Literal** baseLits0, unsigned baseLen, Clause* instance, LiteralList const* const* alts)
+void MLMatcherSD::Impl::initMatchingData(const Literal** baseLits0, unsigned baseLen, Clause* instance, LiteralList const* const* alts)
 {
   s_baseLits.initFromArray(baseLen,baseLits0);
   s_altsArr.initFromArray(baseLen,alts);
@@ -840,7 +840,7 @@ void MLMatcherSD::Impl::initMatchingData(Literal** baseLits0, unsigned baseLen, 
 }
 
 
-void MLMatcherSD::Impl::init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts)
+void MLMatcherSD::Impl::init(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts)
 {
 #if MLMATCHERSD_DEBUG_OUTPUT
     std::cerr << "\n\n\nMLMatcherSD::init:" << std::endl;
@@ -1032,7 +1032,7 @@ bool MLMatcherSD::Impl::nextMatch()
   return true;
 }  // nextMatch
 
-Literal* MLMatcherSD::Impl::getEqualityForDemodulation() const
+const Literal* MLMatcherSD::Impl::getEqualityForDemodulation() const
 {
   MatchingData const* const md = &s_matchingData;
 
@@ -1097,7 +1097,7 @@ MLMatcherSD::MLMatcherSD()
   : m_impl{nullptr}
 { }
 
-void MLMatcherSD::init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts)
+void MLMatcherSD::init(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts)
 {
   if (!m_impl) {
     m_impl = std::make_unique<MLMatcherSD::Impl>();
@@ -1116,7 +1116,7 @@ bool MLMatcherSD::nextMatch()
   return m_impl->nextMatch();
 }
 
-Literal* MLMatcherSD::getEqualityForDemodulation() const
+const Literal* MLMatcherSD::getEqualityForDemodulation() const
 {
   ASS(m_impl);
   return m_impl->getEqualityForDemodulation();

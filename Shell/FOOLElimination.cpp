@@ -226,7 +226,7 @@ Formula* FOOLElimination::convertToProxified(Formula* formula) {
 Formula* FOOLElimination::process(Formula* formula) {
   switch (formula->connective()) {
     case LITERAL: {
-      Literal* literal = formula->literal();
+      auto literal = formula->literal();
 
       /**
        * Processing of a literal simply propagates processing to its arguments,
@@ -306,7 +306,7 @@ Formula* FOOLElimination::process(Formula* formula) {
 
         bool polarity = formula->connective() == IFF;
 
-        Literal* equality = Literal::createEquality(polarity, process(lhsTerm), process(rhsTerm), AtomicSort::boolSort());
+        auto equality = Literal::createEquality(polarity, process(lhsTerm), process(rhsTerm), AtomicSort::boolSort());
         Formula* processedFormula = new AtomicFormula(equality);
 
         if (env.options->showPreprocessing()) {
@@ -656,7 +656,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
         ASS(env.signature->isDefPred(blit->functor()));
         ASS(blit->termArg(0).isTerm());
 
-        auto bindingLhs = blit->termArg(0).term();
+        const Term* bindingLhs = blit->termArg(0).term();
         auto bindingRhs = blit->termArg(1);
 
         if (Theory::isTupleConstructor(bindingLhs)) {
@@ -828,7 +828,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 
         buildApplication(freshSymbol, bindingContext, args, freshFunctionApplication, freshPredicateApplication);
 
-        Term* freshApplication = bindingContext == FORMULA_CONTEXT ? freshPredicateApplication->literal() :
+        auto freshApplication = bindingContext == FORMULA_CONTEXT ? freshPredicateApplication->literal() :
                                                                      freshFunctionApplication.term();
 
         // build g(A1, ..., Am, B1, ..., Bj,X1, ..., Xn, Y1, ..., Yk) == s
@@ -1166,7 +1166,7 @@ void FOOLElimination::addDefinition(FormulaUnit* def) {
 
 Formula* FOOLElimination::toEquality(TermList booleanTerm) {
   TermList truth(Term::foolTrue());
-  Literal* equality = Literal::createEquality(true, booleanTerm, truth, AtomicSort::boolSort());
+  auto equality = Literal::createEquality(true, booleanTerm, truth, AtomicSort::boolSort());
   return new AtomicFormula(equality);
 }
 

@@ -219,7 +219,7 @@ bool PolyNf::SubtermIter::hasNext() const
 ////////////////////////////
 
 
-IterArgsPnf::IterArgsPnf(Literal* lit) 
+IterArgsPnf::IterArgsPnf(const Literal* lit)
   : _lit(lit)
   , _idx(0) 
 { }
@@ -234,7 +234,7 @@ PolyNf IterArgsPnf::next()
   return out;
 }
 
-IterTraits<IterArgsPnf> iterArgsPnf(Literal* lit) 
+IterTraits<IterArgsPnf> iterArgsPnf(const Literal* lit)
 { return iterTraits(IterArgsPnf(lit)); }
 
 } // namespace Kernel

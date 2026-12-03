@@ -40,7 +40,7 @@ using FuncId = unsigned;
 /////////////////////////////////////////////////////////////////////////////////////////
 
 /** runs z3 on a bunch of vampire literals as assumptions, and checks the status afterwards */
-void checkStatus(SAT::Z3Interfacing& z3, SAT2FO& s2f, Status expected, Stack<Literal*> assumptions) 
+void checkStatus(SAT::Z3Interfacing& z3, SAT2FO& s2f, Status expected, LiteralStack assumptions)
 {
   SATLiteralStack assms;
   for (auto a : assumptions) {
@@ -65,7 +65,7 @@ void checkStatus(SAT::Z3Interfacing& z3, SAT2FO& s2f, Status expected, Stack<Lit
   }
 }
 
-void checkStatus(Status expected, Stack<Literal*> assumptions)
+void checkStatus(Status expected, LiteralStack assumptions)
 {
   SAT2FO s2f;
   SAT::Z3Interfacing z3(s2f, /* show z3 */ DBG_ON == 1, /* unsat core */ false, EXPORT_FILE, EXPORT_SYNTAX);
@@ -214,7 +214,7 @@ TEST_FUN(solve__dty__03_03) {
 // 2) TEST INSTANTIATION
 /////////////////////////////////////////////////////////////////////////////////////////
 
-void checkInstantiation(SAT::Z3Interfacing& z3, SAT2FO& s2f, Stack<Literal*> assumptions, TermList toInstantiate, TermList expected)
+void checkInstantiation(SAT::Z3Interfacing& z3, SAT2FO& s2f, LiteralStack assumptions, TermList toInstantiate, TermList expected)
 {
   SATLiteralStack assms;
   for (auto a : assumptions) {
@@ -243,7 +243,7 @@ void checkInstantiation(SAT::Z3Interfacing& z3, SAT2FO& s2f, Stack<Literal*> ass
  * Then  the term toInstantiate will be instantiated with the model. The instantiated 
  * term will be checked to be equal to the term expected.
  */
-void checkInstantiation(Stack<Literal*> assumptions, TermList toInstantiate, TermList expected)
+void checkInstantiation(LiteralStack assumptions, TermList toInstantiate, TermList expected)
 {
   SAT2FO s2f;
   SAT::Z3Interfacing z3(s2f, /* show z3 */ DBG_ON == 1, /* unsat core */ false, EXPORT_FILE, EXPORT_SYNTAX);

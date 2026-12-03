@@ -91,7 +91,7 @@ Formula* Flattening::innerFlatten (Formula* f)
 
   case LITERAL:
     {
-      Literal* lit = f->literal();
+      auto lit = f->literal();
 
       if (env.options->newCNF() && !env.getMainProblem()->isHigherOrder()) {
         // Convert equality between boolean FOOL terms to equivalence
@@ -111,7 +111,7 @@ Formula* Flattening::innerFlatten (Formula* f)
         }
       }
 
-      Literal* flattenedLit = flatten(lit);
+      auto flattenedLit = flatten(lit);
       if (lit == flattenedLit) {
         return f;
       } else {
@@ -195,7 +195,7 @@ Formula* Flattening::innerFlatten (Formula* f)
   ASSERTION_VIOLATION;
 } // Flattening::flatten ()
 
-Literal* Flattening::flatten(Literal* l)
+const Literal* Flattening::flatten(const Literal* l)
 {
   if (l->shared()) {
     return l;
@@ -218,7 +218,7 @@ Literal* Flattening::flatten(Literal* l)
   }
 
   return Literal::create(l, args.begin());
-} // NNF::ennf(Literal*);
+} // NNF::ennf(const Literal*);
 
 TermList Flattening::flatten (TermList ts)
 {

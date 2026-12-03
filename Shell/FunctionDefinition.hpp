@@ -72,14 +72,14 @@ public:
 private:
   static Def* isFunctionDefinition (Clause*);
   static Def* isFunctionDefinition (FormulaUnit&);
-  static Def* isFunctionDefinition (Literal*);
-  static Def* defines (Term* lhs, Term* rhs);
-  static bool occurs (unsigned function, Term&);
+  static Def* isFunctionDefinition (const Literal*);
+  static Def* defines (const Term* lhs, const Term* rhs);
+  static bool occurs (unsigned function, const Term&);
   static void reverse(Def*);
 
   bool isDefined(Term* t);
 
-  Term* applyDefinitions(Literal* t, Stack<Def*>* usedDefs);
+  const Term* applyDefinitions(const Literal* t, Stack<Def*>* usedDefs);
   Clause* applyDefinitions(Clause* cl);
 
   void checkDefinitions(Def* t);
@@ -107,8 +107,8 @@ private:
 }; // class FunctionDefinition
 
 struct FunctionDefinitionExtra : public InferenceExtra {
-  std::vector<Term *> lhs;
-  FunctionDefinitionExtra(std::vector<Term *> lhs) : lhs(lhs) {}
+  std::vector<const Term *> lhs;
+  FunctionDefinitionExtra(std::vector<const Term *> lhs) : lhs(lhs) {}
   void output(std::ostream &out) const override;
 };
 

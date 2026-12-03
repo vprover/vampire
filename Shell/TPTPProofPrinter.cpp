@@ -347,7 +347,7 @@ std::ostream& InferenceStore::TPTPProofPrinter::printGeneralSplittingComponent(s
   ASS(!parentUnits(unit).hasNext());
 
   // The naming literal must always be recorded for a splitting component.
-  Literal* nameLiteral = _is->_splittingNameLiterals.get(unit->number());
+  auto nameLiteral = _is->_splittingNameLiterals.get(unit->number());
   auto nameSymbol = env.signature->getPredicate(nameLiteral->functor());
   InferenceRule rule = unit->inference().rule();
   ASS(rule == InferenceRule::GENERAL_SPLITTING_COMPONENT);
@@ -361,7 +361,7 @@ std::ostream& InferenceStore::TPTPProofPrinter::printGeneralSplittingComponent(s
 }
 
 std::ostream& InferenceStore::TPTPProofPrinter::printSplittingDefinition(
-    std::ostream& out, Clause* component, Literal* nameLiteral)
+    std::ostream& out, Clause* component, const Literal* nameLiteral)
 {
   DHMap<unsigned, TermList, FnvHash, IdentityHash> sorts;
   SortHelper::collectVariableSorts(component, sorts);
@@ -376,8 +376,8 @@ std::ostream& InferenceStore::TPTPProofPrinter::printSplittingDefinition(
     nameVariables.push(variable);
   }
 
-  Stack<Literal*> literals;
-  for (Literal* literal : component->iterLits()) {
+  LiteralStack literals;
+  for (auto literal : component->iterLits()) {
     if (literal == nameLiteral) { continue; }
     literals.push(literal);
     VariableIterator variables(literal);

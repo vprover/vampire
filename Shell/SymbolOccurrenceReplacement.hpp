@@ -30,7 +30,7 @@ class SymbolOccurrenceReplacement {
      * oldApplication = f(B1, ..., Bj, Y1, ..., Yk)
      * freshApplication = g(A1, ..., Am, B1, ..., Bj,X1, ..., Xn, Y1, ..., Yk)
      */
-    SymbolOccurrenceReplacement(Term* oldApplication, Term* freshApplication)
+    SymbolOccurrenceReplacement(const Term* oldApplication, const Term* freshApplication)
       : _isPredicate(oldApplication->isLiteral()),
         _oldApplication(oldApplication),
         _freshApplication(freshApplication)
@@ -42,15 +42,15 @@ class SymbolOccurrenceReplacement {
     }
     Formula* process(Formula* formula);
     FormulaList* process(FormulaList* formulas);
-    Term* process(Term* term);
+    const Term* process(const Term* term);
     TermList process(TermList ts);
 
   private:
     TermList processArgument(TermList arg);
 
     const bool _isPredicate;
-    Term* _oldApplication;
-    Term* _freshApplication;
+    const Term* _oldApplication;
+    const Term* _freshApplication;
 };
 
 #endif // __SymbolOccurrenceReplacement__

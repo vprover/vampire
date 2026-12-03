@@ -73,21 +73,21 @@ private:
     Substitution subst;
   };
   template<class IterLits> SkolemizedLiterals skolemize(IterLits lits);
-  VirtualIterator<Solution> getSolutions(Stack<Literal*> const& theoryLiterals, Stack<Literal*> const& guards, unsigned freshVar);
+  VirtualIterator<Solution> getSolutions(LiteralStack const& theoryLiterals, LiteralStack const& guards, unsigned freshVar);
 
   Option<Substitution> instantiateWithModel(SkolemizedLiterals skolemized);
   Option<Substitution> instantiateGeneralised(SkolemizedLiterals skolemized, unsigned freshVar);
 
-  Stack<Literal*> selectTheoryLiterals(Clause* cl);
+  LiteralStack selectTheoryLiterals(Clause* cl);
 
-  void originalSelectTheoryLiterals(Clause* cl, Stack<Literal*>& theoryLits,bool forZ3);
+  void originalSelectTheoryLiterals(Clause* cl, LiteralStack& theoryLits,bool forZ3);
 
-  Stack<Literal*> applyFilters(Stack<Literal*> theoryLits);
-  void filterUninterpretedPartialFunctionDeep(Stack<Literal*>& theoryLits, Stack<Literal*>& filteredLits);
+  LiteralStack applyFilters(LiteralStack theoryLits);
+  void filterUninterpretedPartialFunctionDeep(LiteralStack& theoryLits, LiteralStack& filteredLits);
   
   /** returns the set of literals trivial in cl */
-  Stack<Literal*> selectTrivialLiterals(Clause* cl );
-  bool isPure(Literal* lit);
+  LiteralStack selectTrivialLiterals(Clause* cl);
+  bool isPure(const Literal* lit);
 
   /**
    Checks if left = right is of the form X = t where X does not occur in t.
@@ -101,14 +101,14 @@ private:
   */
   bool isSupportedSort(SortId sort);
   bool calcIsSupportedSort(SortId sort);
-  bool isSupportedFunction(Term* trm);
+  bool isSupportedFunction(const Term* trm);
   bool isSupportedFunction(Theory::Interpretation trm);
 
   /**
      Checks if literal can be mapped back to terms. Works around
      Theory::interpretPredicate not reporting interpreted equality.
    */
-  bool isSupportedLiteral(Literal* lit);
+  bool isSupportedLiteral(const Literal* lit);
 
 
   /** Checks if literal lit contains the variable v
@@ -120,11 +120,11 @@ private:
   {
     class SortedConstantCache {
       unsigned _used;
-      Stack<Term*> _constants;
+      Stack<const Term*> _constants;
     public:
       SortedConstantCache() : _used(0), _constants() {}
       void reset();
-      Term* freshConstant(const char* prefix, SortId sort);
+      const Term* freshConstant(const char* prefix, SortId sort);
     };
 
     const char* _prefix;
@@ -135,7 +135,7 @@ private:
 
     void reset();
 
-    Term* freshConstant(SortId sort) ;
+    const Term* freshConstant(SortId sort) ;
   };
 
   Splitter* _splitter;

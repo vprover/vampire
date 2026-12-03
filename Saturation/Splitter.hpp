@@ -223,7 +223,7 @@ private:
 
   bool shouldAddClauseForNonSplittable(Clause* cl, unsigned& compName, Clause*& compCl);
   bool handleNonSplittable(Clause* cl);
-  bool tryGetExistingComponentName(unsigned size, Literal* const * lits, SplitLevel& comp, Clause*& compCl);
+  bool tryGetExistingComponentName(unsigned size, const Literal* const * lits, SplitLevel& comp, Clause*& compCl);
 
   void addComponents(const SplitLevelStack& toAdd);
   void removeComponents(const SplitLevelStack& toRemove);
@@ -232,13 +232,13 @@ private:
 
   SATClause* buildDPConflictClause(const LiteralStack& unsatCore);
 
-  SplitLevel addNonGroundComponent(unsigned size, Literal* const * lits, Clause* orig, Clause*& compCl);
-  SplitLevel addGroundComponent(Literal* lit, Clause* orig, Clause*& compCl);
+  SplitLevel addNonGroundComponent(unsigned size, const Literal* const * lits, Clause* orig, Clause*& compCl);
+  SplitLevel addGroundComponent(const Literal* lit, Clause* orig, Clause*& compCl);
 
-  Clause* buildAndInsertComponentClause(SplitLevel name, unsigned size, Literal* const * lits, Clause* orig);
+  Clause* buildAndInsertComponentClause(SplitLevel name, unsigned size, const Literal* const * lits, Clause* orig);
 
   SplitLevel tryGetComponentNameOrAddNew(const LiteralStack& comp, Clause* orig, Clause*& compCl);
-  SplitLevel tryGetComponentNameOrAddNew(unsigned size, Literal* const * lits, Clause* orig, Clause*& compCl);
+  SplitLevel tryGetComponentNameOrAddNew(unsigned size, const Literal* const * lits, Clause* orig, Clause*& compCl);
 
   void addSatClauseToSolver(SATClause* cl);
 
@@ -247,7 +247,7 @@ private:
 
   bool allSplitLevelsActive(SplitSet* s);
 
-  void conjectureSingleton(Literal* theLit, Clause* orig);
+  void conjectureSingleton(const Literal* theLit, Clause* orig);
 
   //settings
   bool _showSplitting;

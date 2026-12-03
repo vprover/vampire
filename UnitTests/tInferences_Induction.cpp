@@ -79,7 +79,7 @@ public:
     // or clause) can turn out to be the wrong ones and we have to backtrack
     // TODO: are all of these backtracking calls necessary?
     _subst.bdRecord(_btd);
-    if (!TestUtils::permEq(*actualCl, *expectedCl, [this](Literal* actual, Literal* expected) -> bool {
+    if (!TestUtils::permEq(*actualCl, *expectedCl, [this](const Literal* actual, const Literal* expected) -> bool {
       if (actual->polarity() != expected->polarity()) {
         _btd.backtrack();
         return false;

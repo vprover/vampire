@@ -733,7 +733,7 @@ KBO::KBO(Problem& prb, const Options& opts, bool qkbo)
  * of the comparison.
  * @since 07/05/2008 flight Manchester-Brussels
  */
-Ordering::Result KBO::comparePredicates(Literal* l1, Literal* l2) const
+Ordering::Result KBO::comparePredicates(const Literal* l1, const Literal* l2) const
 {
   ASS(l1->shared());
   ASS(l2->shared());
@@ -753,7 +753,7 @@ Ordering::Result KBO::comparePredicates(Literal* l1, Literal* l2) const
 #endif
   state->init();
   if(p1!=p2) {
-    TermList* ts;
+    const TermList* ts;
     ts=l1->args();
     while(!ts->isEmpty()) {
       state->traverse<1,/*unidirectional=*/false>(*this, AppliedTerm(*ts));

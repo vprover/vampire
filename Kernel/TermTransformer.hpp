@@ -26,11 +26,11 @@ namespace Kernel {
  */
 class TermTransformerCommon {
 public:
-  Literal* transformLiteral(Literal* lit);
+  const Literal* transformLiteral(const Literal* lit);
   virtual Formula* transform(Formula* f) = 0;
-  virtual Term* transform(Term* term) = 0;
+  virtual const Term* transform(const Term* term) = 0;
 protected:
-  Term* transformSpecial(Term* specialTerm);
+  const Term* transformSpecial(const Term* specialTerm);
   virtual TermList transform(TermList ts) = 0;
 };
 
@@ -38,7 +38,7 @@ protected:
  * Class to allow for easy transformations of subterms in shared literals.
  *
  * The inheriting class implements function transformSubterm(TermList)
- * and then the functions transform(Literal*)/transform(Term*) use it to transform subterms
+ * and then the functions transform(const Literal*)/transform(const Term*) use it to transform subterms
  * of the given literal/term.
  *
  * The literal and subterms returned by the transformSubterm(TermList) function have
@@ -56,14 +56,14 @@ public:
   const bool transformSorts;
   virtual ~TermTransformer() {}
   explicit TermTransformer(const bool transformSorts = true) : transformSorts(transformSorts) {}
-  Term* transform(Term* term) override;
+  const Term* transform(const Term* term) override;
 protected:
   virtual TermList transformSubterm(TermList trm) = 0;
   Formula* transform(Formula* f) override;
   TermList transform(TermList ts) override;
 
-  virtual void onTermEntry(Term*) {}
-  virtual void onTermExit(Term*) {}
+  virtual void onTermEntry(const Term*) {}
+  virtual void onTermExit(const Term*) {}
 
   // default implementation, can override if required
   virtual bool exploreSubterms(TermList orig, TermList newTerm) {
@@ -86,7 +86,7 @@ class BottomUpTermTransformer : public TermTransformerCommon {
 public:
   virtual ~BottomUpTermTransformer() {}
   explicit BottomUpTermTransformer(const bool transformSorts = true) : transformSorts(transformSorts) {}
-  Term* transform(Term* term) override;
+  const Term* transform(const Term* term) override;
 protected:
   virtual TermList transformSubterm(TermList trm) = 0;
   /**
@@ -95,7 +95,7 @@ protected:
    * transformSubterm is not called on it. Only sound if the subclass can tell that
    * transforming the whole subtree would be the identity.
    */
-  virtual bool alreadyTransformed(Term* t) { return false; }
+  virtual bool alreadyTransformed(const Term* t) { return false; }
   Formula* transform(Formula* f) override;
   TermList transform(TermList ts) override;
 

@@ -66,7 +66,7 @@ void ClauseCodeTree::insert(Clause* cl)
   // together cost ~0.02% of a sweep -- see the comment in ClauseMatcher::init for the
   // arithmetic and for what is deliberately left unmeasured.
   unsigned clen=cl->length();
-  static DArray<Literal*> lits;
+  static DArray<const Literal*> lits;
   lits.initFromArray(clen, *cl);
 
   {
@@ -104,7 +104,7 @@ void ClauseCodeTree::insert(Clause* cl)
 
 struct ClauseCodeTree::InitialLiteralOrderingComparator
 {
-  Comparison compare(Literal* l1, Literal* l2)
+  Comparison compare(const Literal* l1, const Literal* l2)
   {
     if(l1->weight()!=l2->weight()) {
       return Int::compare(l2->weight(), l1->weight());
@@ -113,7 +113,7 @@ struct ClauseCodeTree::InitialLiteralOrderingComparator
   }
 };
 
-void ClauseCodeTree::optimizeLiteralOrder(DArray<Literal*>& lits)
+void ClauseCodeTree::optimizeLiteralOrder(DArray<const Literal*>& lits)
 {
   lits.sort(InitialLiteralOrderingComparator());
 

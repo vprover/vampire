@@ -47,12 +47,12 @@ public:
   static TermList shift(TermList term, int shiftBy);
   TermList transformSubterm(TermList t) override;
 
-  void onTermEntry(Term* t) override {
+  void onTermEntry(const Term* t) override {
     if (t->isLambdaTerm())
       _cutOff++;
   }
 
-  void onTermExit(Term* t) override {
+  void onTermExit(const Term* t) override {
     if (t->isLambdaTerm())
       _cutOff--;
   }

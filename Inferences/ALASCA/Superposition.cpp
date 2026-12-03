@@ -63,7 +63,7 @@ Option<Clause*> SuperpositionConf::applyRule_(
 
 
 
-  Stack<Literal*> concl(lhs.clause()->size() - 1 // <- C1σ
+  LiteralStack concl(lhs.clause()->size() - 1 // <- C1σ
                       + rhs.clause()->size() - 1 // <- C2σ
                       + 1                        // <- L[s2]σ 
                       + cnst->size());      // <- Cnstσ

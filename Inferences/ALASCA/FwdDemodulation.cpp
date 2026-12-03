@@ -41,7 +41,7 @@ FwdDemodulation::FwdDemodulation(SaturationAlgorithm& salg)
 bool FwdDemodulation::perform(Clause* toSimplify, Clause*& replacement, ClauseIterator& premises)
 {
   ASS_EQ(replacement, NULL)
-  Stack<Literal*> simplified;
+  LiteralStack simplified;
   for (auto rhs : Rhs::iter(_shared, toSimplify)) {
     // DEBUG("simplifyable position: ", pos.term, " in ", *pos.lit)
     for (auto lhs : _index->getGeneralizations(rhs.term)) {

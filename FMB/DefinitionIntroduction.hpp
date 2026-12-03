@@ -59,26 +59,26 @@ namespace FMB {
     void process(Clause* c){
       //std::cout << "Process " << c->toString() << std::endl;
 
-      static Stack<Literal*> lits; // to rebuild the clause
+      static LiteralStack lits; // to rebuild the clause
       lits.reset();
 
       bool anyUpdated = false;
 
       for(unsigned i=0;i<c->length();i++){
-        Literal* l = (*c)[i];
+        auto l = (*c)[i];
         bool updated = false;
 
         //std::cout << " process " << l->toString() << std::endl;
 
         Stack<TermList> args; 
-        for(TermList* ts = l->args(); ts->isNonEmpty(); ts = ts->next()){
+        for(auto ts = l->args(); ts->isNonEmpty(); ts = ts->next()){
           // do not add definitions for variables or constants
           if(ts->isVar() ||  ts->term()->arity()==0 || !ts->term()->ground()){
             args.push(*ts);
           }
           else{
             ASS(ts->term()->ground());
-            Term* t = addGroundDefinition(ts->term(),c);
+            auto t = addGroundDefinition(ts->term(),c);
             ASS(t->shared());
             args.push(TermList(t)); 
             updated |= (t != ts->term());
@@ -89,7 +89,7 @@ namespace FMB {
         }
         else{
           anyUpdated = true;
-          Literal* nl = Literal::create(l,args.begin());
+          auto nl = Literal::create(l,args.begin());
           lits.push(nl);
         }
       }
@@ -102,17 +102,17 @@ namespace FMB {
       }
     }
 
-    Term* addGroundDefinition(Term* term, Clause* from){
+    const Term* addGroundDefinition(const Term* term, Clause* from){
       //std::cout << "Adding defs for " << term->toString() << std::endl;
       ASS(term->ground());
       if(term->arity()==0) return term;
 
-      Term* retC=0;
+      const Term* retC=0;
       if(_introduced.find(term,retC)){ return retC; }
 
       PolishSubtermIterator it(term);
       while(it.hasNext() || retC==0){
-        Term* t = it.hasNext() ? it.next().term() : term;
+        auto t = it.hasNext() ? it.next().term() : term;
         //std::cout << "Considering " << t->toString() << std::endl;
         if(t->arity()==0) continue;
         if(!_introduced.find(t)){
@@ -120,19 +120,19 @@ namespace FMB {
           unsigned newConstant = env.signature->addFreshFunction(OperatorType::getConstantsType(srt),"fmbdef")->number();
           // no need to mark it as used: it occurs in the definition clause pushed below,
           // which this iterator yields along with the rest
-          Term* c = Term::createConstant(newConstant); 
+          auto c = Term::createConstant(newConstant); 
           _introduced.insert(t,c);
           if(term==t) retC=c;
 
           //Now apply definitions to t
           bool updated = false;
           Stack<TermList> args;
-          for(TermList* ts = t->args(); ts->isNonEmpty(); ts = ts->next()){
+          for(auto ts = t->args(); ts->isNonEmpty(); ts = ts->next()){
             ASS(ts->term()->ground());
             // do not add definitions for constants
             if(ts->term()->arity()==0){args.push(*ts);}
             else{
-              Term* argT = _introduced.get(ts->term());
+              auto argT = _introduced.get(ts->term());
               args.push(TermList(argT));
               updated = true; 
             }
@@ -141,8 +141,8 @@ namespace FMB {
             t = Term::create(t,args.begin());
           }
           TermList sort = SortHelper::getResultSort(t); //TODO set sort of c as this
-          Literal* l = Literal::createEquality(true,TermList(t),TermList(c),sort);
-          static Stack<Literal*> lstack;
+          auto l = Literal::createEquality(true,TermList(t),TermList(c),sort);
+          static LiteralStack lstack;
           lstack.reset();
           lstack.push(l);
           Clause* def = Clause::fromStack(lstack,NonspecificInference1(InferenceRule::FMB_DEF_INTRO,from));
@@ -153,7 +153,7 @@ namespace FMB {
       }
       ASS(retC);
 #if VDEBUG
-      Term* otherRetC = 0;
+      const Term* otherRetC = 0;
       ASS(_introduced.find(term,otherRetC));
       ASS(retC==otherRetC);
 #endif
@@ -163,7 +163,7 @@ namespace FMB {
     ClauseIterator _cit;
     Stack<Clause*> _processed;
 
-    DHMap<Term*,Term*, FnvHash, PtrIdentityHash> _introduced;
+    DHMap<const Term*,const Term*, FnvHash, PtrIdentityHash> _introduced;
   };
 
 } // namespace FMB

@@ -132,7 +132,7 @@ struct BackwardDemodulation<higherOrder>::ResultFn
       return BwSimplificationRecord(0);
     }
 
-    Literal* resLit=EqHelper::replace(qr.data->literal,lhsS,rhsS);
+    auto resLit=EqHelper::replace(qr.data->literal,lhsS,rhsS);
     if(EqHelper::isEqTautology(resLit)) {
       env.statistics->backwardDemodulationsToEqTaut++;
       _removed->insert(qr.data->clause->number());
@@ -140,12 +140,12 @@ struct BackwardDemodulation<higherOrder>::ResultFn
     }
 
     unsigned cLen=qr.data->clause->length();
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
 
     resLits->push(resLit);
 
     for(unsigned i=0;i<cLen;i++) {
-      Literal* curr=(*qr.data->clause)[i];
+      auto curr=(*qr.data->clause)[i];
       if(curr!=qr.data->literal) {
         resLits->push(curr);
       }
@@ -161,7 +161,7 @@ struct BackwardDemodulation<higherOrder>::ResultFn
     return BwSimplificationRecord(qr.data->clause, replacement);
   }
 private:
-  Literal* _eqLit;
+  const Literal* _eqLit;
   Clause* _cl;
   SmartPtr<ClauseSet> _removed;
 
@@ -180,7 +180,7 @@ void BackwardDemodulation<higherOrder>::perform(Clause* cl,
     simplifications=BwSimplificationRecordIterator::getEmpty();
     return;
   }
-  Literal* lit=(*cl)[0];
+  auto lit=(*cl)[0];
 
   BwSimplificationRecordIterator replacementIterator=
     pvi( getFilteredIterator(

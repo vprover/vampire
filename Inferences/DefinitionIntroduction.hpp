@@ -45,19 +45,19 @@ private:
   // handle clauses, perhaps introducing a new definition
   void process(Clause *cl);
   // handle all terms in a clause
-  void process(Term *t);
+  void process(const Term *t);
   // introduce a new definition for `t`
-  void introduceDefinitionFor(Term *t);
+  void introduceDefinitionFor(const Term *t);
 
   struct Entry {
     // definition to be introduced
-    Term *term;
+    const Term *term;
     // total weight of terms covered by the definition
     unsigned weight;
   };
 
   // keep track of terms already named to avoid defining them multiple times
-  std::unordered_set<Term *> _defined;
+  std::unordered_set<const Term *> _defined;
   // buffer for generated clauses
   std::vector<Clause *> _definitions;
 

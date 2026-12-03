@@ -96,7 +96,7 @@ void Instantiation::registerClause(Clause* cl)
 
   //cout << "register " << cl->toString() << endl;
 
-  for (Literal* lit : cl->iterLits()) {
+  for (auto lit : cl->iterLits()) {
     SubtermIterator it(lit);
     while(it.hasNext()){
       TermList t = it.next();
@@ -130,7 +130,7 @@ void Instantiation::registerClause(Clause* cl)
  * The idea is to find terms that will make a literal in the clause true or false
  *
  */
-void Instantiation::tryMakeLiteralFalse(Literal* lit, Stack<Substitution>& subs)
+void Instantiation::tryMakeLiteralFalse(const Literal* lit, Stack<Substitution>& subs)
 {
   if(theory->isInterpretedPredicate(lit->functor())){
     Interpretation itp = theory->interpretPredicate(lit);
@@ -138,9 +138,9 @@ void Instantiation::tryMakeLiteralFalse(Literal* lit, Stack<Substitution>& subs)
 
     //TODO, very limited consideration, expand
     if (itp == Theory::EQUAL || itp == Theory::INT_LESS || itp == Theory::RAT_LESS || itp == Theory::REAL_LESS) {
-      TermList* left = lit->nthArgument(0); TermList* right = lit->nthArgument(1);
+      auto left = lit->nthArgument(0); auto right = lit->nthArgument(1);
       unsigned var;
-      Term* t = 0;
+      const Term* t = 0;
       if(left->isVar() && !right->isVar()){
        t = right->term();
        var = left->var();
@@ -172,7 +172,7 @@ void Instantiation::tryMakeLiteralFalse(Literal* lit, Stack<Substitution>& subs)
   }
 }
 
-Term* Instantiation::tryGetDifferentValue(Term* t)
+const Term* Instantiation::tryGetDifferentValue(const Term* t)
 {
   TermList sort = SortHelper::getResultSort(t);
 
@@ -269,8 +269,8 @@ struct Instantiation::ResultFn
   ResultFn(Clause* cl) : _cl(cl) {}
   Clause* operator()(Substitution sub)
   {
-    RStack<Literal*> resLits;
-    for(Literal* curr : _cl->iterLits()){
+    RStack<const Literal*> resLits;
+    for(auto curr : _cl->iterLits()){
       resLits->push(SubstHelper::apply(curr,sub));
     }
 
@@ -286,7 +286,7 @@ ClauseIterator Instantiation::generateClauses(Clause* premise)
 
   Stack<Substitution> subs;
   for(unsigned i=0;i<premise->length();i++){
-    Literal* lit = (*premise)[i];
+    auto lit = (*premise)[i];
     tryMakeLiteralFalse(lit,subs);
   }
 

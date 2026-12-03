@@ -283,7 +283,7 @@ public:
   : _t1(std::move(t1)), _t2(std::move(t2)), _sort(std::move(sort))
   {}
 
-  Option<Literal*> toLiteral(RobSubstitution& s);
+  Option<const Literal*> toLiteral(RobSubstitution& s);
 
   TermSpec const& lhs() const { return _t1; }
   TermSpec const& rhs() const { return _t2; }
@@ -322,15 +322,15 @@ public:
     , _gluedTerms() 
   {}
 
-  SubstIterator matches(Literal* base, int baseIndex,
-	  Literal* instance, int instanceIndex, bool complementary);
-  SubstIterator unifiers(Literal* l1, int l1Index, Literal* l2, int l2Index, bool complementary);
+  SubstIterator matches(const Literal* base, int baseIndex,
+	  const Literal* instance, int instanceIndex, bool complementary);
+  SubstIterator unifiers(const Literal* l1, int l1Index, const Literal* l2, int l2Index, bool complementary);
 
   bool unify(TermList t1,int index1, TermList t2, int index2);
   bool match(TermList base,int baseIndex, TermList instance, int instanceIndex);
 
-  bool unifyArgs(Term* t1,int index1, Term* t2, int index2);
-  bool matchArgs(Term* base,int baseIndex, Term* instance, int instanceIndex);
+  bool unifyArgs(const Term* t1,int index1, const Term* t2, int index2);
+  bool matchArgs(const Term* base,int baseIndex, const Term* instance, int instanceIndex);
 
   void denormalize(const Renaming& normalizer, int normalIndex, int denormalizedIndex);
   bool isUnbound(VarSpec v) const;
@@ -449,11 +449,11 @@ public:
   TermList::Top getSpecialVarTop(unsigned specialVar, unsigned index) const;
   TermList apply(TermList t, int index) const;
   TermList applyGlue(TermList t, int index);
-  Literal* apply(Literal* lit, int index) const;
+  const Literal* apply(const Literal* lit, int index) const;
   TypedTermList apply(TypedTermList t, int index) const { return TypedTermList(apply(TermList(t), index), apply(t.sort(), index)); }
-  Stack<Literal*> apply(Stack<Literal*> cl, int index) const;
+  LiteralStack apply(LiteralStack cl, int index) const;
   size_t getApplicationResultWeight(TermList t, int index) const;
-  size_t getApplicationResultWeight(Literal* lit, int index) const;
+  size_t getApplicationResultWeight(const Literal* lit, int index) const;
 
   bool isEmpty() const { return _bindings.size() == 0 && _outputVarBindings.size() == 0; }
 
@@ -496,7 +496,7 @@ private:
 
   template<class Fn>
   SubstIterator getAssocIterator(RobSubstitution* subst,
-    Literal* l1, int l1Index, Literal* l2, int l2Index, bool complementary);
+    const Literal* l1, int l1Index, const Literal* l2, int l2Index, bool complementary);
 
   template<class Fn>
   struct AssocContext;

@@ -77,7 +77,7 @@ public:
     {
       // TIME_TRACE("alasca demodulation rhs")
       return iterTraits(cl->iterLits())
-        .flatMap([cl](Literal* lit) {
+        .flatMap([cl](const Literal* lit) {
 
           return iterTraits(vi(new NonVariableNonTypeIterator(lit)))
             // TODO filter our things that can never be rewritten

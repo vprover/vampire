@@ -35,9 +35,9 @@ using namespace Kernel;
  */
 class SAT2FO {
 public:
-  SATLiteral toSAT(Literal* l);
+  SATLiteral toSAT(const Literal* l);
   SATClause* toSAT(Clause* cl);
-  Literal* toFO(SATLiteral sl) const;
+  const Literal* toFO(SATLiteral sl) const;
 
   unsigned createSpareSatVar();
 
@@ -48,7 +48,7 @@ public:
   void reset(){ _posMap.reset(); }
   friend std::ostream& operator<<(std::ostream& out, SAT2FO const& self);
 private:
-  typedef Numbering<Literal*, FnvHash, PtrIdentityHash, 1 /* variables start from 1 */> TwoWayMap;
+  typedef Numbering<const Literal*, FnvHash, PtrIdentityHash, 1 /* variables start from 1 */> TwoWayMap;
   TwoWayMap _posMap;
 };
 

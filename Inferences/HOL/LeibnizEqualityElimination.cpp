@@ -40,7 +40,7 @@ struct LeibnizEqualityRecord {
   TermList arg;
 };
 
-bool polarity(Literal* lit)
+bool polarity(const Literal* lit)
 {
   auto [lhs, rhs] = lit->eqArgs();
   ASS(HOL::isBool(lhs)  || HOL::isBool(rhs));
@@ -50,7 +50,7 @@ bool polarity(Literal* lit)
   return lit->polarity() == HOL::isTrue(rhs);
 }
 
-LeibnizEqualityRecord getLiteralInfo(Literal* lit)
+LeibnizEqualityRecord getLiteralInfo(const Literal* lit)
 {
   auto [lhs, rhs] = lit->eqArgs();
   TermList nonBooleanSide = HOL::isBool(rhs) ? lhs : rhs;
@@ -65,7 +65,7 @@ LeibnizEqualityRecord getLiteralInfo(Literal* lit)
   return ler;
 }
 
-bool isPair(Literal* l1, Literal* l2)
+bool isPair(const Literal* l1, const Literal* l2)
 {
   ASS_NEQ(polarity(l1), polarity(l2));
 
@@ -74,9 +74,9 @@ bool isPair(Literal* l1, Literal* l2)
   return ler1.var == ler2.var;
 }
 
-Clause* createConclusion(Clause* premise, Literal* newLit, Literal* posLit, Literal* negLit, RobSubstitution& subst)
+Clause* createConclusion(Clause* premise, const Literal* newLit, const Literal* posLit, const Literal* negLit, RobSubstitution& subst)
 {
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
   resLits->push(subst.apply(newLit, 0));
   for (const auto& curr : *premise) {
     if (curr != posLit && curr != negLit) {
@@ -97,8 +97,8 @@ ClauseIterator LeibnizEqualityElimination::generateClauses(Clause* premise)
   LiteralStack positiveLits;
   LiteralStack negativeLits;
 
-  Literal* posLit;
-  Literal* negLit;
+  const Literal* posLit;
+  const Literal* negLit;
 
   for (const auto& lit : *premise){
     auto [lhs, rhs] = lit->eqArgs();

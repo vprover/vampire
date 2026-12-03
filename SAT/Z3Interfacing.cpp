@@ -1084,14 +1084,14 @@ OperatorType* operatorType(Z3Interfacing::FuncOrPredId f)
 
 
 // TODO does this correctly work with polymorphism?
-Term* createTermOrPred(Z3Interfacing::FuncOrPredId f, unsigned arity, TermList* ts)
+const Term* createTermOrPred(Z3Interfacing::FuncOrPredId f, unsigned arity, TermList* ts)
 {
   return f.isPredicate
     ? Literal::create(f.id, arity, true, ts)
     : Term::create(f.id, arity, ts);
 }
 
-Term* Z3Interfacing::evaluateInModel(Term* trm)
+const Term* Z3Interfacing::evaluateInModel(const Term* trm)
 {
   DEBUG("in: ", *trm)
   DEBUG("model: \n", _model)
@@ -1101,15 +1101,15 @@ Term* Z3Interfacing::evaluateInModel(Term* trm)
   SortId sort = SortHelper::getResultSort(trm);
 
   DEBUG("z3 expr: ", ev)
-  using Copro = Coproduct<Term*, RationalConstantType, IntegerConstantType>;
+  using Copro = Coproduct<const Term*, RationalConstantType, IntegerConstantType>;
   using Result = Option<Copro>;
   auto result = BottomUpEvaluation<z3::expr, Option<Copro>>()
     .function(
       [&](z3::expr const& expr, Result* evaluatedArgs) -> Result
       {
-        auto toTerm = [&](Copro const& co, SortId sort) -> Term* {
+        auto toTerm = [&](Copro const& co, SortId sort) -> const Term* {
           return co.match(
-                  [&](Term* t)
+                  [&](const Term* t)
                   { return t; },
 
                   [&](RationalConstantType c)
@@ -1183,7 +1183,7 @@ Term* Z3Interfacing::evaluateInModel(Term* trm)
     .apply(ev)
     .map([&](Copro co) {
         return co.match(
-            [&](Term* t)
+            [&](const Term* t)
             { return t; },
 
             [&](RationalConstantType c)
@@ -1539,7 +1539,7 @@ z3::func_decl Z3Interfacing::z3Function(FuncOrPredId functor)
  * - Translates the ground structure
  * - Some interpreted functions/predicates are handled
  */
-z3::expr Z3Interfacing::getRepresentation(Term* trm)
+z3::expr Z3Interfacing::getRepresentation(const Term* trm)
 {
   auto expr = BottomUpEvaluation<TermList, z3::expr>()
     .function(
@@ -1775,7 +1775,7 @@ z3::expr Z3Interfacing::getRepresentation(Term* trm)
 Z3Interfacing::Representation Z3Interfacing::getRepresentation(SATLiteral slit)
 {
   //First, does this represent a ground literal
-  Literal* lit = _sat2fo.toFO(slit);
+  auto lit = _sat2fo.toFO(slit);
   if(lit && lit->ground()){
     //cout << "getRepresentation of " << lit->toString() << endl;
     // Now translate it into an SMT object

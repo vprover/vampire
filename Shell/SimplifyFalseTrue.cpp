@@ -94,7 +94,7 @@ Formula* SimplifyFalseTrue::innerSimplify (Formula* f)
 
   case LITERAL:
     {
-      Literal* literal = f->literal();
+      auto literal = f->literal();
 
       if (!literal->shared()) {
         bool simplified = false;

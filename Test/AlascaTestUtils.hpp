@@ -85,7 +85,7 @@ struct AlascaTestUtil {
     rhs = norm.simplify( rhs);
     auto vars = [](auto cl) {
       auto vs = cl->iterLits()
-        .flatMap([](Literal* lit) { return vi(new VariableIterator(lit)); })
+        .flatMap([](const Literal* lit) { return vi(new VariableIterator(lit)); })
         .template collect<Stack>();
       vs.sort();
       vs.dedup();

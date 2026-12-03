@@ -412,8 +412,8 @@ private:
    * @param polarity the polarity of the match
    * @return true if the literals are matched
    */
-  bool checkAndAddMatch(Kernel::Literal *l_i,
-                        Kernel::Literal *m_j,
+  bool checkAndAddMatch(const Kernel::Literal *l_i,
+                        const Kernel::Literal *m_j,
                         unsigned i,
                         unsigned j,
                         bool polarity);
@@ -526,7 +526,7 @@ public:
    * @param sidePremise The clause resolving with @b mainPremise.
    */
   static Kernel::Clause *getSubsumptionResolutionConclusion(Kernel::Clause *mainPremise,
-                                                            Kernel::Literal *m_j,
+                                                            const Kernel::Literal *m_j,
                                                             Kernel::Clause *sidePremise,
                                                             bool forward);
   };

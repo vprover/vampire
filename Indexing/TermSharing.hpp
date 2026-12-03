@@ -38,7 +38,7 @@ public:
   void computeAndSetSharedLiteralData(Literal*);
   void computeAndSetSharedVarEqData(Literal*, TermList eqSort);
 
-  Literal* tryGetOpposite(Literal* l);
+  const Literal* tryGetOpposite(const Literal* l);
 
   void setPoly();
 
@@ -49,8 +49,8 @@ public:
   inline static unsigned hash(const Term* t)
   { return t->hash(); }
   struct OpLitWrapper {
-    OpLitWrapper(Literal* l) : l(l) {}
-    Literal* l;
+    OpLitWrapper(const Literal* l) : l(l) {}
+    const Literal* l;
   };
   inline static unsigned hash(const OpLitWrapper& w)
   { return w.l->hash<true>(); }
@@ -94,11 +94,11 @@ private:
   static bool argNormGt(TermList t1, TermList t2);
 
   /** The set storing all terms */
-  Set<Term*, TermSharing, Equal> _terms;
+  Set<const Term*, TermSharing, Equal> _terms;
   /** The set storing all literals */
-  Set<Literal*, TermSharing, Equal> _literals;
+  Set<const Literal*, TermSharing, Equal> _literals;
   /** The set storing all sorts */
-  Set<AtomicSort*, TermSharing, Equal> _sorts;
+  Set<const AtomicSort*, TermSharing, Equal> _sorts;
 
   bool _poly;
   bool _wellSortednessCheckingDisabled;

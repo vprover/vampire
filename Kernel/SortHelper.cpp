@@ -247,7 +247,7 @@ TermList SortHelper::getEqualityArgumentSort(const Literal* lit)
  *
  * Variable @c var must occur in @c t.
  */
-TermList SortHelper::getVariableSort(TermList var, Term* t)
+TermList SortHelper::getVariableSort(TermList var, const Term* t)
 {
   TermList res;
   ALWAYS(tryGetVariableSortTerm(var, t, res, true));
@@ -599,7 +599,7 @@ void SortHelper::collectVariableSorts(const Unit* u, DHMap<unsigned,TermList, Fn
   }
 
   auto cl = static_cast<const Clause*>(u);
-  for (Literal* l : cl->iterLits()) {
+  for (auto l : cl->iterLits()) {
 
     CollectTask task(COLLECT_TERM);
     task.t = l;

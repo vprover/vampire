@@ -32,7 +32,7 @@ using namespace std;
 using namespace Kernel;
 using namespace Indexing;
 
-Clause* unit(Literal* lit)
+Clause* unit(const Literal* lit)
 { return clause({ lit }); }
 
 static const auto tld = [](auto t) { return TermWithoutValue(TypedTermList(t)); };
@@ -45,7 +45,7 @@ unique_ptr<TermSubstitutionTree<TermWithoutValue>> getTermIndex()
 
 template<class... Args>
 LiteralStack constraints(Args... args)
-{ return LiteralStack::fromIterator(iterItems<Literal*>(args...)); }
+{ return LiteralStack::fromIterator(iterItems<const Literal*>(args...)); }
 
 inline auto noConstraints() { return constraints(); } 
 
@@ -56,7 +56,7 @@ template<class TermOrLit>
 struct UnificationResultSpec {
   TermOrLit querySigma;
   TermOrLit resultSigma;
-  Stack<Literal*> constraints;
+  LiteralStack constraints;
   bool alascaSimpl = false;
 
   friend bool operator==(UnificationResultSpec const& l, UnificationResultSpec const& r)
@@ -83,9 +83,9 @@ struct UnificationResultSpec {
 };
 
 using TermUnificationResultSpec    = UnificationResultSpec<TermList>;
-using LiteralUnificationResultSpec = UnificationResultSpec<Literal*>;
+using LiteralUnificationResultSpec = UnificationResultSpec<const Literal*>;
 
-void checkLiteralMatches(LiteralSubstitutionTree<LiteralClause>& index, Options::UnificationWithAbstraction uwa, bool fixedPointIteration, Literal* lit, Stack<LiteralUnificationResultSpec> expected)
+void checkLiteralMatches(LiteralSubstitutionTree<LiteralClause>& index, Options::UnificationWithAbstraction uwa, bool fixedPointIteration, const Literal* lit, Stack<LiteralUnificationResultSpec> expected)
 {
   Stack<LiteralUnificationResultSpec> is;
   for (auto qr : iterTraits(index.getUwa(lit, /* complementary */ false, uwa, fixedPointIteration)) ) {
@@ -176,7 +176,7 @@ struct LiteralIndexTest {
   unique_ptr<LiteralSubstitutionTree<LiteralClause>> index;
   Options::UnificationWithAbstraction uwa;
   bool fixedPointIteration = false;
-  Stack<Literal*> insert;
+  LiteralStack insert;
   Literal* query;
   Stack<LiteralUnificationResultSpec> expected;
 
@@ -454,17 +454,17 @@ INDEX_TEST(term_indexing_one_side_interp_06,
         TermUnificationResultSpec 
         { .querySigma  = 1 + a,
           .resultSigma = 1 + a,
-          .constraints = Stack<Literal*>{} },
+          .constraints = LiteralStack{} },
 
         TermUnificationResultSpec 
         { .querySigma  = 1 + num(1),
           .resultSigma = 1 + num(1),
-          .constraints = Stack<Literal*>{} }, 
+          .constraints = LiteralStack{} },
 
         TermUnificationResultSpec 
         { .querySigma  = a,
           .resultSigma = a,
-          .constraints = Stack<Literal*>{} }, 
+          .constraints = LiteralStack{} },
 
       }
 })
@@ -498,7 +498,7 @@ INDEX_TEST(term_indexing_one_side_interp_07,
         TermUnificationResultSpec 
         { .querySigma  = f(a),
           .resultSigma = f(a),
-          .constraints = Stack<Literal*>{} }, 
+          .constraints = LiteralStack{} },
 
       }
 })
@@ -607,7 +607,7 @@ TEST_FUN(term_indexing_poly_01)
         TermUnificationResultSpec 
         { .querySigma  = h(Rat),
           .resultSigma = h(Rat),
-          .constraints = Stack<Literal*>{  } }, 
+          .constraints = LiteralStack{  } },
 
         TermUnificationResultSpec 
         { .querySigma  = h(Rat),
@@ -769,7 +769,7 @@ INDEX_TEST_hol_04(01,
         TermUnificationResultSpec 
         { .querySigma  = ap(h(arrow(srt,srt), srt), c1(arrow(srt, srt))),
           .resultSigma = ap(h(arrow(srt,srt), srt), c1(arrow(srt, srt))),
-          .constraints = Stack<Literal*>{} }, 
+          .constraints = LiteralStack{} },
       }
     )
 
@@ -779,7 +779,7 @@ INDEX_TEST_hol_04(02,
         TermUnificationResultSpec 
         { .querySigma  = ap(h(arrow(srt,srt), srt), c2(arrow(srt, srt))),
           .resultSigma = ap(h(arrow(srt,srt), srt), c1(arrow(srt, srt))),
-          .constraints = Stack<Literal*>{ c1(arrow(srt,srt)) != c2(arrow(srt,srt)) } }, 
+          .constraints = LiteralStack{ c1(arrow(srt,srt)) != c2(arrow(srt,srt)) } },
       }
     )
 
@@ -809,7 +809,7 @@ INDEX_TEST_hol_05(01,
         TermUnificationResultSpec 
         { .querySigma  = ap(h(arrow(srt,srt), srt), c1(arrow(srt, srt))),
           .resultSigma = ap(h(arrow(srt,srt), srt), c1(arrow(srt, srt))),
-          .constraints = Stack<Literal*>{} }, 
+          .constraints = LiteralStack{} },
       }
     )
 
@@ -819,7 +819,7 @@ INDEX_TEST_hol_05(02,
         TermUnificationResultSpec 
         { .querySigma  = ap(h(arrow(srt,srt), srt), c2(arrow(srt, srt))),
           .resultSigma = ap(h(arrow(srt,srt), srt), c1(arrow(srt, srt))),
-          .constraints = Stack<Literal*>{ c1(arrow(srt,srt)) != c2(arrow(srt,srt)) } }, 
+          .constraints = LiteralStack{ c1(arrow(srt,srt)) != c2(arrow(srt,srt)) } },
       }
     )
 
@@ -846,7 +846,7 @@ INDEX_TEST(hol_06,
         TermUnificationResultSpec 
         { .querySigma  = ap(f,a),
           .resultSigma = ap(f,a),
-          .constraints = Stack<Literal*>{ } }, 
+          .constraints = LiteralStack{ } },
 
         TermUnificationResultSpec 
         { .querySigma  = ap(f,a),
@@ -981,12 +981,12 @@ TEST_FUN(literal_indexing)
       LiteralUnificationResultSpec {
         .querySigma = p(b + 2),
         .resultSigma = p(b + 2),
-        .constraints = Stack<Literal*>{  }, },
+        .constraints = LiteralStack{  }, },
 
       LiteralUnificationResultSpec {
         .querySigma = p(b + 2),
         .resultSigma = p(b + 2),
-        .constraints = Stack<Literal*>{ b + 2 != 2 + b }, },
+        .constraints = LiteralStack{ b + 2 != 2 + b }, },
 
       });
 
@@ -1028,7 +1028,7 @@ TEST_FUN(higher_order)
         TermUnificationResultSpec 
         { .querySigma  = ap(g,c),
           .resultSigma = ap(g,c),
-          .constraints = Stack<Literal*>{} }, 
+          .constraints = LiteralStack{} },
 
       });
 
@@ -1221,7 +1221,7 @@ ROB_UNIFY_TEST(alasca3_test_01,
     TermUnificationResultSpec { 
       .querySigma  = f2(c, a + b + c),
       .resultSigma = f2(c, c + b + a),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST(alasca3_test_02,
@@ -1233,7 +1233,7 @@ ROB_UNIFY_TEST(alasca3_test_02,
     TermUnificationResultSpec { 
       .querySigma  = f2(a + b + c, f2(c,b)),
       .resultSigma = f2(c + b + a, f2(c,b)),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST(alasca3_test_02_bad,
@@ -1245,7 +1245,7 @@ ROB_UNIFY_TEST(alasca3_test_02_bad,
     TermUnificationResultSpec { 
       .querySigma  = f2(f2(c,b), a + b + c),
       .resultSigma = f2(f2(c,b), c + b + a),
-      .constraints = Stack<Literal*>{  },
+      .constraints = LiteralStack{  },
       .alascaSimpl = true,
     })
 
@@ -1258,7 +1258,7 @@ ROB_UNIFY_TEST(alasca3_test_02_bad_fpi,
     TermUnificationResultSpec { 
       .querySigma  = f2(f2(c,b), a + b + c),
       .resultSigma = f2(f2(c,b), c + b + a),
-      .constraints = Stack<Literal*>{  },
+      .constraints = LiteralStack{  },
       .alascaSimpl = true,
     })
 
@@ -1272,7 +1272,7 @@ ROB_UNIFY_TEST(alasca3_test_03,
     TermUnificationResultSpec { 
       .querySigma  = f2(c, a + b + c),
       .resultSigma = f2(c, c + b + a),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 
@@ -1285,7 +1285,7 @@ ROB_UNIFY_TEST(alasca3_test_04,
     TermUnificationResultSpec { 
       .querySigma  = f2(a + c,  2 * a  + b + c),
       .resultSigma = f2(a + c, (a + c) + b + a),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST(alasca3_test_05,
@@ -1297,7 +1297,7 @@ ROB_UNIFY_TEST(alasca3_test_05,
     TermUnificationResultSpec { 
       .querySigma  = f2(2 * a - x0 + c,  2 * a + b + c),
       .resultSigma = f2(2 * a - x0 + c,  2 * a + b + c),
-      .constraints = Stack<Literal*>{  },
+      .constraints = LiteralStack{  },
       .alascaSimpl = true,
     })
 
@@ -1311,7 +1311,7 @@ ROB_UNIFY_TEST(alasca3_test_05,
 //     TermUnificationResultSpec { 
 //       .querySigma  = f2(x, 2 * a +             b + c),
 //       .resultSigma = f2(x, x     + frac(1,2) * b + y),
-//       .constraints = Stack<Literal*>{ x + y != 2 * a + frac(1,2) * b + c },
+//       .constraints = LiteralStack{ x + y != 2 * a + frac(1,2) * b + c },
 //     })
 
 
@@ -1324,7 +1324,7 @@ ROB_UNIFY_TEST(alasca3_test_06,
     TermUnificationResultSpec { 
       .querySigma  = f2(-x + 2 * a + frac(1,2) * b + c, 2 * a + b + c),
       .resultSigma = f2(-x + 2 * a + frac(1,2) * b + c, 2 * a + b + c),
-      .constraints = Stack<Literal*>{  },
+      .constraints = LiteralStack{  },
       .alascaSimpl = true,
     })
 
@@ -1338,7 +1338,7 @@ ROB_UNIFY_TEST(alasca3_test_07,
     TermUnificationResultSpec { 
       .querySigma  = f2(x, f(x) + x),
       .resultSigma = f2(x, f(x) + x),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 
@@ -1366,7 +1366,7 @@ ROB_UNIFY_TEST(alasca3_test_10,
     TermUnificationResultSpec { 
       .querySigma  = f2(-a + c, a + b + (-a + c)),
       .resultSigma = f2(-a + c, c + b),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST_FAIL(alasca3_test_11,
@@ -1399,7 +1399,7 @@ ROB_UNIFY_TEST(alasca3_test_14,
     TermUnificationResultSpec { 
       .querySigma  = f2(x, 0),
       .resultSigma = f2(x, f(a) - f(a)),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST(alasca3_test_15,
@@ -1411,7 +1411,7 @@ ROB_UNIFY_TEST(alasca3_test_15,
     TermUnificationResultSpec { 
       .querySigma  = f2(0, 2 * (a + b)),
       .resultSigma = f2(0, 0 + 2 * a  + 2 * b ),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST(alasca_main_test_16,
@@ -1423,7 +1423,7 @@ ROB_UNIFY_TEST(alasca_main_test_16,
     TermUnificationResultSpec { 
       .querySigma  = 2 * f(x),
       .resultSigma = 2 * f(x),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST(alasca_main_test_17,
@@ -1435,7 +1435,7 @@ ROB_UNIFY_TEST(alasca_main_test_17,
     TermUnificationResultSpec { 
       .querySigma  = 2 * f(x),
       .resultSigma = f(x) + f(x),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST_FAIL(alasca_main_test_18,
@@ -1454,7 +1454,7 @@ ROB_UNIFY_TEST(alasca_main_test_19,
     TermUnificationResultSpec { 
       .querySigma  = 2 * f(x) - f(x) - f(x),
       .resultSigma = num(0),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST(alasca_main_test_20,
@@ -1466,7 +1466,7 @@ ROB_UNIFY_TEST(alasca_main_test_20,
     TermUnificationResultSpec { 
       .querySigma  = -2 * f(x) + f(x) + f(x),
       .resultSigma = num(0),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST(alasca_main_test_21,
@@ -1490,7 +1490,7 @@ ROB_UNIFY_TEST(alasca_main_test_22,
     TermUnificationResultSpec { 
       .querySigma  = f(a) + f(b) + g(a),
       .resultSigma = f(a) + f(b) + g(a),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST(constr_var_01,
@@ -1502,7 +1502,7 @@ ROB_UNIFY_TEST(constr_var_01,
     TermUnificationResultSpec { 
       .querySigma  = s2r(x),
       .resultSigma = s2r(r2s(s2r(x) + y)),
-      .constraints = Stack<Literal*>{x != r2s(s2r(x) + y)},
+      .constraints = LiteralStack{x != r2s(s2r(x) + y)},
     })
 
 
@@ -1522,12 +1522,12 @@ INDEX_TEST(top_level_constraints_2,
           TermUnificationResultSpec 
           { .querySigma  = a + x0 + x1,
             .resultSigma = a + b + c,
-            .constraints = Stack<Literal*>{ a + b + c != a + x1 + x0 } }, 
+            .constraints = LiteralStack{ a + b + c != a + x1 + x0 } },
 
           TermUnificationResultSpec 
           { .querySigma  = a + x0 + x1,
             .resultSigma = a + b + a + c,
-            .constraints = Stack<Literal*>{ a + b + a + c != a + x1 + x0 } }, 
+            .constraints = LiteralStack{ a + b + a + c != a + x1 + x0 } },
 
       },
     })
@@ -1560,7 +1560,7 @@ ROB_UNIFY_TEST(alasca_main_test_01,
     TermUnificationResultSpec { 
       .querySigma  = f2(c, a + b + c),
       .resultSigma = f2(c, c + b + a),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST(alasca_main_test_02,
@@ -1572,7 +1572,7 @@ ROB_UNIFY_TEST(alasca_main_test_02,
     TermUnificationResultSpec { 
       .querySigma  = f2(a + b + c, f2(c,b)),
       .resultSigma = f2(c + b + a, f2(c,b)),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST(alasca_main_test_02_bad,
@@ -1584,7 +1584,7 @@ ROB_UNIFY_TEST(alasca_main_test_02_bad,
     TermUnificationResultSpec { 
       .querySigma  = f2(f2(-b + c + b,b), a + b + c),
       .resultSigma = f2(f2(-b + c + b,b), -b + c + b + b + a),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST(alasca_main_test_02_bad_fpi,
@@ -1596,7 +1596,7 @@ ROB_UNIFY_TEST(alasca_main_test_02_bad_fpi,
     TermUnificationResultSpec { 
       .querySigma  = f2(f2(-b + c + b,b), a + b + c),
       .resultSigma = f2(f2(-b + c + b,b), -b + c + b + b + a),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 
@@ -1609,7 +1609,7 @@ ROB_UNIFY_TEST(alasca_main_test_03,
     TermUnificationResultSpec { 
       .querySigma  = f2(c, a + b + c),
       .resultSigma = f2(c, c + b + a),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 
@@ -1622,7 +1622,7 @@ ROB_UNIFY_TEST(alasca_main_test_04,
     TermUnificationResultSpec { 
       .querySigma  = f2(a + c,  2 * a  + b + c),
       .resultSigma = f2(a + c, (a + c) + b + a),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 
@@ -1635,7 +1635,7 @@ ROB_UNIFY_TEST(alasca_main_test_05,
     TermUnificationResultSpec { 
       .querySigma  = f2(2 * a + c - x,  2 * a          + b + c),
       .resultSigma = f2(2 * a + c - x,  2 * a + c - x  + b + x),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 
@@ -1648,7 +1648,7 @@ ROB_UNIFY_TEST(alasca_main_test_06,
     TermUnificationResultSpec { 
       .querySigma  = f2(frac(1,2) * b - x, b),
       .resultSigma = f2(frac(1,2) * b - x, frac(1,2) * b - x  + frac(1,2) * b + x),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 
@@ -1661,7 +1661,7 @@ ROB_UNIFY_TEST(alasca_main_test_07,
     TermUnificationResultSpec { 
       .querySigma  = f2(x, f(x) + x),
       .resultSigma = f2(x, f(x) + x),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 
@@ -1689,7 +1689,7 @@ ROB_UNIFY_TEST(alasca_main_test_10,
     TermUnificationResultSpec { 
       .querySigma  = f2(-a + c, a + b + (-a + c)),
       .resultSigma = f2(-a + c, c + b),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST_FAIL(alasca_main_test_11,
@@ -1722,7 +1722,7 @@ ROB_UNIFY_TEST(alasca_main_test_14,
     TermUnificationResultSpec { 
       .querySigma  = f2(x, 0),
       .resultSigma = f2(x, f(a) - f(a)),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
     })
 
 ROB_UNIFY_TEST(alasca_main_test_15,
@@ -1734,7 +1734,7 @@ ROB_UNIFY_TEST(alasca_main_test_15,
     TermUnificationResultSpec { 
       .querySigma  = f2(0, 2 * (a + b)),
       .resultSigma = f2(0, 0 + 2 * a  + 2 * b ),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST(alasca_main_constr_var_01,
@@ -1746,7 +1746,7 @@ ROB_UNIFY_TEST(alasca_main_constr_var_01,
     TermUnificationResultSpec { 
       .querySigma  = s2r(x),
       .resultSigma = s2r(r2s(s2r(x) + y)),
-      .constraints = Stack<Literal*>{x != r2s(s2r(x) + y)},
+      .constraints = LiteralStack{x != r2s(s2r(x) + y)},
     })
 
 
@@ -1841,7 +1841,7 @@ ROB_UNIFY_TEST(alasca_main_constr_var_09,
 //     TermUnificationResultSpec { 
 //       .querySigma  = f2(0    , 0),
 //       .resultSigma = f2(num(0) * 0, 0),
-//       .constraints = Stack<Literal*>{ },
+//       .constraints = LiteralStack{ },
 //     })
 //
 //
@@ -1854,7 +1854,7 @@ ROB_UNIFY_TEST(alasca_main_constr_var_09,
 //     TermUnificationResultSpec { 
 //       .querySigma  = f2(0    , 0),
 //       .resultSigma = f2(num(0) * 0, 0),
-//       .constraints = Stack<Literal*>{ },
+//       .constraints = LiteralStack{ },
 //     })
 
 ROB_UNIFY_TEST_FAIL(alasca_main_misc02,
@@ -1883,7 +1883,7 @@ ROB_UNIFY_TEST(alasca_main_misc04,
     TermUnificationResultSpec { 
       .querySigma  = f2(2 * f(a) + g(b), f2(a, b)),
       .resultSigma = f2(f(a) + f(a) + g(b), f2(a, b)),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST(alasca_main_misc05,
@@ -1895,7 +1895,7 @@ ROB_UNIFY_TEST(alasca_main_misc05,
     TermUnificationResultSpec { 
       .querySigma  = f2(2 * f(a) + g(a), f2(a, a)),
       .resultSigma = f2(f(a) + f(a) + g(a), f2(a, a)),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST_FAIL(alasca_main_misc06,
@@ -1938,7 +1938,7 @@ ROB_UNIFY_TEST_FAIL(alasca_main_misc08,
 //     TermUnificationResultSpec { 
 //       .querySigma  = f2(2 * a * 3, f2(2,3)),
 //       .resultSigma = f2(6 * a    , f2(2,3)),
-//       .constraints = Stack<Literal*>{ },
+//       .constraints = LiteralStack{ },
 //     })
 
 // TODO?
@@ -1968,7 +1968,7 @@ ROB_UNIFY_TEST(alasca_better_normalization_01,
     TermUnificationResultSpec { 
       .querySigma  = f(x + y) + f(y + x),
       .resultSigma = f(x + y) + f(x + y),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST(alasca_better_normalization_02,
@@ -1980,7 +1980,7 @@ ROB_UNIFY_TEST(alasca_better_normalization_02,
     TermUnificationResultSpec { 
       .querySigma  = 2 * f(a + b),
       .resultSigma = 2 * f(a + b),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
       .alascaSimpl = true,
     })
 
@@ -2000,7 +2000,7 @@ ROB_UNIFY_TEST(alasca_main_bug01,
     TermUnificationResultSpec { 
       .querySigma  = f2(x - x, f2(x,x)),
       .resultSigma = f2(0    , f2(x,x)),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 
@@ -2013,7 +2013,7 @@ ROB_UNIFY_TEST(alasca_main_non_linear_mul_1,
     TermUnificationResultSpec { 
       .querySigma  = f(3 * a),
       .resultSigma = f(x * a),
-      .constraints = Stack<Literal*>{ 3 * a != x * a },
+      .constraints = LiteralStack{ 3 * a != x * a },
     })
 
 
@@ -2035,7 +2035,7 @@ ROB_UNIFY_TEST(alasca_main_non_linear_mul_1,
 //     TermUnificationResultSpec { 
 //       .querySigma  = f2(2, 3 * a),
 //       .resultSigma = f2(2, 2 * a),
-//       .constraints = Stack<Literal*>{ 3 * a != 2 * a },
+//       .constraints = LiteralStack{ 3 * a != 2 * a },
 //     })
 //
 // ROB_UNIFY_TEST_FAIL(alasca_main_non_linear_mul_3_bad_fpi,
@@ -2053,7 +2053,7 @@ ROB_UNIFY_TEST_NAMESPACED(alasca_main_namespace_bug_01,
     TermUnificationResultSpec { 
       .querySigma  = f2(x + y, x + y),
       .resultSigma = f2(x + y, x + y),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 ROB_UNIFY_TEST(alasca_main_misc01,
@@ -2065,7 +2065,7 @@ ROB_UNIFY_TEST(alasca_main_misc01,
     TermUnificationResultSpec { 
       .querySigma  = f2(f2(a + b + c + f(a), a + c), b + f(a)),
       .resultSigma = f2(f2(a + b + c + f(a), a + c), b + f(a)),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 
@@ -2078,7 +2078,7 @@ ROB_UNIFY_TEST(alasca_main_bug03,
     TermUnificationResultSpec { 
       .querySigma = f2(f(x), f2(f(g(a)), f2(-f(g(a)), h((-f(g(a)) + f(x)))))),
       .resultSigma = f2(f(x), f2(f(g(a)), f2(-f(g(a)), h((-f(g(a)) + f(x)))))),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
       .alascaSimpl = true,
     })
 
@@ -2091,7 +2091,7 @@ ROB_UNIFY_TEST_NAMESPACED(alasca_main_lhs_var_test_namespaces_1,
     TermUnificationResultSpec { 
       .querySigma = f(x),
       .resultSigma = f(x),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
     })
 
 TermList binList(FuncSugar f2, Stack<TermList> ts) 
@@ -2238,7 +2238,7 @@ ROB_UNIFY_TEST(alasca_main_int_bug01,
     TermUnificationResultSpec { 
       .querySigma  = -(-(a + x + -f(x))),
       .resultSigma = a + x + -f(x),
-      .constraints = Stack<Literal*>{ },
+      .constraints = LiteralStack{ },
       .alascaSimpl = true,
     })
 
@@ -2356,7 +2356,7 @@ ROB_UNIFY_TEST(floor_test_9,
     TermUnificationResultSpec { 
       .querySigma  = f(floor(x) + a),
       .resultSigma = f(x),
-      .constraints = Stack<Literal*>{ floor(x) + a != x },
+      .constraints = LiteralStack{ floor(x) + a != x },
       .alascaSimpl = true,
     })
 
@@ -2410,7 +2410,7 @@ ROB_UNIFY_TEST_NAMESPACED_WITH_SUGAR(floor_test_14,
     TermUnificationResultSpec { 
       .querySigma  = f(a + b),
       .resultSigma = f(b + a),
-      .constraints = Stack<Literal*>{},
+      .constraints = LiteralStack{},
       // .alascaSimpl = true,
     })
 

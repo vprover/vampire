@@ -19,7 +19,7 @@
 namespace Kernel
 {
 
-Ordering::Result Ordering::compareEqualities(Literal* eq1, Literal* eq2) const
+Ordering::Result Ordering::compareEqualities(const Literal* eq1, const Literal* eq2) const
 {
   ASS(eq1->isEquality());
   ASS(eq2->isEquality());

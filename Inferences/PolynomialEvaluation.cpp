@@ -35,7 +35,7 @@ PolynomialEvaluationRule::PolynomialEvaluationRule(const Ordering& ordering)
   {}
 
 
-Literal* createLiteral(Literal* orig, PolyNf* evaluatedArgs) {
+const Literal* createLiteral(const Literal* orig, PolyNf* evaluatedArgs) {
   if (orig->isEquality()) {
     return Literal::createEquality(
           orig->polarity(), 
@@ -56,7 +56,7 @@ Literal* createLiteral(Literal* orig, PolyNf* evaluatedArgs) {
   }
 }
 
-PolynomialEvaluationRule::Result PolynomialEvaluationRule::simplifyLiteral(Literal* lit) 
+PolynomialEvaluationRule::Result PolynomialEvaluationRule::simplifyLiteral(const Literal* lit)
 {
   TIME_TRACE("polynomial evaluation");
 
@@ -82,7 +82,7 @@ PolynomialEvaluationRule::Result PolynomialEvaluationRule::simplifyLiteral(Liter
 
 #include "Kernel/PolynomialNormalizer/PredicateEvaluator.hpp"
 
-Option<LitSimplResult> PolynomialEvaluation::tryEvalPredicate(Literal* orig, PolyNf* evaluatedArgs) const {
+Option<LitSimplResult> PolynomialEvaluation::tryEvalPredicate(const Literal* orig, PolyNf* evaluatedArgs) const {
   auto impl = [&]() {
 
 

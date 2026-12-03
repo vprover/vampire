@@ -39,7 +39,7 @@ public:
   InterpretedLiteralEvaluator(bool doNormalize = true, bool cacheNormalForms = false);
   ~InterpretedLiteralEvaluator() override;
 
-  bool evaluate(Literal* lit, bool& isConstant, Literal*& resLit, bool& resConst);
+  bool evaluate(const Literal* lit, bool& isConstant, const Literal*& resLit, bool& resConst);
   TermList evaluate(TermList);
 protected:
   class Evaluator;
@@ -55,15 +55,15 @@ protected:
 
   typedef Stack<Evaluator*> EvalStack;
   TermList transformSubterm(TermList trm) override;
-  bool alreadyTransformed(Term* t) override;
+  bool alreadyTransformed(const Term* t) override;
   Evaluator* getFuncEvaluator(unsigned func);
   Evaluator* getPredEvaluator(unsigned pred);
   EvalStack _evals;
   DArray<Evaluator*> _funEvaluators;
   DArray<Evaluator*> _predEvaluators;
 
-  bool balancable(Literal* lit);
-  bool balance(Literal* lit,Literal*& res);
+  bool balancable(const Literal* lit);
+  bool balance(const Literal* lit,const Literal*& res);
   
   // take AplusB, A and C and let result=C-B, AplusB might actually be BplusA
   bool balancePlus(Interpretation plus, Interpretation unaryMinus, Term* AplusB, TermList A, TermList C, TermList& result);

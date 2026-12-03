@@ -61,14 +61,14 @@ void FlatTerm::destroy()
 }
 
 template<bool mightBeLiteral>
-size_t FlatTerm::getEntryCount(Term* t)
+size_t FlatTerm::getEntryCount(const Term* t)
 {
   if constexpr (mightBeLiteral) {
     //FUNCTION_ENTRY_COUNT entries per function and one per variable
-    if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
+    if (t->isLiteral() && static_cast<const Literal*>(t)->isEquality()) {
       // we add the type to the flat term for equalities as an extra,
       // which requires some additional calculation
-      auto sort = SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t));
+      auto sort = SortHelper::getEqualityArgumentSort(static_cast<const Literal*>(t));
       unsigned numVarOccs = t->numVarOccs();
       if (!t->isTwoVarEquality()) {
         // in case of non-two-var equalities, the variables in

@@ -38,13 +38,13 @@ public:
   Normalisation();
   void normalise(Problem&);
   UnitList* normalise(UnitList*);
-  bool lessThan(Literal*, Literal*);
+  bool lessThan(const Literal*, const Literal*);
   bool lessThan(Unit*, Unit*);
 private:
   void normalise(Unit*);
   Comparison compare(Term*, Term*);
   Comparison compare(Formula*, Formula*);
-  Comparison compare(Literal*, Literal*);
+  Comparison compare(const Literal*, const Literal*);
   bool lessThan(Formula*, Formula*);
   bool lessThan(Clause*, Clause*);
   Comparison compare(TermList ss, TermList ts);

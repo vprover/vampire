@@ -48,10 +48,10 @@ SubsElem subs(TermList var, TermList replace)
 class TermQueryResultPattern 
 {
   BUILDER_METHOD(TermQueryResultPattern, TermList, term)
-  BUILDER_METHOD(TermQueryResultPattern, Literal*, literal)
+  BUILDER_METHOD(TermQueryResultPattern, const Literal*, literal)
   BUILDER_METHOD(TermQueryResultPattern, Stack<Lit>, clause)
   BUILDER_METHOD(TermQueryResultPattern, Stack<SubsElem>, substitution)
-  BUILDER_METHOD(TermQueryResultPattern, Stack<Literal*>, constraints)
+  BUILDER_METHOD(TermQueryResultPattern, LiteralStack, constraints)
 public:
   bool matches(TestCase const& test, TermQueryResult& res) const;
   friend std::ostream& operator<<(std::ostream& out, TermQueryResultPattern const& self) 

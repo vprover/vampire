@@ -44,7 +44,7 @@ namespace Kernel {
 
     Shell::Options::UnificationWithAbstraction uwaMode() const { return uwa; }
 
-    bool isAtomic(Term* t) const
+    bool isAtomic(const Term* t) const
     { return forAllNumTraits([&](auto n) { return asig(n).isAtomic(t); }); }
 
     bool isAtomic(TermList t) const { return t.isTerm() && isAtomic(t.term()); }
@@ -54,7 +54,7 @@ namespace Kernel {
           cl->size(), 
           [=,this](unsigned l, unsigned r) 
           { return ordering.compare((*cl)[l], (*cl)[r]); },
-          [=](unsigned i) -> Literal&
+          [=](unsigned i) -> const Literal&
           { return *(*cl)[i]; },
           sel)
         .map([=,this](auto i) 
@@ -118,7 +118,7 @@ namespace Kernel {
 
 
 
-    auto maxEqIndices(Literal* lit, SelectionCriterion sel) const
+    auto maxEqIndices(const Literal* lit, SelectionCriterion sel) const
     {
       Stack<unsigned> is(2);
       auto iter = [](std::initializer_list<unsigned> out)  
@@ -161,7 +161,7 @@ namespace Kernel {
     { return maxEqIndices(lit.literal(), sel)
         .map([lit](auto i) { return SelectedUninterpretedEquality(lit, i); }); }
 
-    auto activePositions(Literal* l) -> IterTraits<VirtualIterator<TermList>>
+    auto activePositions(const Literal* l) -> IterTraits<VirtualIterator<TermList>>
     {
       return iterTraits(norm().tryNormalizeInterpreted(l)
         .match(
@@ -224,7 +224,7 @@ namespace Kernel {
         });
     }
 
-    auto isUninterpreted(Literal* l) const 
+    auto isUninterpreted(const Literal* l) const
     { return !l->isEquality() && norm().tryNormalizeInterpreted(l).isNone(); }
 
     auto selectedUninterpretedLiterals(Clause* cl, SelectionCriterion selLit) const {
@@ -266,7 +266,7 @@ namespace Kernel {
       }); }
 
     // TODO move to AlascaUtils
-    static bool interpretedPred(Literal* t) {
+    static bool interpretedPred(const Literal* t) {
       auto f = t->functor();
       return t->isEquality()
         || forAnyNumTraits([&](auto numTraits) -> bool {
@@ -275,7 +275,7 @@ namespace Kernel {
       });
     }
 
-    bool isUninterpretedEquality(Literal* t) const {
+    bool isUninterpretedEquality(const Literal* t) const {
       return t->isEquality()
         && !forAnyNumTraits([&](auto numTraits) -> bool {
             return SortHelper::getEqualityArgumentSort(t) == numTraits.sort();

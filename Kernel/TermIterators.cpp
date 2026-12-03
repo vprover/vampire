@@ -148,7 +148,7 @@ bool FirstOrderSubtermIterator<insideLambdasToo>::hasNext()
 }
 
 template<bool insideLambdasToo>
-Term* FirstOrderSubtermIterator<insideLambdasToo>::next()
+const Term* FirstOrderSubtermIterator<insideLambdasToo>::next()
 {
   _added = 0;
   auto t = _stack.pop();
@@ -252,10 +252,10 @@ void NonVariableIterator::right()
  * @since 20/06/2019 Manchester
  * @author Ahmed Bhayat
  */
-Term* NonVariableNonTypeIterator::next()
+const Term* NonVariableNonTypeIterator::next()
 {
-  Term* t = _stack.pop();
-  TermList* ts;
+  auto t = _stack.pop();
+  const TermList* ts;
   _added = 0;
   unsigned taArity;
   unsigned arity;
@@ -266,7 +266,7 @@ Term* NonVariableNonTypeIterator::next()
     // which is a formula and would make things much more complicated here.)
     // TODO decide: is it worth extending this properly (as usually, we won't encounter special terms here)?
 #if VDEBUG
-    Term::SpecialTermData* sd = t->getSpecialData();
+    auto sd = t->getSpecialData();
     ASS(sd->specialFunctor() == SpecialFunctor::ITE);
 #endif
     taArity = 0;
@@ -278,7 +278,7 @@ Term* NonVariableNonTypeIterator::next()
     } else {
       sym = env.signature->getFunction(t->functor());
     }
-    if(t->isLiteral() && static_cast<Literal*>(t)->isEquality()){
+    if(t->isLiteral() && static_cast<const Literal*>(t)->isEquality()){
       taArity = 0;
       arity = 2;
     } else {
@@ -374,8 +374,8 @@ bool DisagreementSetIterator::hasNext()
   if(_stack.isEmpty()) {
     return false;
   }
-  TermList* ss; //t1 subterms
-  TermList* tt; //t2 subterms
+  const TermList* ss; //t1 subterms
+  const TermList* tt; //t2 subterms
   while(!_stack.isEmpty()) {
     tt=_stack.pop();
     ss=_stack.pop();

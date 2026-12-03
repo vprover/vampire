@@ -218,8 +218,8 @@ start:
   }
 
 
-  TermList* tt = &term;
-  TermList* ss = &(*pnode)->term();
+  const TermList* tt = &term;
+  const TermList* ss = &(*pnode)->term();
 
   ASS(TermList::sameTop(*ss, *tt));
 
@@ -227,15 +227,15 @@ start:
   // ss is the term in node, tt is the term to be inserted
   // ss and tt have the same top symbols but are not equal
   // create the common subterm of ss,tt and an alternative node
-  Stack<TermList*> subterms(64);
+  Stack<const TermList*> subterms(64);
   for (;;) {
     if (*tt!=*ss && TermList::sameTop(*ss,*tt)) {
       // ss and tt have the same tops and are different, so must be non-variables
       ASS(! ss->isVar());
       ASS(! tt->isVar());
 
-      Term* s = ss->term();
-      Term* t = tt->term();
+      const Term* s = ss->term();
+      const Term* t = tt->term();
 
       ASS(s->arity() > 0);
       ASS(s->functor() == t->functor());
@@ -243,7 +243,8 @@ start:
       if (s->shared()) {
         // create a shallow copy of s
         s = Term::cloneNonShared(s);
-        ss->setTerm(s);
+        // TODO bad
+        const_cast<TermList*>(ss)->setTerm(s);
       }
 
       ss = s->args();
@@ -260,7 +261,8 @@ start:
           x = _nextVar++;
         #if REORDERING
           unresolvedSplits.insert(UnresolvedSplitRecord(x,*ss));
-          ss->makeSpecialVar(x);
+          // TODO bad
+          const_cast<TermList*>(ss)->makeSpecialVar(x);
         #else
           Node::split(pnode,ss,x);
         #endif

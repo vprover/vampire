@@ -43,10 +43,10 @@ constexpr unsigned kVarBank = 0;
 
 namespace {
 
-Clause* unifierToClause(Clause* cl, Literal* lit, AbstractingUnifier* unif, const Ordering* ord)
+Clause* unifierToClause(Clause* cl, const Literal* lit, AbstractingUnifier* unif, const Ordering* ord)
 {
-  RStack<Literal*> resLits;
-  Literal* litAfter = 0;
+  RStack<const Literal*> resLits;
+  const Literal* litAfter = 0;
 
   if (ord && cl->numSelected() > 1) {
     TIME_TRACE(TimeTrace::LITERAL_ORDER_AFTERCHECK);
@@ -88,13 +88,13 @@ ClauseIterator EqualityResolution::generateClauses(Clause* premise)
   static bool funcExt = _salg.getOptions().functionExtensionality()==Options::FunctionExtensionality::ABSTRACTION;
 
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l)  {
+    .filter([](const Literal* l)  {
       // equalities of arrow sort should be first dealt with by NegativeExtensionality
       // equalities with a proxy symbol on either side should be dealt with in CNFOnTheFly
       return l->isEquality() && l->isNegative() && (!funcExt || !l->eqArgSort().isArrowSort()) &&
         (!l->eqArgSort().isBoolSort() || (!l->termArg(0).head().isProxy() && !l->termArg(1).head().isProxy()));
     })
-    .flatMap([this,premise](Literal* lit) {
+    .flatMap([this,premise](const Literal* lit) {
 
       AbstractionOracle abstractionOracle(_salg.getOptions().unificationWithAbstraction(), funcExt);
 

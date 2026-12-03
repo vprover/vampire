@@ -41,23 +41,23 @@ class ResultSubstitution
 public:
   virtual ~ResultSubstitution() {}
   virtual TermList applyToQuery(TermList t) { NOT_IMPLEMENTED; }
-  virtual Literal* applyToQuery(Literal* l) { NOT_IMPLEMENTED; }
+  virtual const Literal* applyToQuery(const Literal* l) { NOT_IMPLEMENTED; }
   virtual TypedTermList applyToQuery(TypedTermList t) { return TypedTermList(applyToQuery(TermList(t)), applyToQuery(t.sort())); }
   virtual TermList applyToResult(TermList t) { NOT_IMPLEMENTED; }
-  virtual Literal* applyToResult(Literal* l) { NOT_IMPLEMENTED; }
+  virtual const Literal* applyToResult(const Literal* l) { NOT_IMPLEMENTED; }
   virtual TypedTermList applyToResult(TypedTermList t) { return TypedTermList(applyToResult(TermList(t)), applyToResult(t.sort())); }
 
   virtual TermList applyTo(TermList t, unsigned index) { ASSERTION_VIOLATION; }
-  virtual Literal* applyTo(Literal* l, unsigned index) { NOT_IMPLEMENTED; }
+  virtual const Literal* applyTo(const Literal* l, unsigned index) { NOT_IMPLEMENTED; }
 
   /** if implementation cannot easily give result for this, zero is returned */
   virtual size_t getQueryApplicationWeight(TermList t) { return 0; }
   /** if implementation cannot easily give result for this, zero is returned */
-  virtual size_t getQueryApplicationWeight(Literal* l) { return 0; }
+  virtual size_t getQueryApplicationWeight(const Literal* l) { return 0; }
   /** if implementation cannot easily give result for this, zero is returned */
   virtual size_t getResultApplicationWeight(TermList t) { return 0; }
   /** if implementation cannot easily give result for this, zero is returned */
-  virtual size_t getResultApplicationWeight(Literal* l) { return 0; }
+  virtual size_t getResultApplicationWeight(const Literal* l) { return 0; }
 
   template<typename T>
   T apply(T t, bool result)
@@ -100,7 +100,7 @@ public:
   /**
    * Same as @b applyToBoundResult(TermList) with @b Literal argument.
    */
-  virtual Literal* applyToBoundResult(Literal* lit)
+  virtual const Literal* applyToBoundResult(const Literal* lit)
   { return applyToResult(lit); }
 
   /**

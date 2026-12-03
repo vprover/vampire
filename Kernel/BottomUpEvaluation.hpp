@@ -482,7 +482,7 @@ struct BottomUpChildIter<Kernel::TypedTermList>
 };
 
 template<class EvalFn, class Memo>
-Kernel::Literal* evaluateLiteralBottomUp(Kernel::Literal* const& lit, EvalFn evaluateStep, Memo& memo)
+const Kernel::Literal* evaluateLiteralBottomUp(const Kernel::Literal* const& lit, EvalFn evaluateStep, Memo& memo)
 {
   using namespace Kernel;
   Recycled<Stack<TermList>> args;
@@ -498,7 +498,7 @@ Kernel::Literal* evaluateLiteralBottomUp(Kernel::Literal* const& lit, EvalFn eva
 
 
 template<class EvalFn>
-Kernel::Literal* evaluateLiteralBottomUp(Kernel::Literal* const& lit, EvalFn evaluateStep)
+const Kernel::Literal* evaluateLiteralBottomUp(const Kernel::Literal* const& lit, EvalFn evaluateStep)
 {
   using namespace Memo;
   auto memo = None<typename EvalFn::Arg, typename EvalFn::Result>();

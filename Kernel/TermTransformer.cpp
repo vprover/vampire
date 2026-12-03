@@ -26,18 +26,18 @@ namespace Kernel
 using namespace std;
 
 
-Literal* TermTransformerCommon::transformLiteral(Literal* lit)
+const Literal* TermTransformerCommon::transformLiteral(const Literal* lit)
 {
-  Term* t = transform(static_cast<Term*>(lit));
+  auto t = transform(static_cast<const Term*>(lit));
   ASS(t->isLiteral());
-  return static_cast<Literal*>(t);
+  return static_cast<const Literal*>(t);
 }
 
-Term* TermTransformerCommon::transformSpecial(Term* term)
+const Term* TermTransformerCommon::transformSpecial(const Term* term)
 {
   ASS(term->isSpecial());
 
-  Term::SpecialTermData* sd = term->getSpecialData();
+  auto sd = term->getSpecialData();
   switch (sd->specialFunctor()) {
     case SpecialFunctor::ITE: {
       Formula* condition = transform(sd->getITECondition());
@@ -98,7 +98,7 @@ Term* TermTransformerCommon::transformSpecial(Term* term)
  * TODO: functions transform and transformSpecial call each other to process FOOL subterms,
  * a fully non-recursive implementation is pretty complicated and is left for the future
  */
-Term* TermTransformer::transform(Term* term)
+const Term* TermTransformer::transform(const Term* term)
 {
   onTermEntry(term);
 
@@ -106,7 +106,7 @@ Term* TermTransformer::transform(Term* term)
     return transformSpecial(term);
   }
 
-  Stack<TermList*> toDo(8);
+  Stack<const TermList*> toDo(8);
   Stack<Term*> terms(8);
   Stack<bool> modified(8);
   Stack<TermList> args(8);
@@ -115,7 +115,7 @@ Term* TermTransformer::transform(Term* term)
   toDo.push(term->args());
 
   for (;;) {
-    TermList* tt = toDo.pop();
+    auto tt = toDo.pop();
 
     if (tt->isEmpty()) {
       if (terms.isEmpty()) {
@@ -140,7 +140,7 @@ Term* TermTransformer::transform(Term* term)
       //&top()-2, etc...
       TermList *argLst = args.end() - orig->arity();
       args.truncate(args.length() - orig->arity()); // potentially evil. Calls destructors on the truncated objects, which we are happily reading just below
-      Term* newTrm;
+      const Term* newTrm;
       if(orig->isSort()){
         //For most applications we probably dont want to transform sorts.
         //However, we don't enforce that here, inheriting classes can decide
@@ -166,7 +166,7 @@ Term* TermTransformer::transform(Term* term)
     }
 
     if (tl.isTerm() && tl.term()->isSpecial()) {
-      Term* td = transformSpecial(tl.term());
+      auto td = transformSpecial(tl.term());
       if (td != tl.term()) {
         modified.setTop(true);
       }
@@ -209,15 +209,15 @@ Term* TermTransformer::transform(Term* term)
   TermList* argLst = args.end() - term->arity();
 
   if (term->isLiteral()) {
-    Literal* lit = static_cast<Literal*>(term);
+    auto lit = static_cast<const Literal*>(term);
     if(lit->isEquality() && argLst[0].isVar() && argLst[1].isVar() && transformSorts) {
       return Literal::createEquality(lit->polarity(), argLst[0], argLst[1],
                                      transform(SortHelper::getEqualityArgumentSort(lit)));
     }
-    return Literal::create(static_cast<Literal*>(term), argLst);
+    return Literal::create(lit, argLst);
   }
   if (term->isSort()) {
-    return AtomicSort::create(static_cast<AtomicSort*>(term), argLst);
+    return AtomicSort::create(static_cast<const AtomicSort*>(term), argLst);
   }
   return Term::create(term, argLst);
 }
@@ -248,7 +248,7 @@ Formula* TermTransformer::transform(Formula* f)
   return ttft.transform(f);
 }
 
-Term* BottomUpTermTransformer::transform(Term* term)
+const Term* BottomUpTermTransformer::transform(const Term* term)
 {
   if (term->isSpecial()) {
     return transformSpecial(term);
@@ -258,11 +258,11 @@ Term* BottomUpTermTransformer::transform(Term* term)
     return term;
   }
 
-  Stack<TermList*> toDo(8);
+  Stack<const TermList*> toDo(8);
   Stack<Term*> terms(8);
   Stack<TermList> args(8);
 
-  auto pushTodo = [this,&toDo,&args](Term* t) {
+  auto pushTodo = [this,&toDo,&args](const Term* t) {
     if (transformSorts) {
       toDo.push(t->args());
     } else {
@@ -280,7 +280,7 @@ Term* BottomUpTermTransformer::transform(Term* term)
   // cout << "transform " << term->toString() << endl;
 
   for(;;) {
-    TermList* tt=toDo.pop();
+    auto tt=toDo.pop();
     if(tt->isEmpty()) {
       // cout << "empty "  << endl;
 
@@ -341,7 +341,7 @@ Term* BottomUpTermTransformer::transform(Term* term)
     ASS(transformSorts || !tl.term()->isSort());
 
     if (tl.isTerm() && tl.term()->isSpecial()) {
-      Term* td = transformSpecial(tl.term());
+      auto td = transformSpecial(tl.term());
       args.push(TermList(td));
       continue;
     }
@@ -365,10 +365,10 @@ Term* BottomUpTermTransformer::transform(Term* term)
   //&top()-2, etc...
   TermList* argLst = args.end() - term->arity();
   if (term->isLiteral()) {
-    return Literal::create(static_cast<Literal*>(term), argLst);
+    return Literal::create(static_cast<const Literal*>(term), argLst);
   }
   if (term->isSort()) {
-    return AtomicSort::create(static_cast<AtomicSort*>(term), argLst);
+    return AtomicSort::create(static_cast<const AtomicSort*>(term), argLst);
   }
   return Term::create(term, argLst);
 }

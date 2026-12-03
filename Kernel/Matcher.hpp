@@ -32,12 +32,12 @@ using namespace Lib;
 class MatchingUtils
 {
 public:
-  static bool isVariant(Literal* l1, Literal* l2, bool complementary=false);
+  static bool isVariant(const Literal* l1, const Literal* l2, bool complementary=false);
 
-  static bool haveReversedVariantArgs(Term* l1, Term* l2);
-  static bool haveVariantArgs(Term* l1, Term* l2);
+  static bool haveReversedVariantArgs(const Term* l1, const Term* l2);
+  static bool haveVariantArgs(const Term* l1, const Term* l2);
 
-  static bool match(Literal* base, Literal* instance, bool complementary)
+  static bool match(const Literal* base, const Literal* instance, bool complementary)
   {
     static Substitution subst;
     return match(base, instance, complementary, subst);
@@ -59,7 +59,7 @@ public:
    * The @b binder will be reset before the first time it is used.
    */
   template<class Binder>
-  static bool match(Literal* base, Literal* instance, bool complementary, Binder& binder)
+  static bool match(const Literal* base, const Literal* instance, bool complementary, Binder& binder)
   {
     if(!Literal::headersMatch(base,instance,complementary)) {
       return false;
@@ -83,8 +83,8 @@ public:
     }
   }
 
-  static bool matchReversedArgs(Literal* base, Literal* instance);
-  static bool matchArgs(Term* base, Term* instance);
+  static bool matchReversedArgs(const Literal* base, const Literal* instance);
+  static bool matchArgs(const Term* base, const Term* instance);
   static bool matchTerms(TermList base, TermList instance);
 
   template<class Binder>
@@ -113,10 +113,10 @@ public:
   }
 
   template<class Binder>
-  static bool matchArgs(Term* base, Term* instance, Binder& binder);
+  static bool matchArgs(const Term* base, const Term* instance, Binder& binder);
 
   template<class Binder>
-  static bool matchReversedArgs(Literal* base, Literal* instance, Binder& binder);
+  static bool matchReversedArgs(const Literal* base, const Literal* instance, Binder& binder);
 
 };
 
@@ -125,7 +125,7 @@ public:
  * but with the arguments of one literal swapped.
  */
 template<class Binder>
-bool MatchingUtils::matchReversedArgs(Literal* base, Literal* instance, Binder& binder)
+bool MatchingUtils::matchReversedArgs(const Literal* base, const Literal* instance, Binder& binder)
 {
   ASS_EQ(base->functor(), instance->functor());
   ASS_EQ(base->arity(), 2);
@@ -147,7 +147,7 @@ bool MatchingUtils::matchReversedArgs(Literal* base, Literal* instance, Binder& 
  * See MatchingUtils::match for a description of @b binder.
  */
 template<class Binder>
-bool MatchingUtils::matchArgs(Term* base, Term* instance, Binder& binder)
+bool MatchingUtils::matchArgs(const Term* base, const Term* instance, Binder& binder)
 {
   ASS_EQ(base->functor(),instance->functor());
   if(base->shared() && instance->shared()) {
@@ -157,19 +157,19 @@ bool MatchingUtils::matchArgs(Term* base, Term* instance, Binder& binder)
   }
   // Note: while this function only cares about the term structure,
   // for two-variable equalities we need to get the sort of the arguments from the Literal object.
-  if(base->isLiteral() && static_cast<Literal*>(base)->isTwoVarEquality()){
-    Literal* l1 = static_cast<Literal*>(base);
-    Literal* l2 = static_cast<Literal*>(instance);
+  if(base->isLiteral() && static_cast<const Literal*>(base)->isTwoVarEquality()){
+    auto l1 = static_cast<const Literal*>(base);
+    auto l2 = static_cast<const Literal*>(instance);
     if(!matchTerms(l1->twoVarEqSort(), SortHelper::getEqualityArgumentSort(l2), binder)){
       return false;
     }
   }
   ASS_G(base->arity(),0);
 
-  TermList* bt=base->args();
-  TermList* it=instance->args();
+  auto bt=base->args();
+  auto it=instance->args();
 
-  static Stack<TermList*> subterms(32);
+  static Stack<const TermList*> subterms(32);
   subterms.reset();
 
   for (;;) {
@@ -185,8 +185,8 @@ bool MatchingUtils::matchArgs(Term* base, Term* instance, Binder& binder)
       if(!it->isTerm()) {
 	return false;
       }
-      Term* s = bt->term();
-      Term* t = it->term();
+      auto s = bt->term();
+      auto t = it->term();
       if(s->functor()!=t->functor()) {
 	return false;
       }

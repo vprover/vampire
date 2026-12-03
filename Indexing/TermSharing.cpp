@@ -299,13 +299,13 @@ void TermSharing::computeAndSetSharedVarEqData(Literal* t, TermList sort)
  * If the sharing structure contains a literal opposite to @b l, return it.
  * Otherwise return 0.
  */
-Literal* TermSharing::tryGetOpposite(Literal* l)
+const Literal* TermSharing::tryGetOpposite(const Literal* l)
 {
   // the complementary literal is shared iff l is shared
   if (!l->shared())
     return nullptr;
 
-  Literal* res;
+  const Literal* res;
   if (_literals.find(OpLitWrapper(l), res))
     return res;
 
@@ -327,8 +327,8 @@ bool TermSharing::argNormGt(TermList t1, TermList t2)
   if (!t1.isTerm())
     return t1.content()>t2.content();
 
-  Term* trm1=t1.term();
-  Term* trm2=t2.term();
+  auto trm1=t1.term();
+  auto trm2=t2.term();
 
   // if both shared, we can just use ids (can they ever be non-shared here?)
   ASS_REP(trm1->shared(), trm1->toString());

@@ -77,8 +77,8 @@ namespace Kernel {
       return AlascaLiteral(newTerm, newSym);
     }
 
-    Literal* denormalize() const
-    { return createLiteral<NumTraits>(symbol(), term().denormalize()) ; }
+    const Literal* denormalize() const
+    { return createLiteral<NumTraits>(symbol(), term().denormalize()); }
 
     bool isInequality() const
     { return Kernel::isInequality(symbol()); }
@@ -226,7 +226,7 @@ namespace Kernel {
   public:
 
     template<class NumTraits>
-    Option<AlascaLiteral<NumTraits>> tryNormalizeInterpreted(Literal* lit) const
+    Option<AlascaLiteral<NumTraits>> tryNormalizeInterpreted(const Literal* lit) const
     {
       DEBUG_NORM(0, "in: ", *lit, " (", NumTraits::name(), ")")
       using ASig = AlascaSignature<NumTraits>;
@@ -328,10 +328,10 @@ namespace Kernel {
       return out;
     }
     template<class NumTraits>
-    Option<AlascaLiteral<NumTraits>> normalize(Literal* l) const
+    Option<AlascaLiteral<NumTraits>> normalize(const Literal* l) const
     { return tryNormalizeInterpreted<NumTraits>(l); }
 
-    Option<AnyAlascaLiteral> tryNormalizeInterpreted(Literal* lit) const
+    Option<AnyAlascaLiteral> tryNormalizeInterpreted(const Literal* lit) const
     {
       using Out = AnyAlascaLiteral;
       auto wrapCoproduct = [](auto&& norm) {
@@ -343,7 +343,7 @@ namespace Kernel {
         || Option<Out>();
     }
 
-    Literal* normalizedLiteral(Literal* lit) const
+    const Literal* normalizedLiteral(const Literal* lit) const
     {
       auto interpreted = tryNumTraits([&](auto numTraits) {
           return tryNormalizeInterpreted<decltype(numTraits)>(lit)
@@ -373,7 +373,7 @@ namespace Kernel {
       return equivalent(TypedTermList(lhs, sort), TypedTermList(rhs, sort));
     }
 
-    bool equivalent(Literal* lhs, Literal* rhs) const
+    bool equivalent(const Literal* lhs, const Literal* rhs) const
     {
        auto s1 = normalizedLiteral(lhs);
        auto s2 = normalizedLiteral(rhs);
@@ -385,7 +385,7 @@ namespace Kernel {
 
 
   private:
-    Literal* normalizeUninterpreted(Literal* lit) const
+    const Literal* normalizeUninterpreted(const Literal* lit) const
     {
       // TODO RStack
       Stack<TermList> args(lit->arity());

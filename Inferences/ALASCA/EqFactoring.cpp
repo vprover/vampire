@@ -85,7 +85,7 @@ Option<Clause*> EqFactoring::applyRule(SelectedEquality const& l1, SelectedEqual
   auto sigma = [&](auto t) { return uwa.subs().apply(t, /* varbank */ 0); };
   auto cnst = uwa.computeConstraintLiterals();
 
-  Stack<Literal*> concl(l1.clause()->size() // <- (C \/ s1 ≈ t1 \/ t1  ̸≈ t2)σ
+  LiteralStack concl(l1.clause()->size() // <- (C \/ s1 ≈ t1 \/ t1  ̸≈ t2)σ
                       + cnst->size()); // <- Cnstσ
 
   auto L2σ = sigma(l2.literal());

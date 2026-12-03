@@ -108,7 +108,7 @@ Option<Clause*> InequalityFactoring::applyRule(
         }));
 
                                   //
-  Stack<Literal*> concl(premise->size() + cnst->size());
+  LiteralStack concl(premise->size() + cnst->size());
 
   // adding `Cσ`
   { 

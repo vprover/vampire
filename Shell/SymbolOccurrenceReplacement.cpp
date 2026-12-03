@@ -28,11 +28,11 @@ TermList SymbolOccurrenceReplacement::processArgument(TermList arg) {
   return process(arg);
 }
 
-Term* SymbolOccurrenceReplacement::process(Term* term) {
+const Term* SymbolOccurrenceReplacement::process(const Term* term) {
   ASS(!term->isSort());
 
   if (term->isSpecial()) {
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (term->specialFunctor()) {
       case SpecialFunctor::ITE:
         return Term::createITE(process(sd->getITECondition()), process(*term->nthArgument(0)), process(*term->nthArgument(1)), sd->getSort());
@@ -83,7 +83,7 @@ TermList SymbolOccurrenceReplacement::process(TermList ts) {
 Formula* SymbolOccurrenceReplacement::process(Formula* formula) {
   switch (formula->connective()) {
     case LITERAL: {
-      Literal* literal = formula->literal();
+      auto literal = formula->literal();
 
       if (_isPredicate && (literal->functor() == _oldApplication->functor())) {
         Substitution substitution;
@@ -92,7 +92,7 @@ Formula* SymbolOccurrenceReplacement::process(Formula* formula) {
                                            processArgument(*literal->nthArgument(i)), substitution));
         }
 
-        auto processedLiteral = SubstHelper::apply(static_cast<Literal*>(_freshApplication), substitution);
+        auto processedLiteral = SubstHelper::apply(static_cast<const Literal*>(_freshApplication), substitution);
         if(!literal->polarity()){
           processedLiteral = Literal::complementaryLiteral(processedLiteral);
         }

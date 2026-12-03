@@ -221,8 +221,8 @@ public:
 
   struct FuncOrPredId
   {
-    explicit FuncOrPredId(unsigned id, bool isPredicate, Term *forSorts = nullptr) : id(id), isPredicate(isPredicate), forSorts(forSorts) {}
-    explicit FuncOrPredId(Term* term) :
+    explicit FuncOrPredId(unsigned id, bool isPredicate, const Term *forSorts = nullptr) : id(id), isPredicate(isPredicate), forSorts(forSorts) {}
+    explicit FuncOrPredId(const Term* term) :
       FuncOrPredId(
         term->functor(),
         term->isLiteral(),
@@ -238,7 +238,7 @@ public:
      * in the monomorphic case, nullptr
      * in the polymorphic case, some term of the form f(<sorts>, ...) which we use only for sort information
      */
-    Term *forSorts;
+    const Term *forSorts;
 
     friend struct std::hash<FuncOrPredId> ;
     friend bool operator==(FuncOrPredId const& l, FuncOrPredId const& r)
@@ -299,7 +299,7 @@ private:
   friend struct ToZ3Expr;
   friend struct EvaluateInModel;
 public:
-  Term* evaluateInModel(Term* trm);
+  const Term* evaluateInModel(const Term* trm);
 #if VDEBUG
   z3::model& getModel() { return _model; }
 #endif
@@ -320,7 +320,7 @@ public:
   };
 
 
-  z3::expr getRepresentation(Term* trm);
+  z3::expr getRepresentation(const Term* trm);
   Representation getRepresentation(SATLiteral lit);
   Representation getRepresentation(SATClause* cl);
 

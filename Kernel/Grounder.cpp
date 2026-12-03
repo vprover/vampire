@@ -28,12 +28,12 @@ using namespace Kernel;
 
 void GlobalSubsumptionGrounder::groundNonProp(Clause* cl, SATLiteralStack& acc)
 {
-  static DArray<Literal*> lits;
+  static DArray<const Literal*> lits;
 
   unsigned clen = cl->length();
 
   lits.initFromArray(clen, *cl);
-  Literal **normLits = lits.array();
+  auto normLits = lits.array();
 
   normalize(clen, normLits);
 
@@ -43,18 +43,18 @@ void GlobalSubsumptionGrounder::groundNonProp(Clause* cl, SATLiteralStack& acc)
   }
 }
 
-SATLiteral GlobalSubsumptionGrounder::groundLiteral(Literal* lit)
+SATLiteral GlobalSubsumptionGrounder::groundLiteral(const Literal* lit)
 {
-  Literal* norm = lit;
+  auto norm = lit;
   normalize(1, &norm);
   SATLiteral slit = groundNormalized(norm);
   return slit;
 }
 
-SATLiteral GlobalSubsumptionGrounder::groundNormalized(Literal* lit)
+SATLiteral GlobalSubsumptionGrounder::groundNormalized(const Literal* lit)
 {
   bool isPos = lit->isPositive();
-  Literal* posLit = Literal::positiveLiteral(lit);
+  auto posLit = Literal::positiveLiteral(lit);
 
   unsigned* pvar;
   if(_asgn.getValuePtr(posLit, pvar)) {
@@ -65,12 +65,12 @@ SATLiteral GlobalSubsumptionGrounder::groundNormalized(Literal* lit)
 
 struct GlobalSubsumptionGrounder::OrderNormalizingComparator
 {
-  Literal** _lits;
-  OrderNormalizingComparator(Literal** lits) : _lits(lits) {}
+  const Literal** _lits;
+  OrderNormalizingComparator(const Literal** lits) : _lits(lits) {}
 
   bool operator()(unsigned a, unsigned b) {
-    Literal* la = _lits[a];
-    Literal* lb = _lits[b];
+    auto la = _lits[a];
+    auto lb = _lits[b];
     if(la==lb) { return false; }
     if(la->numVarOccs()!=lb->numVarOccs()) {
       //first, we want literals with less variables to appear in the
@@ -103,7 +103,7 @@ struct GlobalSubsumptionGrounder::OrderNormalizingComparator
   }
 };
 
-void GlobalSubsumptionGrounder::normalize(unsigned cnt, Literal** lits)
+void GlobalSubsumptionGrounder::normalize(unsigned cnt, const Literal** lits)
 {
   if(cnt==0) { return; }
   if(cnt==1) {

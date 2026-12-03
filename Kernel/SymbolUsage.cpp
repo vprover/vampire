@@ -38,22 +38,22 @@ void collectUsedSymbols(ClauseIterator clauses, DArray<bool>& usedFunctions, DAr
   usedFunctions.init(env.signature->functions(),false);
   usedPredicates.init(env.signature->predicates(),false);
 
-  DHSet<Term*, SharedTermHash, PtrIdentityHash> seen;
-  Stack<Term*> todo;
+  DHSet<const Term*, SharedTermHash, PtrIdentityHash> seen;
+  Stack<const Term*> todo;
 
   while (clauses.hasNext()) {
     Clause* cl = clauses.next();
     for (unsigned i = 0; i < cl->length(); i++) {
-      Literal* lit = (*cl)[i];
+      auto lit = (*cl)[i];
       ASS(lit->shared()); // so the ids the visited set hashes by are meaningful
       usedPredicates[lit->functor()] = true;
-      for (TermList* ts = lit->args(); ts->isNonEmpty(); ts = ts->next()) {
+      for (auto ts = lit->args(); ts->isNonEmpty(); ts = ts->next()) {
         if (ts->isTerm()) {
           todo.push(ts->term());
         }
       }
       while (todo.isNonEmpty()) {
-        Term* t = todo.pop();
+        auto t = todo.pop();
         ASS(t->shared());
         // a sort is built from type constructors, not from function symbols, and so are
         // all of its arguments, so the whole subtree is of no interest here
@@ -61,7 +61,7 @@ void collectUsedSymbols(ClauseIterator clauses, DArray<bool>& usedFunctions, DAr
           continue;
         }
         usedFunctions[t->functor()] = true;
-        for (TermList* ts = t->args(); ts->isNonEmpty(); ts = ts->next()) {
+        for (auto ts = t->args(); ts->isNonEmpty(); ts = ts->next()) {
           if (ts->isTerm()) {
             todo.push(ts->term());
           }
@@ -83,7 +83,7 @@ void SymbolCounts::countIn(ClauseIterator clauses)
   while (clauses.hasNext()) {
     Clause* cl = clauses.next();
     for (unsigned i = 0; i < cl->length(); i++) {
-      Literal* lit = (*cl)[i];
+      auto lit = (*cl)[i];
       ASS(lit->shared());
       // equality is not counted: it is the one predicate every consumer of these numbers
       // wants to ignore, and Property::scan left it out too

@@ -169,9 +169,9 @@ bool TestUtils::isAC(Theory::Interpretation i)
 }
 
 bool TestUtils::eqModAC(const Kernel::Clause* lhs, const Kernel::Clause* rhs)
-{ return permEq(*lhs, *rhs, [](Literal* l, Literal* r) -> bool { return TestUtils::eqModAC(l, r); }); }
+{ return permEq(*lhs, *rhs, [](const Literal* l, const Literal* r) -> bool { return TestUtils::eqModAC(l, r); }); }
 
-bool TestUtils::eqModAC(Kernel::Literal* lhs, Kernel::Literal* rhs)
+bool TestUtils::eqModAC(const Kernel::Literal* lhs, const Kernel::Literal* rhs)
 { return lhs->isPositive() == rhs->isPositive() 
       && TestUtils::eqModAC(TermList(lhs), TermList(rhs)); }
 
@@ -291,7 +291,7 @@ bool TestUtils::_eqModACRect(Lits const& lhs, Lits const& rhs)
   auto vars = [](Lits const& lits) {
     auto vs = iterTraits(getRangeIterator(0u, (unsigned) lits.size()))
       .map([&](auto i) { return lits[i]; })
-      .flatMap([](Literal* lit) { return vi(new VariableIterator(lit)); })
+      .flatMap([](const Literal* lit) { return vi(new VariableIterator(lit)); })
       .template collect<Stack>();
     vs.sort();
     vs.dedup();
@@ -304,7 +304,7 @@ bool TestUtils::_eqModACRect(Lits const& lhs, Lits const& rhs)
 
   return anyPerm(vl.size(), [&](auto& perm) {
       AcRectComp c {vl, vr, perm};
-      return permEq(lhs, rhs, [&](Literal* l, Literal* r) {
+      return permEq(lhs, rhs, [&](const Literal* l, const Literal* r) {
         return l->isPositive() == r->isPositive() 
             && eqModAC_(TermList(l), TermList(r), c); 
       });
@@ -315,11 +315,11 @@ bool TestUtils::_eqModACRect(Lits const& lhs, Lits const& rhs)
 bool TestUtils::eqModACRect(const Clause* lhs, const Clause* rhs)
 { return _eqModACRect(*lhs, *rhs); }
 
-bool TestUtils::eqModACRect(Stack<Literal*> const& lhs, Stack<Literal*> const& rhs)
+bool TestUtils::eqModACRect(LiteralStack const& lhs, LiteralStack const& rhs)
 { return _eqModACRect(lhs, rhs); }
 
 
-bool TestUtils::eqModACRect(Literal* lhs, Literal* rhs)
+bool TestUtils::eqModACRect(const Literal* lhs, const Literal* rhs)
 { return lhs->isPositive() == rhs->isPositive() 
       && TestUtils::eqModACRect(TermList(lhs), TermList(rhs)); }
 

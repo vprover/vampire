@@ -54,8 +54,8 @@ protected:
 private:
   LiteralList* getMaximalsInOrder(Clause* c, unsigned eligible);
 
-  unsigned lit_standard_diff(Literal* lit);
-  unsigned lit_sel_diff_weight(Literal* lit);
+  unsigned lit_standard_diff(const Literal* lit);
+  unsigned lit_sel_diff_weight(const Literal* lit);
 
   Values _value;
 };

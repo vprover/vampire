@@ -34,7 +34,7 @@ public:
   // DEPRECATED: this function scans the whole formula to figure out a variable's sort and is very inefficient - moreover, such information is normally carried around
   static bool tryGetVariableSort(unsigned var, const Formula* f, TermList& res);
   // DEPRECATED: this function eventually calls tryGetVariableSort above
-  static TermList getVariableSort(TermList var, Term* t);
+  static TermList getVariableSort(TermList var, const Term* t);
 
   static void collectVariableSorts(const Unit* u, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound = false);
   static void collectVariableSorts(const Term* t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map);

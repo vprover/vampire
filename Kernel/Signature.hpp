@@ -721,7 +721,7 @@ class Signature
   unsigned getStringDistinctGroup(TermList sort);
   unsigned getDistinctPredicate(unsigned arity, TermList sort);
   /** true if @c l is an application of a $distinct marker predicate */
-  static bool isDistinctLiteral(Literal* l);
+  static bool isDistinctLiteral(const Literal* l);
   /** true if a $distinct marker predicate has ever been created, i.e. if some unit
    *  might still contain one (cf. Shell/DistinctGroupExpansion) */
   bool hasDistinctPredicates(){ return !_distinctPredicates.isEmpty(); }

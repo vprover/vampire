@@ -50,7 +50,7 @@ using namespace std;
  * consider all literals except for equality to be of
  * opposite polarity.
  */
-bool LiteralSelector::isPositiveForSelection(Literal* l) const
+bool LiteralSelector::isPositiveForSelection(const Literal* l) const
 {
   if(l->isEquality()) {
     return l->isPositive(); //we don't change polarity for equality
@@ -62,7 +62,7 @@ bool LiteralSelector::isPositiveForSelection(Literal* l) const
  * The selection will be performed among the literals with the
  * highest selection priority in the clause
  */
-int LiteralSelector::getSelectionPriority(Literal* l) const
+int LiteralSelector::getSelectionPriority(const Literal* l) const
 {
   const Signature::Symbol* psym=env.signature->getPredicate(l->functor());
   if(psym->label() || psym->answerPredicate() || (env.higherOrder() && l->isFlexFlexConstraint())) {

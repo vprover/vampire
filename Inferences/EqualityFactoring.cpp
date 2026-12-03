@@ -45,7 +45,7 @@ constexpr unsigned kVarBank = 0;
 
 namespace {
 
-Clause* unifierToClause(Clause* cl, TermList srt, Literal* sLit, TermList sLHS, Literal* fLit, TermList fLHS, AbstractingUnifier* absUnif, const Ordering& ord, const bool afterCheck)
+Clause* unifierToClause(Clause* cl, TermList srt, const Literal* sLit, TermList sLHS, const Literal* fLit, TermList fLHS, AbstractingUnifier* absUnif, const Ordering& ord, const bool afterCheck)
 {
   TermList srtS = absUnif->subs().apply(srt,kVarBank);
   TermList sLHSS = absUnif->subs().apply(sLHS,kVarBank);
@@ -60,21 +60,21 @@ Clause* unifierToClause(Clause* cl, TermList srt, Literal* sLit, TermList sLHS, 
   }
   auto constraints = absUnif->computeConstraintLiterals();
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
   resLits->push(Literal::createEquality(false, sRHSS, fRHSS, srtS));
 
-  Literal* sLitAfter = 0;
+  const Literal* sLitAfter = 0;
   if (afterCheck && cl->numSelected() > 1) {
     TIME_TRACE(TimeTrace::LITERAL_ORDER_AFTERCHECK);
     sLitAfter = absUnif->subs().apply(sLit, kVarBank);
   }
 
   for (unsigned i = 0; i < cl->length(); i++) {
-    Literal* curr = (*cl)[i];
+    auto curr = (*cl)[i];
     if (curr == sLit) {
       continue;
     }
-    Literal* currAfter = absUnif->subs().apply(curr, kVarBank);
+    auto currAfter = absUnif->subs().apply(curr, kVarBank);
 
     if (sLitAfter) {
       TIME_TRACE(TimeTrace::LITERAL_ORDER_AFTERCHECK);
@@ -109,23 +109,23 @@ ClauseIterator EqualityFactoring::generateClauses(Clause* premise)
   static bool funcExt = _salg.getOptions().functionExtensionality()==Options::FunctionExtensionality::ABSTRACTION;
 
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l){
+    .filter([](const Literal* l){
       return l->isEquality() && l->isPositive();
     })
-    .flatMap([this](Literal* lit) {
+    .flatMap([this](const Literal* lit) {
       return pvi( pushPairIntoRightIterator(lit, EqHelper::getLHSIterator(lit, _salg.getOrdering())) );
     })
-    .flatMap([premise](pair<Literal*,TermList> arg) {
+    .flatMap([premise](pair<const Literal*,TermList> arg) {
       return pvi(pushPairIntoRightIterator(arg, premise->iterLits()
-        .filter([arg](Literal* l2){
+        .filter([arg](const Literal* l2){
           return l2->isEquality() && l2->isPositive() && l2 != arg.first;
         })
-        .flatMap([](Literal* l2) {
+        .flatMap([](const Literal* l2) {
           auto [lhs,rhs] = l2->eqArgs();
           return pvi( pushPairIntoRightIterator(l2, iterItems( lhs, rhs ) ) );
         })));
     })
-    .flatMap([=,this](pair<pair<Literal*,TermList>,pair<Literal*,TermList> > arg) {
+    .flatMap([=,this](pair<pair<const Literal*,TermList>,pair<const Literal*,TermList> > arg) {
       auto [p1, p2] = arg;
       auto [sLit, sLHS] = p1; // selected literal ( = factored-out literal ) and side of equation
       auto [fLit, fLHS] = p2; // fairly boring side literal and side of equation

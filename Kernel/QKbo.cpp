@@ -45,7 +45,7 @@ RationalConstantType rat(int n) { return RationalConstantType(IntegerConstantTyp
 RationalConstantType rat(IntegerConstantType n) { return RationalConstantType(n, IntegerConstantType(1)); };
 template<class T> RationalConstantType rat(T n) { return RationalConstantType(n);    };
 
-QKbo::Result QKbo::compare(Literal* l1, Literal* l2) const 
+QKbo::Result QKbo::compare(const Literal* l1, const Literal* l2) const
 {
   if (l1 == l2) 
     return Result::EQUAL;

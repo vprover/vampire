@@ -645,19 +645,19 @@ template<class N> bool operator!=(const Polynom<N>& l, const Polynom<N>& r) { re
 /** an iterator over a literal's arguments. The arguments are mapped to their corresponding PolNf s */
 class IterArgsPnf
 {
-  Literal* _lit;
+  const Literal* _lit;
   unsigned _idx;
 public:
   using ElementType = PolyNf;
 
-  IterArgsPnf(Literal* lit);
+  IterArgsPnf(const Literal* lit);
 
   bool hasNext() const;
   PolyNf next();
 };
 
 /** convenient constructor for IterArgsPnf */
-IterTraits<IterArgsPnf> iterArgsPnf(Literal* lit);
+IterTraits<IterArgsPnf> iterArgsPnf(const Literal* lit);
 
 } // namespace Kernel
 

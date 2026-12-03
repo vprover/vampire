@@ -150,26 +150,26 @@ class SimplifyingGeneratingLiteralSimplification
 {
 
 public:
-  class Result : public Lib::Coproduct<Literal*, bool> 
+  class Result : public Lib::Coproduct<const Literal*, bool> 
   {
   private:
     explicit Result(Coproduct&& l) : Coproduct(std::move(l)) {}
   public:
-    using super = Lib::Coproduct<Literal*, bool>;
+    using super = Lib::Coproduct<const Literal*, bool>;
     /**
      * returns whether the result is a trivial literal (top or bot)
      */
     inline bool isConstant() const& { return is<1>(); }
     inline bool isLiteral() const& { return is<0>(); }
     inline bool unwrapConstant() const& { return unwrap<1>(); }
-    inline Literal* unwrapLiteral() const& { return unwrap<0>(); }
+    inline const Literal* unwrapLiteral() const& { return unwrap<0>(); }
     inline static Result constant(bool b) { return Result(Coproduct::template variant<1>(b)); }
-    inline static Result literal(Literal* b) { return Result(Coproduct::template variant<0>(b)); }
+    inline static Result literal(const Literal* b) { return Result(Coproduct::template variant<0>(b)); }
   };
 
 protected:
   SimplifyingGeneratingLiteralSimplification(InferenceRule rule, const Ordering& ordering);
-  virtual Result simplifyLiteral(Literal* l) = 0;
+  virtual Result simplifyLiteral(const Literal* l) = 0;
   SimplifyingGeneratingInference1::Result simplify(Clause* cl, bool doOrderingCheck) override;
 
 private:
@@ -322,11 +322,11 @@ class ChoiceDefinitionISE
 public:
   Clause* simplify(Clause* cl) override;
 
-  bool isPositive(Literal* lit);
-  bool isNegative(Literal* lit);
+  bool isPositive(const Literal* lit);
+  bool isNegative(const Literal* lit);
  
-  bool is_of_form_xy(Literal* lit,  TermList& x);
-  bool is_of_form_xfx(Literal* lit, TermList x, TermList& f);
+  bool is_of_form_xy(const Literal* lit,  TermList& x);
+  bool is_of_form_xfx(const Literal* lit, TermList x, TermList& f);
 };
 
 class DuplicateLiteralRemovalISE

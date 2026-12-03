@@ -21,7 +21,7 @@ using namespace Shell;
 
 class SymbolDefinitionInlining {
   public:
-    SymbolDefinitionInlining(Term* lhs, TermList rhs, unsigned freshVarOffset);
+    SymbolDefinitionInlining(const Term* lhs, TermList rhs, unsigned freshVarOffset);
 
     Formula* process(Formula* formula);
     FormulaList* process(FormulaList* formulas);
@@ -42,7 +42,7 @@ class SymbolDefinitionInlining {
     List<std::pair<unsigned, unsigned>>* _varRenames;
 
     void collectBoundVariables(TermList);
-    void collectBoundVariables(Term*);
+    void collectBoundVariables(const Term*);
     void collectBoundVariables(Formula*);
 
     Set<Formula*, FnvHash> _superformulas;

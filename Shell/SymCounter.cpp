@@ -176,7 +176,7 @@ void SymCounter::count (Formula* f,int polarity,int add)
  * Count symbols in a literal.
  * @since 01/05/2002, Manchester
  */
-void SymCounter::count(Literal* l,int polarity,int add)
+void SymCounter::count(const Literal* l,int polarity,int add)
 {
   int pred = l->functor();
   ASS(_noOfPreds > pred);
@@ -184,7 +184,7 @@ void SymCounter::count(Literal* l,int polarity,int add)
   _preds[pred].add(l->isPositive() ? polarity : -polarity,add);
 
   if (!l->shared()) {
-    for(TermList* arg=l->args(); arg->isNonEmpty(); arg=arg->next()) {
+    for(auto arg=l->args(); arg->isNonEmpty(); arg=arg->next()) {
       if(arg->isTerm()){
         count(arg->term(), 1, add);
       }
@@ -209,17 +209,17 @@ void SymCounter::count(Literal* l,int polarity,int add)
       }
     }
   }
-} // SymCounter::count (Literal* l ...)
+} // SymCounter::count (const Literal* l ...)
 
 /**
  * Count symbols in a term.
  * @since 01/05/2002, Manchester
  */
-void SymCounter::count(Term* term, int polarity, int add)
+void SymCounter::count(const Term* term, int polarity, int add)
 {
   if (!term->shared()) {
     if (term->isSpecial()) {
-      Term::SpecialTermData *sd = term->getSpecialData();
+      auto sd = term->getSpecialData();
       switch (sd->specialFunctor()) {
         case SpecialFunctor::FORMULA:
           count(sd->getFormula(), polarity, add);
@@ -255,7 +255,7 @@ void SymCounter::count(Term* term, int polarity, int add)
       ASS_REP(_noOfFuns > fun, term->toString());
       _funs[fun].add(add);
 
-      for(TermList* arg=term->args(); arg->isNonEmpty(); arg=arg->next()) {
+      for(auto arg=term->args(); arg->isNonEmpty(); arg=arg->next()) {
         if(arg->isTerm()){
           count(arg->term(), 1, add);
         }

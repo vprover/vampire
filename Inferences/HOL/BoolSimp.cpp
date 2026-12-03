@@ -34,7 +34,7 @@ Clause* BoolSimp::simplify(Clause* premise)
       if (simpSt == TermList(st)) {
         continue;
       }
-      RStack<Literal*> resLits;
+      RStack<const Literal*> resLits;
       for (const auto& curr : *premise) {
         resLits->push(lit == curr ? EqHelper::replace(curr, TermList(st), simpSt) : curr);
       }
@@ -62,7 +62,7 @@ bool BoolSimp::complementary(TermStack args)
   return false;
 }
 
-TermList BoolSimp::boolSimplify(Term* term)
+TermList BoolSimp::boolSimplify(const Term* term)
 {
   auto negate = [](TermList t) {
     return HOL::create::app(HOL::create::neg(), t);

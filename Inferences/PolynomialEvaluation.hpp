@@ -32,7 +32,7 @@ public:
   static PolyNf simplifySummation(Stack<Monom<NumTraits>>, bool removeZeros);
   TermList evaluateToTerm(Term* in) const;
   TermList evaluateToTerm(TermList in) const { return in.isVar() ? in : evaluateToTerm(in.term()); }
-  Option<Inferences::SimplifyingGeneratingLiteralSimplification::Result> tryEvalPredicate(Literal* orig, PolyNf* evaluatedArgs) const;
+  Option<Inferences::SimplifyingGeneratingLiteralSimplification::Result> tryEvalPredicate(const Literal* orig, PolyNf* evaluatedArgs) const;
   Option<PolyNf> evaluate(PolyNf normalized) const;
 private:
 
@@ -56,7 +56,7 @@ public:
   ~PolynomialEvaluationRule() override;
 
 private:
-  Result simplifyLiteral(Literal*) override;
+  Result simplifyLiteral(const Literal*) override;
   // TODO make this one the same as in AlascaState
   PolynomialEvaluation _inner;
   const bool _alwaysEvaluate;

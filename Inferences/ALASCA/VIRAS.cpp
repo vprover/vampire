@@ -80,9 +80,9 @@ Option<SimplifyingGeneratingInference::ClauseGenerationResult> VirasQuantifierEl
   auto viras = viras::viras(VampireVirasConfig<NumTraits>{});
   Recycled<DHSet<unsigned, FnvHash, IdentityHash>> shieldedVars;
   Recycled<DHSet<unsigned, FnvHash, IdentityHash>> candidateVars;
-  Recycled<Stack<Literal*>> toElim;
-  Recycled<Stack<Literal*>> otherLits;
-  auto noteShielded = [&](Term* t) {
+  Recycled<LiteralStack> toElim;
+  Recycled<LiteralStack> otherLits;
+  auto noteShielded = [&](const Term* t) {
     VariableIterator vars(t);
     while (vars.hasNext()) {
       auto v = vars.next();

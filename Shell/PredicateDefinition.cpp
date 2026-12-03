@@ -414,7 +414,7 @@ Formula* PredicateDefinition::replacePurePredicates(Formula* f)
   switch (con) {
   case LITERAL:
   {
-    Literal* l = f->literal();
+    auto l = f->literal();
     bool value;
     if(!_purePreds.find(l->functor(), value)) {
       return f;
@@ -751,7 +751,7 @@ void PredicateDefinition::count (Clause* cl, int add)
 {
   unsigned clen=cl->length();
   for(unsigned i=0;i<clen;i++) {
-    Literal* l=(*cl)[i];
+    auto l=(*cl)[i];
     int pred = l->functor();
     _preds[pred].add(l->isPositive() ? 1 : -1, add, this);
     if(add==1) {
@@ -765,7 +765,7 @@ void PredicateDefinition::count (Formula* f,int polarity,int add, Unit* unit)
   switch (f->connective()) {
     case LITERAL:
     {
-      Literal* l=f->literal();
+      auto l=f->literal();
       int pred = l->functor();
       _preds[pred].add(l->isPositive() ? polarity : -polarity, add, this);
       if(add==1) {
@@ -862,7 +862,7 @@ void PredicateDefinition::count (TermList ts,int add, Unit* unit)
   }
 } // PredicateDefinition::count (TermList ts,...)
 
-bool PredicateDefinition::tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* unit)
+bool PredicateDefinition::tryGetDef(const Literal* lhs, Formula* rhs, FormulaUnit* unit)
 {
   if(lhs->isEquality()) {
     return false;

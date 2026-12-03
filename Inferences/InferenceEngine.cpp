@@ -138,8 +138,8 @@ Clause* ChoiceDefinitionISE::simplify(Clause* c)
     return c;
   }
 
-  Literal* lit1 = (*c)[0];
-  Literal* lit2 = (*c)[1];
+  auto lit1 = (*c)[0];
+  auto lit2 = (*c)[1];
   
   TermList x, f;
 
@@ -157,7 +157,7 @@ Clause* ChoiceDefinitionISE::simplify(Clause* c)
   return c;
 }
 
-bool ChoiceDefinitionISE::isPositive(Literal* lit)
+bool ChoiceDefinitionISE::isPositive(const Literal* lit)
 {
   auto [lhs, rhs] = lit->eqArgs();
   if(!HOL::isBool(lhs) && !HOL::isBool(rhs)){ return false; }
@@ -171,7 +171,7 @@ bool ChoiceDefinitionISE::isPositive(Literal* lit)
   return false;
 }
 
-bool ChoiceDefinitionISE::isNegative(Literal* lit)
+bool ChoiceDefinitionISE::isNegative(const Literal* lit)
 {
   auto [lhs, rhs] = lit->eqArgs();
   if(!HOL::isBool(lhs) && !HOL::isBool(rhs)){ return false; }
@@ -186,7 +186,7 @@ bool ChoiceDefinitionISE::isNegative(Literal* lit)
   return false;
 }
 
-bool ChoiceDefinitionISE::is_of_form_xy(Literal* lit, TermList& x){
+bool ChoiceDefinitionISE::is_of_form_xy(const Literal* lit, TermList& x){
   TermList term = HOL::isBool(*lit->nthArgument(0)) ? *lit->nthArgument(1) : *lit->nthArgument(0);
 
   if(term.isLambdaTerm()){ return false; }
@@ -196,7 +196,7 @@ bool ChoiceDefinitionISE::is_of_form_xy(Literal* lit, TermList& x){
   return (x.isVar() && args.size() == 1 && args[0].isVar());
 }
 
-bool ChoiceDefinitionISE::is_of_form_xfx(Literal* lit, TermList x, TermList& f){
+bool ChoiceDefinitionISE::is_of_form_xfx(const Literal* lit, TermList x, TermList& f){
   TermList term = HOL::isBool(*lit->nthArgument(0)) ? *lit->nthArgument(1) : *lit->nthArgument(0);
 
   if(term.isLambdaTerm()){ return false; }
@@ -248,11 +248,11 @@ Clause* DuplicateLiteralRemovalISE::simplify(Clause* c)
     }
   }
   else {
-    static DHSet<Literal*, FnvHash, PtrIdentityHash> seen;
+    static DHSet<const Literal*, FnvHash, PtrIdentityHash> seen;
     seen.reset();
     //here we rely on the fact that the iterator traverses the clause from
     //the first to the last literal
-    for (Literal* lit : c->iterLits()) {
+    for (auto lit : c->iterLits()) {
       if(!seen.insert(lit)) {
         skipped.push(lit);
       }
@@ -267,7 +267,7 @@ Clause* DuplicateLiteralRemovalISE::simplify(Clause* c)
   // there are duplicate literals, delete them from lits
   int newLength = length - skipped.length();
   // now lits[0 ... newLength-1] contain the remaining literals
-  Recycled<DArray<Literal*>> resLits;
+  Recycled<DArray<const Literal*>> resLits;
   resLits->ensure(newLength);
 
   int origIdx = length-1;
@@ -311,7 +311,7 @@ Clause* TautologyDeletionISE2::simplify(Clause* c)
   posLits.reset();
 
   for(unsigned i = 0; i < c->length(); i++){
-    Literal* lit = (*c)[i];
+    auto lit = (*c)[i];
     auto [lhs, rhs] = lit->eqArgs();
     if(!lit->polarity() && HOL::isBool(lhs) && HOL::isBool(rhs) &&
       (HOL::isTrue(lhs) != HOL::isTrue(rhs))){
@@ -329,14 +329,14 @@ Clause* TautologyDeletionISE2::simplify(Clause* c)
   }
 
   for(unsigned i =0; i < posLits.size(); i++){
-    Literal* posLit = posLits[i];
+    auto posLit = posLits[i];
     TermList posNonBooleanSide = *posLit->nthArgument(0);
     if(HOL::isBool(posNonBooleanSide)){
       posNonBooleanSide = *posLit->nthArgument(1);
     }
     ASS(!HOL::isBool(posNonBooleanSide));
     for(unsigned j = 0; j < negLits.size(); j++){
-      Literal* negLit = negLits[j];
+      auto negLit = negLits[j];
       TermList negNonBooleanSide = *negLit->nthArgument(0);
       if(HOL::isBool(negNonBooleanSide)){
         negNonBooleanSide = *negLit->nthArgument(1);
@@ -355,7 +355,7 @@ Clause* TautologyDeletionISE2::simplify(Clause* c)
 
 Clause* TrivialInequalitiesRemovalISE::simplify(Clause* c)
 {
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   int found = 0;
   for (auto l : c->iterLits()) {
@@ -363,8 +363,8 @@ Clause* TrivialInequalitiesRemovalISE::simplify(Clause* c)
       resLits->push(l);
       continue;
     }
-    TermList* t1 = l->args();
-    TermList* t2 = t1->next();
+    auto t1 = l->args();
+    auto t2 = t1->next();
     if((HOL::isTrue(*t1) && HOL::isFalse(*t2) && l->polarity()) || 
        (HOL::isTrue(*t2) && HOL::isFalse(*t1) && l->polarity())){
       found++;
@@ -428,7 +428,7 @@ SimplifyingGeneratingInference::ClauseGenerationResult SimplifyingGeneratingInfe
 SimplifyingGeneratingInference1::Result SimplifyingGeneratingLiteralSimplification::simplify(Clause* cl_, bool doOrderingCheck) {
   DEBUG("in:  ", *cl_)
   auto& cl = *cl_;
-  Stack<Literal*> out(cl.size());
+  LiteralStack out(cl.size());
 
   bool changed = false;
   bool allLessEq = true;
@@ -457,7 +457,7 @@ SimplifyingGeneratingInference1::Result SimplifyingGeneratingLiteralSimplificati
 
       } else {
 
-        Literal* simplLit = simpl.unwrapLiteral();
+        auto simplLit = simpl.unwrapLiteral();
         ASS_NEQ(simplLit, orig)
         changed = true;
         out.push(simplLit);

@@ -54,7 +54,7 @@ public:
     }
     return _map.findOrInsert(v, t) == t;
   }
-  bool bind(unsigned v, Term *t) { return bind(v, TermList(t)); }
+  bool bind(unsigned v, const Term *t) { return bind(v, TermList(t)); }
 
   /**
    * Bind `v` to `t`: `v` must not be bound to anything.
@@ -63,7 +63,7 @@ public:
     ASS(!t.containsLooseDBIndex());
     ALWAYS(_map.insert(v, t));
   }
-  void bindUnbound(unsigned int v, Term *t) { bindUnbound(v, TermList(t)); }
+  void bindUnbound(unsigned int v, const Term *t) { bindUnbound(v, TermList(t)); }
 
   /**
    * Bind `v` to `t`, regardless of what was there before (if anything).
@@ -72,7 +72,7 @@ public:
     ASS(!t.containsLooseDBIndex());
     _map.set(v,t);
   }
-  void rebind(unsigned v, Term *t) { rebind(v, TermList(t)); }
+  void rebind(unsigned v, const Term *t) { rebind(v, TermList(t)); }
 
   /**
    * If @c var is bound, assign binding into @c res and return true.

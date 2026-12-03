@@ -96,14 +96,14 @@ void Normalisation::normalise (Unit* unit)
   }
 
   // more than one literal
-  std::vector<Literal *> srt;
+  std::vector<const Literal *> srt;
   for (int i = 0;i < length;i++) {
     srt.push_back(clause[i]);
   }
 
   sort(
     srt.begin(), srt.end(),
-    [this](Literal *l, Literal *k) -> bool { return lessThan(l, k); }
+    [this](const Literal *l, const Literal *k) -> bool { return lessThan(l, k); }
   );
   for (int i=0;i < length;i++) {
     clause[i] = srt[i];
@@ -196,7 +196,7 @@ bool Normalisation::lessThan (Formula* f1, Formula* f2)
  * @since 26/06/2002 Manchester
  * @since 17/07/2003 Manchester, slightly changed
  */
-bool Normalisation::lessThan (Literal* l1, Literal* l2)
+bool Normalisation::lessThan (const Literal* l1, const Literal* l2)
 {
   return compare(l1,l2) == LESS;
 }
@@ -275,7 +275,7 @@ Comparison Normalisation::compare (Formula* fm1, Formula* fm2)
  * @since 17/07/2003 Manchester, slightly changed
  * @since 03/06/2007 Manchester, changed to new data structures
  */
-Comparison Normalisation::compare (Literal* l1, Literal* l2)
+Comparison Normalisation::compare (const Literal* l1, const Literal* l2)
 {
   if (l1 == l2) {
     return EQUAL;
@@ -353,8 +353,8 @@ Comparison Normalisation::compare (Literal* l1, Literal* l2)
   }
 
   for(unsigned i = 0; i < l1->arity(); i++){
-    TermList* ts1 = l1->nthArgument(i);
-    TermList* ts2 = l2->nthArgument(i);
+    auto ts1 = l1->nthArgument(i);
+    auto ts2 = l2->nthArgument(i);
     comp = compare(*ts1,*ts2);
     if (comp != EQUAL) {
       return comp;

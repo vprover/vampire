@@ -1076,7 +1076,7 @@ bool Naming::canBeInDefinition(Formula* f, Where where) {
   return true;
 }
 
-std::pair<Literal*, const Signature::Symbol*> Naming::getDefinitionLiteral(Formula* f, VList* freeVars) {
+std::pair<const Literal*, const Signature::Symbol*> Naming::getDefinitionLiteral(Formula* f, VList* freeVars) {
   unsigned arity = VList::length(freeVars);
 
   static TermStack termVarSorts;

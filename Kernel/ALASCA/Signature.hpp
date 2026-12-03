@@ -37,7 +37,7 @@ inline bool isInequality(AlascaPredicate const& self)
 }
 
 template<class NumTraits>
-Literal* createLiteral(AlascaPredicate self, TermList t)
+const Literal* createLiteral(AlascaPredicate self, TermList t)
 {
   auto zero = NumTraits::constantTl(NumTraits::constant(0));
   switch(self) {
@@ -124,7 +124,7 @@ struct AlascaSignature : public NumTraits {
   static auto isNumeral(TermList t) { return AlascaSignature::tryNumeral(t).isSome(); }
 
   static auto isVar(TermList t) { return t.isVar(); }
-  static auto isVar(Term* t) { return false; }
+  static auto isVar(const Term* t) { return false; }
 
   // TODO check if any of the uses should include isOne as atomic
   // TODO check if we could skip the LinMul part
@@ -178,7 +178,7 @@ struct AlascaSignature : public NumTraits {
 
 
   template<class F>
-  static Option<std::invoke_result_t<F, AlascaPredicate, TermList, unsigned>> ifAlascaLiteralWithPath(Literal* lit, F f) {
+  static Option<std::invoke_result_t<F, AlascaPredicate, TermList, unsigned>> ifAlascaLiteralWithPath(const Literal* lit, F f) {
     if (NumTraits::isGreater(lit->functor())) {
       ASS_EQ(lit->termArg(1),  AlascaSignature::numeralTl(0))
       return some(f(AlascaPredicate::GREATER, lit->termArg(0), 0));
@@ -202,10 +202,10 @@ struct AlascaSignature : public NumTraits {
 
 
   template<class F>
-  static Option<std::invoke_result_t<F, AlascaPredicate, TermList>> ifAlascaLiteral(Literal* lit, F f) 
+  static Option<std::invoke_result_t<F, AlascaPredicate, TermList>> ifAlascaLiteral(const Literal* lit, F f)
   { return ifAlascaLiteral(lit, [&](auto p, auto t, auto i) { return f(p,t); }); }
 
-  static auto isAlascaLiteral(Literal* lit) 
+  static auto isAlascaLiteral(const Literal* lit)
   { return AlascaSignature::ifAlascaLiteralWithPath(lit, [](auto...) { return 0; }).isSome(); }
 };
 

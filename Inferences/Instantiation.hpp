@@ -18,6 +18,7 @@
 
 #include "Forwards.hpp"
 #include "Lib/Set.hpp"
+#include "Kernel/Term.hpp"
 
 #include "InferenceEngine.hpp"
 
@@ -44,8 +45,8 @@ private:
   class AllSubstitutionsIterator;
   struct ResultFn;
 
-  void tryMakeLiteralFalse(Literal*, Stack<Substitution>& subs);
-  Term* tryGetDifferentValue(Term* t); 
+  void tryMakeLiteralFalse(const Literal*, Stack<Substitution>& subs);
+  const Term* tryGetDifferentValue(const Term* t);
 
   DHMap<TermList,Lib::Set<Term*, FnvHash>*, TermListHash, TermListHash2> sorted_candidates_check;
   DHMap<TermList,Lib::Stack<Term*>*, TermListHash, TermListHash2> sorted_candidates;
