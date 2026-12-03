@@ -12,6 +12,7 @@
  * Implements class EqHelper.
  */
 
+#include "Lib/Environment.hpp"
 #include "Shell/Options.hpp"
 
 #include "Ordering.hpp"
@@ -187,6 +188,11 @@ template<bool higherOrder>
 VirtualIterator<Term*> EqHelper::getSubtermIterator(Literal* lit, const Ordering& ord)
 {
   if constexpr (higherOrder) {
+    // used both for the superposition subterm index and for the into-direction of Superposition,
+    // so the two always agree on the positions
+    if (env.options->superpositionIntoLambdas()) {
+      return getRewritableSubtermIterator<FirstOrderSubtermIterator</*insideLambdasToo=*/true>, FnvHash, PtrIdentityHash>(lit, ord);
+    }
     return getRewritableSubtermIterator<FirstOrderSubtermIterator</*insideLambdasToo=*/false>, FnvHash, PtrIdentityHash>(lit, ord);
   } else {
     return getRewritableSubtermIterator<NonVariableNonTypeIterator, FnvHash, PtrIdentityHash>(lit, ord);

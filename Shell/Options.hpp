@@ -1580,6 +1580,7 @@ public:
   PISet piSet() const { return _piSet.actualValue; }
   bool equalityToEquivalence () const { return _equalityToEquivalence.actualValue; }
   bool holFoDefinitions() const { return _holFoDefinitions.actualValue; }
+  bool superpositionIntoLambdas() const { return _superpositionIntoLambdas.actualValue; }
   bool complexBooleanReasoning () const { return _complexBooleanReasoning.actualValue; }
   bool booleanEqTrick() const { return _booleanEqTrick.actualValue; }
   bool heuristicInstantiation() const { return _heuristicInstantiation.actualValue; }
@@ -2004,6 +2005,7 @@ private:
   ChoiceOptionValue<PISet> _piSet;
   BoolOptionValue _equalityToEquivalence;
   BoolOptionValue _holFoDefinitions;
+  BoolOptionValue _superpositionIntoLambdas;
   BoolOptionValue _complexBooleanReasoning;
   BoolOptionValue _booleanEqTrick;
   BoolOptionValue _heuristicInstantiation;

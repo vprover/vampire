@@ -409,6 +409,9 @@ cnfonf=conj_eager > hi ~cat off:100,on:5
 # hol_fo_definitions (best together with e2e=on, which turns Boolean bodies into <=>; no effect under the lazy cnfonf variants)
 > hfd ~cat off:1,on:1
 
+# superposition_into_lambdas
+> sila ~cat off:1,on:1
+
 # func_ext
 > fe ~cat abstraction:172,off:74,axiom:40
 

@@ -2143,6 +2143,13 @@ Options::Options ()
         "Meant for eta-reduced facts and definitions such as times = ^[A,B]: times @ B @ A. "
         "Not applied under the lazy variants of cnf_on_the_fly, which proxify input formulas instead.",
        .tag = OptionTag::HIGHER_ORDER})
+  , _superpositionIntoLambdas("superposition_into_lambdas",this,false,
+      {.short_name = "sila",
+       .description = "Let superposition rewrite inside lambda bodies too, first-order-like: at subterms that contain no loose "
+        "de Bruijn index (i.e. do not mention a variable bound by an enclosing lambda), as demodulation already does. "
+        "Sound under extensionality; without it, such positions are reached only via extensionality "
+        "(func_ext with unification with abstraction, or the axiom).",
+       .tag = OptionTag::HIGHER_ORDER})
   , _complexBooleanReasoning("complex_bool_reasoning",this,true,
       {.short_name = "cbe",
        .description = "Switches on primitive instantiation and elimination of leibniz equality",
@@ -2647,6 +2654,7 @@ Options::Options ()
 
     _complexBooleanReasoning.addProblemConstraint(hasHigherOrder());
     _holFoDefinitions.addProblemConstraint(hasHigherOrder());
+    _superpositionIntoLambdas.addProblemConstraint(hasHigherOrder());
 
     _heuristicInstantiation.onlyUsefulWith(ProperSaturationAlgorithm());
     _heuristicInstantiation.addProblemConstraint(hasHigherOrder());   
