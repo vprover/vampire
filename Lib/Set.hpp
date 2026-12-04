@@ -19,6 +19,7 @@
 #include "Forwards.hpp"
 
 #include "Allocator.hpp"
+#include "FastMod.hpp"
 #include "Lib/Metaiterators.hpp"
 
 namespace std {
@@ -82,6 +83,7 @@ public:
   /** Create a new Set */
   Set()
     : _capacity(0),
+      _capacityMagic(0),
       _nonemptyCells(0),
       _size(0),
       _entries(0)
@@ -330,6 +332,8 @@ private:
 
   /** the current capacity */
   int _capacity;
+  /** FastMod::magic(_capacity) */
+  uint64_t _capacityMagic;
   /** the current number of cells */
   int _nonemptyCells;
   /** the current size */
@@ -360,6 +364,7 @@ private:
     _maxEntries = (int)(newCapacity * 0.8);
     size_t oldCapacity = _capacity;
     _capacity = newCapacity;
+    _capacityMagic = FastMod::magic(_capacity);
 
     // experiments using (a) random numbers (b) consecutive numbers
     // and 30,000,000 allocations
@@ -407,7 +412,7 @@ private:
    */
   inline Cell* firstCellForCode(unsigned code) const
   {
-    return _entries + (code % _capacity);
+    return _entries + FastMod::mod(code, _capacityMagic, _capacity);
   } // Set::firstCellForCode
 
 public:
@@ -492,6 +497,7 @@ template<typename T, typename H, typename E>
 void swap(Lib::Set<T, H, E>& lhs, Lib::Set<T, H, E>& rhs)
 {
   std::swap(lhs._capacity, rhs._capacity);
+  std::swap(lhs._capacityMagic, rhs._capacityMagic);
   std::swap(lhs._nonemptyCells, rhs._nonemptyCells);
   std::swap(lhs._size, rhs._size);
   std::swap(lhs._entries, rhs._entries);
