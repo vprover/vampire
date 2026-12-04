@@ -45,7 +45,7 @@ TEST_FUN(test_match1) {
 
 // ^y. x  =?  ^y. a   with   x -> a
 TEST_FUN(unify_under_lambda_constant_body) {
-  HOL_SUGAR
+  __ALLOW_UNUSED(HOL_SUGAR)
   RobSubstitution subs;
   ASS(subs.unify(lam(srt, x), 0, lam(srt, a), 1))
   ASS_EQ(subs.apply(TermList(x), 0), TermList(a))
@@ -53,7 +53,7 @@ TEST_FUN(unify_under_lambda_constant_body) {
 
 // ^y. f x  =?  ^y. f a   with   x -> a
 TEST_FUN(unify_under_lambda_rigid_body) {
-  HOL_SUGAR
+  __ALLOW_UNUSED(HOL_SUGAR)
   RobSubstitution subs;
   ASS(subs.unify(lam(srt, ap(f, x)), 0, lam(srt, ap(f, a)), 1))
   ASS_EQ(subs.apply(TermList(x), 0), TermList(a))
@@ -63,8 +63,8 @@ TEST_FUN(unify_under_lambda_rigid_body) {
 TEST_FUN(unify_under_lambda_bound_variable_kept) {
   HOL_SUGAR
   RobSubstitution subs;
-  ASS(subs.unify(lam(srt, ap(ap(f2, db0), x)), 0,
-                 lam(srt, ap(ap(f2, db0), a)), 1))
+  ASS(subs.unify(lam(srt, ap(f2, {db0, x})), 0,
+                 lam(srt, ap(f2, {db0, a})), 1))
   ASS_EQ(subs.apply(TermList(x), 0), TermList(a))
 }
 

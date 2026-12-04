@@ -328,7 +328,7 @@ static void checkPrintedHOL(TermList term, TermList sort, const std::string& exp
 {
   ASS_EQ(term.toString(), expected);
 
-  TermList wrapped = ap(ConstSugar("wrap", arrow(sort, sort)), {term});
+  TermList wrapped = ap(ConstSugar("wrap", arrow(sort, sort)), term);
   ASS_EQ(wrapped.toString(), "wrap @ (" + expected + ")");
 }
 
