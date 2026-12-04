@@ -376,7 +376,6 @@ set(SOURCES
     Kernel/ALASCA/Index.hpp
     Kernel/ALASCA/Normalization.hpp
     Kernel/ALASCA/Ordering.hpp
-    Kernel/ALASCA/Preprocessor.hpp
     Kernel/ALASCA/SelectionPrimitves.cpp
     Kernel/ALASCA/SelectionPrimitves.hpp
     Kernel/ALASCA/Signature.cpp

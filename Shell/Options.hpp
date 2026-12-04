@@ -34,6 +34,7 @@
 #define __Options__
 
 #include <memory>
+#include <vector>
 
 #include "Forwards.hpp"
 
@@ -1561,7 +1562,6 @@ public:
   bool viras() const { return _viras.actualValue; }
   bool alascaDemodulation() const { return _alascaDemodulation.actualValue; }
   bool alascaStrongNormalization() const { return _alascaStrongNormalization.actualValue; }
-  bool alascaIntegerConversion() const { return _alascaIntegerConversion.actualValue; }
   bool alascaAbstraction() const { return _alascaAbstraction.actualValue; }
   bool pushUnaryMinus() const { return _pushUnaryMinus.actualValue; }
   ArithmeticSimplificationMode cancellation() const { return _cancellation.actualValue; }
@@ -1987,7 +1987,6 @@ private:
   BoolOptionValue _viras;
   BoolOptionValue _alascaDemodulation;
   BoolOptionValue _alascaStrongNormalization;
-  BoolOptionValue _alascaIntegerConversion;
   BoolOptionValue _alascaAbstraction;
   ChoiceOptionValue<ArithmeticSimplificationMode> _cancellation;
   ChoiceOptionValue<ArithmeticSimplificationMode> _arithmeticSubtermGeneralizations;
