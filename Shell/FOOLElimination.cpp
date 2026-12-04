@@ -376,9 +376,11 @@ Formula* FOOLElimination::process(Formula* formula) {
  * Sledgehammer's TH0 exports eta-reduce universally quantified equations this way
  * (mult.commute: times = ^[A,B]: times @ B @ A), while the first-order exports keep them as
  * ![A,B]: times(A,B) = times(B,A). As c occurs in t, such an equation is not a definition for
- * function_definition_elimination (fde) and is the main target here. Genuine definitions of the
- * same shape (c not in t) are expanded as well. This runs before fde, which currently does not recognise
- * the expanded form c @ X1 @ ... @ Xn = t, so with hfd on, fde neither inlines nor removes them.
+ * function_definition_elimination (fde). Genuine definitions of the same shape (c not in t) are
+ * expanded as well, and on Sledgehammer's TH0 benchmark they bring most of the gain: under
+ * -fde unused, fde keeps a used definition as a lambda-equation, which reaches the applied level
+ * only via argument congruence. This runs before fde, which currently does not recognise the
+ * expanded form c @ X1 @ ... @ Xn = t, so with hfd on, fde neither inlines nor removes them.
  * Negated conjectures, and lambda-equations nested in other connectives, are left alone.
  */
 Formula* FOOLElimination::expandLambdaDefinition(Formula* formula)

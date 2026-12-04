@@ -2138,9 +2138,11 @@ Options::Options ()
       {.short_name = "hfd",
        .description = "Give lambda-definitions a first-order-like form: an input formula that is, under its universal prefix, "
         "a positive equality c = ^[X1,...,Xn]: t between a constant c (possibly with type arguments) and a lambda (either side) "
-        "is changed to ![X1,...,Xn]: c @ X1 @ ... @ Xn = t, which is equivalent under extensionality; repeated while t is itself a lambda. "
+        "is changed to ![X1,...,Xn]: c @ X1 @ ... @ Xn = t, which is equivalent under extensionality. "
+        "If t is itself a lambda, its variables are added to the same quantifier, and so on until the body is not a lambda. "
         "Together with equality_to_equiv, a Boolean body then becomes ![X1,...,Xn]: c @ X1 @ ... @ Xn <=> t. "
-        "Meant for eta-reduced facts and definitions such as times = ^[A,B]: times @ B @ A. "
+        "Applies both to genuine definitions and to eta-reduced facts such as times = ^[A,B]: times @ B @ A. "
+        "Runs before function_definition_elimination, which then neither inlines nor removes the expanded definitions. "
         "Not applied under the lazy variants of cnf_on_the_fly, which proxify input formulas instead.",
        .tag = OptionTag::HIGHER_ORDER})
   , _complexBooleanReasoning("complex_bool_reasoning",this,true,
