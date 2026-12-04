@@ -199,7 +199,11 @@ void FlatTerm::Entry::expand()
   }
 
   ASS_EQ(pos,this[2]._number());
-  _setTag(FUN);
+  if (_tag()==FUN_UNEXPANDED) {
+    _setTag(FUN);
+  } else {
+    _setTag(VAR);
+  }
 }
 
 };

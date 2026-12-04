@@ -22,6 +22,7 @@
 
 #include "Kernel/Clause.hpp"
 #include "Kernel/Matcher.hpp"
+#include "Kernel/Renaming.hpp"
 #include "Kernel/SubstHelper.hpp"
 #include "Kernel/Term.hpp"
 #include "Kernel/TermIterators.hpp"
@@ -1172,6 +1173,54 @@ std::ostream& operator<<(std::ostream& out, const CodeTree& ct)
 }
 
 //////////////// insertion ////////////////////
+
+Renaming CodeTree::normalize(TypedTermList t)
+{
+  Renaming r;
+  TermStack todo;
+  todo.emplace(t);
+  // this evaluation order mirrors that
+  // of CodeTree::Compiler::handleTerm
+  while (todo.isNonEmpty()) {
+    auto s = todo.pop();
+    if (s.isVar()) {
+      r.getOrBind(s.var());
+      continue;
+    }
+    if (s.term()->ground()) {
+      continue;
+    }
+
+    TermList dom, res;
+    while (s.isApplication()) {
+      todo.emplace(s.term()->termArg(1));
+      dom = s.term()->typeArg(0);
+      res = s.term()->typeArg(1);
+      s = s.term()->termArg(0);
+    }
+    if (s.isVar()) {
+      auto var = s.var();
+      if (!r.contains(var)) {
+        r.getOrBind(var);
+        r.normalizeVariables(dom);
+        r.normalizeVariables(res);
+      }
+      continue;
+    }
+
+    auto t = s.term();
+    unsigned i = t->arity();
+    while (i) {
+      i--;
+      todo.emplace(*t->nthArgument(i));
+    }
+  }
+  // this is needed when t is a variable
+  if (t.isVar()) {
+    r.normalizeVariables(t.sort());
+  }
+  return r;
+}
 
 template<bool forLits>
 CodeTree::Compiler<forLits>::Compiler(CodeStack& code) : code(code), nextVarNum(0), nextGlobalVarNum(0) {}

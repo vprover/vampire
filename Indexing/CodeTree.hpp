@@ -19,6 +19,7 @@
 
 #include "Forwards.hpp"
 
+#include "Kernel/TypedTermList.hpp"
 #include "Lib/Allocator.hpp"
 #include "Lib/DArray.hpp"
 #include "Lib/DHMap.hpp"
@@ -57,6 +58,12 @@ protected:
 
 public:
   virtual ~CodeTree();
+
+  /**
+   * Demodulation requires indexed terms that are normalized
+   * the same way they are represented in the code tree.
+   */
+  static Renaming normalize(TypedTermList t);
 
   struct LitInfo
   {

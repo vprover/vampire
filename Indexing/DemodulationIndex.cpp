@@ -80,8 +80,7 @@ void DemodulationLHSIndex::handleClause(Clause* c, bool adding)
 
   for (const auto& lhs : iterTraits(std::move(lhsi))) {
     // DemodulatorData expects lhs and rhs to be normalized
-    Renaming r;
-    r.normalizeVariables(lhs);
+    Renaming r = CodeTree::normalize(lhs);
     auto sortR = r.apply(lhs.sort());
 
     DemodulatorData dd(

@@ -33,8 +33,7 @@ struct DemodulatorData
 #if VDEBUG
     ASS(term.containsAllVariablesOf(rhs));
     ASS(!preordered || ord.compare(term,rhs)==Ordering::GREATER);
-    Renaming r;
-    r.normalizeVariables(term);
+    Renaming r = CodeTree::normalize(term);
     ASS_EQ(term,r.apply(term));
     ASS_EQ(rhs,r.apply(rhs));
 #endif
