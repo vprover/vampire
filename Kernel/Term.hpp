@@ -593,15 +593,11 @@ public:
 
   template<class GetArg>
   static unsigned termHash(unsigned functor, GetArg getArg, unsigned arity) {
-    return FnvHash::hashIter(
-        range(0, arity).map([&](auto i) {
-          TermList t = getArg(i);
-          return FnvHash::hashBytes(
-              reinterpret_cast<const unsigned char*>(&t),
-              sizeof(TermList)
-              );
-          }),
-        FnvHash::hash(functor));
+    unsigned hash = FnvHash::hash(functor);
+    for (unsigned i = 0; i < arity; i++) {
+      hash = FnvHash::hashWord(getArg(i).content(), hash);
+    }
+    return hash;
   }
 
   /**

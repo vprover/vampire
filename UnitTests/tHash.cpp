@@ -35,17 +35,18 @@ TEST_FUN(fnvReferenceVectors)
 
 enum class TestNarrowColour : std::uint8_t { BLUE = 3 };
 
+// FnvHash mixes the native bytes of a scalar as one 64-bit word, so a full word
+// hashes the same on every machine, but a narrower scalar depends on byte order.
+constexpr bool littleEndian = std::endian::native == std::endian::little;
+
 TEST_FUN(scalarHashVectors)
 {
-  ASS_EQ(FnvHash::hash(TestNarrowColour::BLUE), 0x060c5eb2u);
+  if constexpr (littleEndian) {
+    ASS_EQ(FnvHash::hash(TestNarrowColour::BLUE), 0xe7b937edu);
+  }
   ASS_EQ(IdentityHash::hash(TestNarrowColour::BLUE), 3u);
   uint64_t word = 0x0123456789abcdefULL;
-  // The scalar hash reads native bytes, so its value depends on byte order.
-  if constexpr (std::endian::native == std::endian::little) {
-    ASS_EQ(FnvHash::hash(word), 0xe39e4e75u);
-  } else if constexpr (std::endian::native == std::endian::big) {
-    ASS_EQ(FnvHash::hash(word), 0xf33f1185u);
-  }
+  ASS_EQ(FnvHash::hash(word), 0x22c4a474u);
   ASS_EQ(IdentityHash::hash(word), 0x89abcdefu);
   ASS_EQ(IdentityHash::hash(-7), 0xfffffff9u);
   ASS_EQ(LengthHash::hash(std::string("hello")), 5u);
@@ -54,29 +55,37 @@ TEST_FUN(scalarHashVectors)
   ASS_EQ(UnitNumberHash::hash(nullptr), 0u);
 }
 
-// Values recorded before removing the implicit hashes. Byte-sized integers keep
-// these composite vectors independent of native byte order and pointer width.
+// The primary (FnvHash) vectors hash byte-sized integers, so they hold on
+// little-endian machines; the secondary vectors do not depend on byte order.
 TEST_FUN(compositeHashVectors)
 {
   auto pr = std::make_pair(uint8_t(3), std::string("hello"));
   using PrimaryPairHash = PairHash<FnvHash, FnvHash>;
   using SecondaryPairHash = PairHash<IdentityHash, LengthHash>;
-  ASS_EQ(PrimaryPairHash::hash(pr), 0x747d3422u);
+  if constexpr (littleEndian) {
+    ASS_EQ(PrimaryPairHash::hash(pr), 0xf1abd872u);
+  }
   ASS_EQ(SecondaryPairHash::hash(pr), 0x9e377a7du);
 
   auto tp = std::make_tuple(uint8_t(3), uint8_t(7), std::string("hello"));
   using PrimaryTupleHash = TupleHash<FnvHash, FnvHash, FnvHash>;
   using SecondaryTupleHash = TupleHash<IdentityHash, IdentityHash, LengthHash>;
-  ASS_EQ(PrimaryTupleHash::hash(tp), 0x90399532u);
+  if constexpr (littleEndian) {
+    ASS_EQ(PrimaryTupleHash::hash(tp), 0x8b43c324u);
+  }
   ASS_EQ(SecondaryTupleHash::hash(tp), 0x3c6ef5f2u);
 
   auto four = std::make_tuple(uint8_t(3), uint8_t(7), uint8_t(11), std::string("hello"));
   using PrimaryFourHash = TupleHash<FnvHash, FnvHash, FnvHash, FnvHash>;
   using SecondaryFourHash = TupleHash<IdentityHash, IdentityHash, IdentityHash, LengthHash>;
-  ASS_EQ(PrimaryFourHash::hash(four), 0xc71466bfu);
+  if constexpr (littleEndian) {
+    ASS_EQ(PrimaryFourHash::hash(four), 0x6cb995d2u);
+  }
   ASS_EQ(SecondaryFourHash::hash(four), 0xdaa67278u);
   ASS_EQ(TupleHash<>::hash(std::make_tuple()), 0x9e3779bau);
-  ASS_EQ(TupleHash<FnvHash>::hash(std::make_tuple(uint8_t(3))), 0x060c5eb2u);
+  if constexpr (littleEndian) {
+    ASS_EQ(TupleHash<FnvHash>::hash(std::make_tuple(uint8_t(3))), 0xe7b937edu);
+  }
 
   Stack<Stack<uint8_t>> outer;
   outer.push(Stack<uint8_t>());
@@ -84,10 +93,14 @@ TEST_FUN(compositeHashVectors)
   auto nested = std::make_pair(outer, std::make_pair(uint8_t(7), uint8_t(11)));
   using PrimaryNestedHash = PairHash<StackHash<StackHash<FnvHash>>, PairHash<FnvHash, FnvHash>>;
   using SecondaryNestedHash = PairHash<LengthHash, PairHash<IdentityHash, IdentityHash>>;
-  ASS_EQ(PrimaryNestedHash::hash(nested), 0x333be252u);
+  if constexpr (littleEndian) {
+    ASS_EQ(PrimaryNestedHash::hash(nested), 0xd80c3a75u);
+  }
   ASS_EQ(SecondaryNestedHash::hash(nested), 0x3c6ef57au);
-  ASS_EQ(StackHash<FnvHash>::hash(outer.top()), 0x8aaeecd9u);
-  ASS_EQ(StackHash<FnvHash>::hash(outer.top(), 17), 0xa443dcbeu);
+  if constexpr (littleEndian) {
+    ASS_EQ(StackHash<FnvHash>::hash(outer.top()), 0x6c43d792u);
+    ASS_EQ(StackHash<FnvHash>::hash(outer.top(), 17), 0x85f0b5fbu);
+  }
 }
 
 TEST_FUN(coproductHashUsesAlternativeIndex)
@@ -97,7 +110,9 @@ TEST_FUN(coproductHashUsesAlternativeIndex)
   using Secondary = CoproductHash<IdentityHash, LengthHash>;
   Value first(uint8_t(3));
   Value second(std::string("hello"));
-  ASS_EQ(Primary::hash(first), 0xa443d86bu);
+  if constexpr (littleEndian) {
+    ASS_EQ(Primary::hash(first), 0x85f0b1a6u);
+  }
   ASS_EQ(Primary::hash(second), 0xedd6a6a5u);
   ASS_EQ(Secondary::hash(first), 0x9e3779bcu);
   ASS_EQ(Secondary::hash(second), 0x9e3779ffu);
@@ -107,7 +122,9 @@ TEST_FUN(coproductHashUsesAlternativeIndex)
   using Mixed = CoproductHash<FnvHash, IdentityHash>;
   auto a = Repeated::variant<0>(3);
   auto b = Repeated::variant<1>(3);
-  ASS_EQ(Mixed::hash(a), 0xa443d86bu);
+  if constexpr (littleEndian) {
+    ASS_EQ(Mixed::hash(a), 0x85f0b1a6u);
+  }
   ASS_EQ(Mixed::hash(b), 0x9e3779fdu);
 }
 
