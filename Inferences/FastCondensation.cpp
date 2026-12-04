@@ -64,8 +64,6 @@ struct CondensationBinder
     }
     return *binding==term;
   }
-  void specVar(unsigned var, TermList term)
-  { ASSERTION_VIOLATION; }
 private:
   DHMap<unsigned, int, FnvHash, IdentityHash>* varMap;
   DHMap<unsigned, TermList, FnvHash, IdentityHash> bindings;

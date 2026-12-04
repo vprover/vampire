@@ -17,6 +17,7 @@
 #define VIRAS_DEBUG_LEVEL 0
 #define VIRAS_ASSERT(...) ASS(__VA_ARGS__)
 #define VIRAS_OUTPUT(...) DBG(__VA_ARGS__)
+#include <iomanip> // viras.h uses std::setw without including <iomanip> itself
 #include <viras.h>
 
 

@@ -20,6 +20,7 @@
 #include <cstring>
 
 #include "Debug/Assertion.hpp"
+#include "Lib/MacroUtils.hpp" // for CAR/CDR in BITFIELD_MEMBER: without it, BITFIELDs expand exponentially
 #include <climits>
 
 namespace Lib {

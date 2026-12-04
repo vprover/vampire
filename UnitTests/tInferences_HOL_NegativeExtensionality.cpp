@@ -65,6 +65,6 @@ TEST_GENERATION(fail_4,
 
 TEST_GENERATION(success_1,
     Generation::AsymmetricTest()
-      .input( clause({ selected(g != lam(srt, ap(ap(f, x), x))) }))
-      .EXPECTED(exactly(clause({ ap(g, ap(sk0(), x)) != ap(lam(srt, ap(ap(f, x), x)), ap(sk0(), x)) })))
+      .input( clause({ selected(g != lam(srt, ap(f, {x, x}))) }))
+      .EXPECTED(exactly(clause({ ap(g, ap(sk0(), x)) != ap(lam(srt, ap(f, {x, x})), ap(sk0(), x)) })))
     )

@@ -48,6 +48,7 @@ namespace Kernel {
   class Literal;
 };
 
+#include <cmath>
 #include <list>
 
 namespace Shell {

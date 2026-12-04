@@ -63,8 +63,8 @@ TEST_FUN(unify_under_lambda_rigid_body) {
 TEST_FUN(unify_under_lambda_bound_variable_kept) {
   HOL_SUGAR
   RobSubstitution subs;
-  ASS(subs.unify(lam(srt, ap(ap(f2, db0), x)), 0,
-                 lam(srt, ap(ap(f2, db0), a)), 1))
+  ASS(subs.unify(lam(srt, ap(f2, {db0, x})), 0,
+                 lam(srt, ap(f2, {db0, a})), 1))
   ASS_EQ(subs.apply(TermList(x), 0), TermList(a))
 }
 

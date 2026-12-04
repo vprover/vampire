@@ -94,7 +94,6 @@ public:
     findBinding(var, res);
     return res;
   }
-  void specVar(unsigned var, TermList term) { ASSERTION_VIOLATION; }
 
   void reset() { _map.reset(); }
   bool isEmpty() const { return _map.isEmpty(); }

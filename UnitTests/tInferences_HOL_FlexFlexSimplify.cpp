@@ -49,27 +49,27 @@ TEST_SIMPLIFY(fail_3,
 
 TEST_SIMPLIFY(fail_4,
     Simplification::NotApplicable()
-      .input(clause({ ap(ap(xs,x),y) == f(x,y) }))
+      .input(clause({ ap(xs,{x,y}) == f(x,y) }))
     )
 
 TEST_SIMPLIFY(fail_5,
     Simplification::NotApplicable()
-      .input(clause({ ap(ap(xs,x),y) == x }))
+      .input(clause({ ap(xs,{x,y}) == x }))
     )
 
 TEST_SIMPLIFY(fail_6,
     Simplification::NotApplicable()
-      .input(clause({ ap(ap(xs,x),y) != x, x == y }))
+      .input(clause({ ap(xs,{x,y}) != x, x == y }))
     )
 
 TEST_SIMPLIFY(fail_7,
     Simplification::NotApplicable()
-      .input(clause({ ap(ap(xs,x),y) != x, f(x,z) == z, x != y }))
+      .input(clause({ ap(xs,{x,y}) != x, f(x,z) == z, x != y }))
     )
 
 TEST_SIMPLIFY(fail_10,
     Simplification::NotApplicable()
-      .input(clause({ ap(ap(g,x),y) != x }))
+      .input(clause({ ap(g,{x,y}) != x }))
     )
 
 TEST_SIMPLIFY(fail_11,
@@ -89,7 +89,7 @@ TEST_SIMPLIFY(fail_13,
 
 TEST_SIMPLIFY(success_1,
     Simplification::Success()
-      .input(clause({ ap(ap(xs,x),y) != x }))
+      .input(clause({ ap(xs,{x,y}) != x }))
       .expected(clause({ }))
     )
 

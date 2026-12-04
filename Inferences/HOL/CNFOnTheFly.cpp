@@ -281,8 +281,9 @@ InferenceRule convert(Proxy cnst, bool simplifying) {
       case Proxy::XOR:
         return InferenceRule::XOR_PROXY_CLAUSIFICATION_SIMPLIFYING;
       case Proxy::NOT_PROXY:
-        ASSERTION_VIOLATION;
+        break;
     }
+    ASSERTION_VIOLATION;
   }
   switch(cnst){
     case Proxy::PI:
@@ -304,8 +305,9 @@ InferenceRule convert(Proxy cnst, bool simplifying) {
     case Proxy::XOR:
       return InferenceRule::XOR_PROXY_CLAUSIFICATION;
     case Proxy::NOT_PROXY:
-      ASSERTION_VIOLATION;
+      break;
   }
+  ASSERTION_VIOLATION;
 }
 
 TermList sigmaRemoval(TermList sigmaTerm, TermList expsrt){

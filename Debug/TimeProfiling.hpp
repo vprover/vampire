@@ -12,13 +12,17 @@
 #ifndef __TimeProfiling__
 #define __TimeProfiling__
 
-#include "Lib/Stack.hpp"
+#if VTIME_PROFILING
+// only needed when profiling is on: these are expensive to parse (<chrono> especially)
+// and this header is included nearly everywhere, so don't pay for them otherwise
+#include "Lib/MacroUtils.hpp"
 #include <atomic>
 #include <chrono>
 #include <ostream>
 #include <memory>
+#include <tuple>
 #include <vector>
-#include "Lib/MacroUtils.hpp"
+#endif
 
 namespace Shell {
 
