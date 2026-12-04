@@ -64,11 +64,6 @@ public:
   static Def* isFunctionDefinition (Unit&);
   static void deleteDef(Def* def);
 
-//   int removeAllDefinitions ();
-//   static bool isFunctionDefinition (const Clause&, Term*& lhs, Term*& rhs);
-//   static bool isFunctionDefinition (const Literal*, Term*& lhs, Term*& rhs);
-//   static bool isFunctionDefinition (const Formula&, Term*& lhs, Term*& rhs);
-
 private:
   static Def* isFunctionDefinition (Clause*);
   static Def* isFunctionDefinition (FormulaUnit&);
@@ -84,17 +79,6 @@ private:
 
   void checkDefinitions(Def* t);
   void assignArgOccursData(Def* d);
-
-//   void count (const Clause& c);
-//   bool unfoldAllDefs ();
-//   bool unfold (Def& def);
-//   bool unfold (Term* t,UnitList* parents);
-//   bool unfoldList (Term* ts,UnitList& parents);
-
-//   void apply (LiteralList& ls,UnitList& parents);
-//   void apply (Literal& l,UnitList& parents);
-//   void apply (TermList& ls,UnitList& parents);
-//   void apply (Term& l,UnitList& parents);
 
   typedef DHMap<int, Def*, IdentityHash, FnvHash> Fn2DefMap;
   Fn2DefMap _defs;

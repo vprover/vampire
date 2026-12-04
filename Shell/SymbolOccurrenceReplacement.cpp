@@ -19,7 +19,7 @@ using namespace Kernel;
 using namespace Shell;
 
 /** Process an argument of a term or a literal, leaving variables and sorts
- *  alone: process(Term*) must not be called on a sort. Type arguments of the
+ *  alone: process(const Term*) must not be called on a sort. Type arguments of the
  *  replaced symbol are usually variables, but need not be. */
 TermList SymbolOccurrenceReplacement::processArgument(TermList arg) {
   if (arg.isVar() || arg.term()->isSort()) {

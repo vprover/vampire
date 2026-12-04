@@ -1143,7 +1143,7 @@ const Term* Term::cloneNonShared(const Term* t)
     *ss-- = args[-i];
   }
   return s;
-} // Term::cloneNonShared(const Term* t,Term* args)
+} // Term::cloneNonShared(const Term* t)
 
 const Term* Term::create1(unsigned fn, TermList arg)
 { return Term::create(fn, { arg }); }

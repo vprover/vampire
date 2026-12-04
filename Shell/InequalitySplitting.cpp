@@ -92,7 +92,6 @@ Clause* InequalitySplitting::trySplitClause(Clause* cl)
     return cl;
   }
 
-  // static DArray<Literal*> resLits(8);
   RStack<const Literal*> resLits;
 
   GoalAffinity affinity = cl->goalAffinity();

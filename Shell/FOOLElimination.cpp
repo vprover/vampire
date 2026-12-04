@@ -455,9 +455,9 @@ Formula* FOOLElimination::processAsFormula(TermList terms) {
  * and depending on its value (TERM_CONTEXT or FORMULA_CONTEXT) writes the
  * result to termResult or formulaResult, respectively.
  *
- * Returns TermList rather than Term* to cover the situation when $let-term
+ * Returns TermList rather than const Term* to cover the situation when $let-term
  * with a variable body is processed. That way, the result would be just the
- * variable, and we cannot put it inside Term*.
+ * variable, and we cannot put it inside const Term*.
  *
  * Note that process() is called recursively on all the subterms of the given
  * term. That way, every definition that is put into _defs doesn't have FOOL
@@ -1066,7 +1066,7 @@ void FOOLElimination::process(const Term* term, Context context, TermList& termR
 }
 
 /**
- * A shortcut of process(Term*, context) for TERM_CONTEXT.
+ * A shortcut of process(const Term*, context) for TERM_CONTEXT.
  */
 TermList FOOLElimination::process(const Term* term) {
   TermList termList;
@@ -1078,7 +1078,7 @@ TermList FOOLElimination::process(const Term* term) {
 }
 
 /**
- * A shortcut of process(Term*, context) for FORMULA_CONTEXT.
+ * A shortcut of process(const Term*, context) for FORMULA_CONTEXT.
  */
 Formula* FOOLElimination::processAsFormula(const Term* term) {
   Formula* formula = nullptr;

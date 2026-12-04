@@ -171,25 +171,6 @@ struct IndexTest {
   }
 };
 
-
-struct LiteralIndexTest {
-  unique_ptr<LiteralSubstitutionTree<LiteralClause>> index;
-  Options::UnificationWithAbstraction uwa;
-  bool fixedPointIteration = false;
-  LiteralStack insert;
-  Literal* query;
-  Stack<LiteralUnificationResultSpec> expected;
-
-  void run() {
-    DECL_PRED(dummy, {})
-    for (auto x : this->insert) {
-      index->insert(LiteralClause{ x, unit(dummy()) });
-    }
-
-    checkLiteralMatches(*index, uwa, fixedPointIteration, query, expected);
-  }
-};
-
 #define SUGAR(Num)                                                                        \
    __ALLOW_UNUSED(                                                                        \
       DECL_DEFAULT_VARS                                                                   \

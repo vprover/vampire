@@ -286,12 +286,12 @@ Clause* DuplicateLiteralRemovalISE::simplify(Clause* c)
 
 #if DEBUG_DUPLICATE_LITERALS
   {
-    static DHSet<Literal*, FnvHash, PtrIdentityHash> origLits;
+    static DHSet<const Literal*, FnvHash, PtrIdentityHash> origLits;
     origLits.reset();
-    static DHSet<Literal*, FnvHash, PtrIdentityHash> newLits;
+    static DHSet<const Literal*, FnvHash, PtrIdentityHash> newLits;
     newLits.reset();
     origLits.loadFromIterator(c->iterLits());
-    newLits.loadFromIterator(d->iterLits());
+    newLits.loadFromIterator(DArray<const Literal*>::Iterator(*resLits));
     ASS_EQ(origLits.size(),newLits.size());
     ASS_EQ(origLits.size(), static_cast<unsigned>(newLength));
   }

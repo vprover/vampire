@@ -55,8 +55,6 @@ private:
   template<class VarIt>
   void collectVars2(DHSet<unsigned, FnvHash, IdentityHash>& acc);
 public:
-  using ElementType = Literal*;
-
   /** Storage kind */
   enum Store {
     /** passive clause */

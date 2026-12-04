@@ -49,7 +49,7 @@ protected:
  *
  * TermTransformer goes top down but does no recurse into the replaced term
  *
- * Note that if called via transform(Term* term) the given term itself will not get transformed, only possibly its proper subterms
+ * Note that if called via transform(const Term* term) the given term itself will not get transformed, only possibly its proper subterms
  */
 class TermTransformer : public TermTransformerCommon {
 public:

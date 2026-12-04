@@ -62,7 +62,7 @@ std::ostream& Pretty<Kernel::TermList>::prettyPrint(std::ostream& out) const
 { return out << _self; }
 
 template<>
-std::ostream& Pretty<Literal*>::prettyPrint(std::ostream& out) const
+std::ostream& Pretty<const Literal*>::prettyPrint(std::ostream& out) const
 { return out << pretty(*_self); }
 
 

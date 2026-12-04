@@ -312,7 +312,7 @@ TermList Flattening::flatten (TermList ts)
   }
 
   return TermList(Term::create(term, args.begin()));
-} // Flattening::flatten (Term*)
+}
 
 /** 
  * Flatten the list of formulas (connected by c).

@@ -74,7 +74,7 @@ public:
       BITFIELD_MEMBER(unsigned, _tag, _setTag, ENTRY_TAG_BITS,
       END_BITFIELD
     )))
-    BITFIELD_PTR_GET(Term, _term, 0)
+    BITFIELD_PTR_GET(const Term, _term, 0)
     BITFIELD_PTR_SET(Term, _setTerm, 0)
     static_assert(sizeof(void *) <= sizeof(uint64_t), "must be able to fit a pointer into a 64-bit integer");
   };
@@ -84,7 +84,7 @@ public:
 
   void swapCommutativePredicateArguments();
   void changeLiteralPolarity()
-  { _data[0]._setNumber(_data[0]._number()^1); _data[1]._setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[1]._term()))); }
+  { _data[0]._setNumber(_data[0]._number()^1); _data[1]._setTerm(Literal::complementaryLiteral(static_cast<const Literal*>(_data[1]._term()))); }
 
 private:
   template<bool mightBeLiteral>

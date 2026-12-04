@@ -87,8 +87,6 @@ private:
   static auto isOneSideBounded(AnyFoundVariable const& v)
   { return v.apply([](auto& v) { return v.isOneSideBounded(); }); }
 
-  template<class NumTraits> ClauseIterator generateClauses(Clause* clause, Literal* lit) const;
-
   const AlascaState& _shared;
   const bool _simplify;
 };

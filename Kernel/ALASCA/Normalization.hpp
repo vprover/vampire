@@ -144,10 +144,6 @@ namespace Kernel {
 
     friend std::ostream& operator<<(std::ostream& out, InequalityLiteral const& self)
     { return out << self._self; }
-
-    Literal* denormalize() const
-    { return _self.denormalize(); }
-
   };
 
   using AnyInequalityLiteral = Coproduct< InequalityLiteral< IntTraits>

@@ -34,57 +34,6 @@ namespace Inferences
 using namespace std;
 using namespace Lib;
 using namespace Kernel;
-/*
-struct IntToIntTermFn
-{
-  IntToIntTermFn(){}
-  Term* operator()(unsigned int i)
-  {
-    return theory->representConstant(IntegerConstantType(i));
-  }
-};
-struct IntToRatTermFn
-{
-  IntToRatTermFn(){}
-  Term* operator()(unsigned int i)
-  {
-    return theory->representConstant(RationalConstantType(i,1));
-  }
-};
-struct IntToRealTermFn
-{
-  IntToRealTermFn(){}
-  Term* operator()(unsigned int i)
-  {
-    return theory->representConstant(RealConstantType(RationalConstantType(i,1)));
-  }
-};
-
-struct InvertNumber
-{
-  InvertNumber();
-  unsigned operator()(unsigned int i){ return -i; }
-};
-
-void Instantiation::init(){
-    Set<Term*>* intSet = new Set<Term*>();
-    Set<Term*>* ratSet = new Set<Term*>();
-    Set<Term*>* realSet = new Set<Term*>();
-   
-
-    intSet->insertFromIterator(pvi(getMappingIterator(getRangeIterator(0u,10u),IntToIntTermFn())));
-    intSet->insertFromIterator(pvi(getMappingIterator(getMappingIterator(getRangeIterator(0u,10u),InvertNumber()),IntToIntTermFn())));
-    ratSet->insertFromIterator(pvi(getMappingIterator(getRangeIterator(0u,10u),IntToRatTermFn())));
-    ratSet->insertFromIterator(pvi(getMappingIterator(getMappingIterator(getRangeIterator(0u,10u),InvertNumber()),IntToRatTermFn())));
-    realSet->insertFromIterator(pvi(getMappingIterator(getRangeIterator(0u,10u),IntToRealTermFn())));
-    realSet->insertFromIterator(pvi(getMappingIterator(getMappingIterator(getRangeIterator(0u,10u),InvertNumber()),IntToRealTermFn())));
-
-    sorted_candidates.insert(Sorts::SRT_INTEGER,intSet);
-    sorted_candidates.insert(Sorts::SRT_RATIONAL,ratSet);
-    sorted_candidates.insert(Sorts::SRT_REAL,realSet);
-
-  }
-*/
 
 /**
  * Let's still store the per-sort constants from the problem

@@ -337,7 +337,7 @@ TermList NNF::ennf(TermList ts, bool polarity)
   }
 
   return TermList(Term::create(term, args.begin()));
-} // NNF::ennf(Term*);
+}
 
 /**
  * Transform a junction F = F0 * ... * Fk or its negation into ennf.

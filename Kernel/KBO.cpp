@@ -49,10 +49,8 @@ static bool sameTopSymbol(const Term* t1, const Term* t2)
 
 /**
  * Return result of comparison between @b l1 and @b l2 under
- * an assumption, that @b traverse method have been called
- * for both literals. (Either traverse(Term*,Term*) or
- * traverse(Term*,int) for both terms/literals in case their
- * top functors are different.)
+ * an assumption, that either of the four @b traverse methods
+ * have been called for both literals.
  */
 Ordering::Result KBO::State::result(KBO const& kbo, AppliedTerm t1, AppliedTerm t2)
 {

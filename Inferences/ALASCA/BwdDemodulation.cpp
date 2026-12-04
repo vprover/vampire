@@ -21,23 +21,6 @@ BwdDemodulation::BwdDemodulation(SaturationAlgorithm& salg)
   : _shared(salg.alascaState()), _index(salg.getSimplifyingIndex<AlascaIndex<Rhs>>())
 {}
 
-////////////////////////////////////////////////////////////////////////////////////////////////////
-// RULE APPLICATION
-////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-auto applyResultSubstitution(ResultSubstitution& subs, TermList t)
-{ return subs.applyToBoundQuery(t); }
-
-auto applyResultSubstitution(ResultSubstitution& subs, Literal* lit)
-{ 
-  Stack<TermList> terms(lit->arity()); 
-  for (unsigned i = 0; i < lit->arity(); i++) {
-    terms.push(applyResultSubstitution(subs, *lit->nthArgument(i)));
-  }
-  return Literal::create(lit, terms.begin());
-}
-
 /**
  * Perform backward simplification with @b premise.
  *

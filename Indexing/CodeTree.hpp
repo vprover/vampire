@@ -193,10 +193,10 @@ public:
     inline bool isCheckFun() const { return _instruction()==CHECK_FUN; }
     inline bool isCheckGroundTerm() const { return _instruction()==CHECK_GROUND_TERM; }
 
-    inline Term* getTargetTerm() const
+    inline const Term* getTargetTerm() const
     {
       ASS(isCheckGroundTerm());
-      return _data<Term>();
+      return _data<const Term>();
     }
 
     template<class T> inline T* getSuccessResult() const { ASS(isSuccess()); return _data<T>(); }
@@ -286,7 +286,7 @@ public:
   {
     SearchStructImpl(size_t length);
 
-    using T = typename std::conditional<k==SearchStruct::FN_STRUCT,unsigned,Term*>::type;
+    using T = typename std::conditional<k==SearchStruct::FN_STRUCT,unsigned,const Term*>::type;
 
     /**
      * Tries to find the code op in @b targets at position where @b val is in @b values.

@@ -633,7 +633,7 @@ void TheoryAxioms::addQuotientAxioms(Interpretation quotient, Interpretation mul
 
   // x=0 | quotient(x,x)=1, easily derivable!
   //TermList qXX(Term::create2(quotient,x,x));
-  //Literal* xQxis1 = Literal::createEquality(true,qXX,oneElement,srt);
+  //auto xQxis1 = Literal::createEquality(true,qXX,oneElement,srt);
   //addTheoryNonUnitClause(guardx,xQxis1);
 
   // x=0 | quotient(1,x)!=0
@@ -643,7 +643,7 @@ void TheoryAxioms::addQuotientAxioms(Interpretation quotient, Interpretation mul
 
   // quotient(x,1)=x, easily derivable!
   //TermList qX1(Term::create2(quotient,x,oneElement));
-  //Literal* qx1isx = Literal::createEquality(true,qX1,x,srt);
+  //auto qx1isx = Literal::createEquality(true,qX1,x,srt);
   //addTheoryUnitClause(qx1isx);
 
   // x=0 | quotient(multiply(y,x),x)=y

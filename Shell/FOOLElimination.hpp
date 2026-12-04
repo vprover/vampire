@@ -68,7 +68,7 @@ private:
   static const Context TERM_CONTEXT = true;
   static const Context FORMULA_CONTEXT = false;
 
-  // Processing of TermList and Term* returns a TermList or a Formula*,
+  // Processing of TermList and const Term* returns a TermList or a Formula*,
   // depending on the context
   void process(TermList ts, Context context, TermList& termResult, Formula*& formulaResult);
   void process(const Term* term,  Context context, TermList& termResult, Formula*& formulaResult);
@@ -77,7 +77,7 @@ private:
   TermList process(TermList terms);
   Formula* processAsFormula(TermList terms);
 
-  // Shortcuts for process(Term*)
+  // Shortcuts for process(const Term*)
   TermList process(const Term* term);
   Formula* processAsFormula(const Term* term);
 
