@@ -367,14 +367,19 @@ Formula* FOOLElimination::process(Formula* formula) {
 /**
  * For hol_fo_definitions: if @b formula is, under its universal prefix, a positive equality
  * between a constant c (possibly with type arguments) and a lambda, c = ^[X1,...,Xn]: t (either
- * side order), return the formula with that equality replaced by ![X1,...,Xn]: c @ X1 @ ... @ Xn = t,
- * repeated while t is itself a lambda; otherwise return @b formula. Equivalent under extensionality.
+ * side order), return the formula with that equality replaced by ![X1,...,Xn]: c @ X1 @ ... @ Xn = t;
+ * otherwise return @b formula. If t is itself a lambda, its variables are added to the same
+ * quantifier and its body takes the place of t, and so on until the body is not a lambda.
+ * Equivalent under extensionality.
  * The lambdas' variables are reused for the quantifier, which is safe as the unit has been rectified.
  *
- * Sledgehammer's TH0 exports eta-reduce universally quantified equations and definitions this way
+ * Sledgehammer's TH0 exports eta-reduce universally quantified equations this way
  * (mult.commute: times = ^[A,B]: times @ B @ A), while the first-order exports keep them as
- * ![A,B]: times(A,B) = times(B,A). Only such definition-shaped units are expanded: negated
- * conjectures, and lambda-equations nested in other connectives, are left alone.
+ * ![A,B]: times(A,B) = times(B,A). As c occurs in t, such an equation is not a definition for
+ * function_definition_elimination (fde) and is the main target here. Genuine definitions of the
+ * same shape (c not in t) are expanded as well. This runs before fde, which currently does not recognise
+ * the expanded form c @ X1 @ ... @ Xn = t, so with hfd on, fde neither inlines nor removes them.
+ * Negated conjectures, and lambda-equations nested in other connectives, are left alone.
  */
 Formula* FOOLElimination::expandLambdaDefinition(Formula* formula)
 {
@@ -389,8 +394,7 @@ Formula* FOOLElimination::expandLambdaDefinition(Formula* formula)
   if (!literal->isEquality() || !literal->polarity()) {
     return formula;
   }
-  TermList lhs = *literal->nthArgument(0);
-  TermList rhs = *literal->nthArgument(1);
+  auto [lhs, rhs] = literal->eqArgs();
   auto isLambda = [](TermList t) { return t.isTerm() && t.term()->isSpecial() && t.term()->isLambda(); };
   auto isConstant = [](TermList t) { return t.isTerm() && !t.term()->isSpecial() && t.term()->numTermArguments() == 0; };
   if (isLambda(lhs) && isConstant(rhs)) {
@@ -406,9 +410,7 @@ Formula* FOOLElimination::expandLambdaDefinition(Formula* formula)
   while (isLambda(body)) {
     const Term::SpecialTermData* lambda = body.term()->getSpecialData();
     TermList sort = lambda->getSort();
-    VSList::Iterator vit(lambda->getLambdaVars());
-    while (vit.hasNext()) {
-      auto [var, varSort] = vit.next();
+    for (auto [var, varSort] : iterTraits(VSList::Iterator(lambda->getLambdaVars()))) {
       ASS_EQ(sort.domain(), varSort);
       applied = HOL::create::app(sort, applied, TermList(var, false));
       sort = sort.result();
