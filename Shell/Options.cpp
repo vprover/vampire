@@ -2050,13 +2050,6 @@ Options::Options ()
             "s != 0 ==> s > 0 \\/ -s  > 0\n"
             "\n",
        .tag = OptionTag::INFERENCES})
-  , _alascaIntegerConversion("alasca_integer_conversion",this,false,
-      {.short_name = "alascai",
-       .description = "enables converting integer problems into LIRA problems where there is only the sort of reals by"
-            "replacing integer variables with floor functions and transforming the signature appropriately"
-            "\n",
-       .tag = OptionTag::INFERENCES,
-       .experimental = true})
   , _alascaAbstraction("alasca_abstraction",this,false,
       {.short_name = "alascaa",
        .description = "Enables the alasca abstraction rule. This is an experimental rule not yet finished."
@@ -2476,9 +2469,6 @@ Options::Options ()
     _alascaDemodulation.onlyUsefulWith(_alasca.is(equal(true)));
 
     _alascaStrongNormalization.onlyUsefulWith(_alasca.is(equal(true)));
-
-    _alascaIntegerConversion.onlyUsefulWith(_alasca.is(equal(true)));
-    addRecommendationConstraint(_alascaIntegerConversion, _unificationWithAbstraction.is(equal(UnificationWithAbstraction::ALASCA_MAIN_FLOOR)));
 
     _alascaAbstraction.onlyUsefulWith(_alasca.is(equal(true)));
 
