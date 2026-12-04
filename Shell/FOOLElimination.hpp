@@ -62,6 +62,7 @@ private:
   FormulaList* process(FormulaList* fs);
   Formula* process(Formula* f);
   Formula* convertToProxified(Formula* f);
+  Formula* expandLambdaDefinition(Formula* formula);
 
   // A context in one of two possible values, so we model it with bool constants
   typedef bool Context;

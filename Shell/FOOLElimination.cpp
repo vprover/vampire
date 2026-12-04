@@ -183,7 +183,16 @@ FormulaUnit* FOOLElimination::apply(FormulaUnit* unit) {
     }
   }
 
-  Formula* processedFormula = proxify ? convertToProxified(formula) : process(formula);
+  Formula* processedFormula;
+  if (proxify) {
+    processedFormula = convertToProxified(formula);
+  } else if (env.options->holFoDefinitions() && env.getMainProblem()->isHigherOrder()) {
+    // not on the proxified path: there, the equality of a definition is kept unproxified
+    // (see convertToProxified), which an expanded definition would lose
+    processedFormula = process(expandLambdaDefinition(formula));
+  } else {
+    processedFormula = process(formula);
+  }
   if (formula == processedFormula) {
     return rectifiedUnit;
   }
@@ -353,6 +362,74 @@ Formula* FOOLElimination::process(Formula* formula) {
       ASSERTION_VIOLATION;
   }
   ASSERTION_VIOLATION;
+}
+
+/**
+ * For hol_fo_definitions: if @b formula is, under its universal prefix, a positive equality
+ * between a constant c (possibly with type arguments) and a lambda, c = ^[X1,...,Xn]: t (either
+ * side order), return the formula with that equality replaced by ![X1,...,Xn]: c @ X1 @ ... @ Xn = t;
+ * otherwise return @b formula. If t is itself a lambda, its variables are added to the same
+ * quantifier and its body takes the place of t, and so on until the body is not a lambda.
+ * Equivalent under extensionality.
+ * The lambdas' variables are reused for the quantifier, which is safe as the unit has been rectified.
+ *
+ * Sledgehammer's TH0 exports eta-reduce universally quantified equations this way
+ * (mult.commute: times = ^[A,B]: times @ B @ A), while the first-order exports keep them as
+ * ![A,B]: times(A,B) = times(B,A). As c occurs in t, such an equation is not a definition for
+ * function_definition_elimination (fde). Genuine definitions of the same shape (c not in t) are
+ * expanded as well, and on Sledgehammer's TH0 benchmark they bring most of the gain: under
+ * -fde unused, fde keeps a used definition as a lambda-equation, which reaches the applied level
+ * only via argument congruence. This runs before fde, which currently does not recognise the
+ * expanded form c @ X1 @ ... @ Xn = t, so with hfd on, fde neither inlines nor removes them.
+ * Negated conjectures, and lambda-equations nested in other connectives, are left alone.
+ */
+Formula* FOOLElimination::expandLambdaDefinition(Formula* formula)
+{
+  if (formula->connective() == FORALL) {
+    Formula* body = expandLambdaDefinition(formula->qarg());
+    return body == formula->qarg() ? formula : new QuantifiedFormula(FORALL, formula->vars(), body);
+  }
+  if (formula->connective() != LITERAL) {
+    return formula;
+  }
+  Literal* literal = formula->literal();
+  if (!literal->isEquality() || !literal->polarity()) {
+    return formula;
+  }
+  auto [lhs, rhs] = literal->eqArgs();
+  auto isLambda = [](TermList t) { return t.isTerm() && t.term()->isSpecial() && t.term()->isLambda(); };
+  auto isConstant = [](TermList t) { return t.isTerm() && !t.term()->isSpecial() && t.term()->numTermArguments() == 0; };
+  if (isLambda(lhs) && isConstant(rhs)) {
+    std::swap(lhs, rhs);
+  }
+  if (!isConstant(lhs) || !isLambda(rhs)) {
+    return formula;
+  }
+
+  TermList applied = lhs;
+  TermList body = rhs;
+  VSList* vars = VSList::empty();
+  while (isLambda(body)) {
+    const Term::SpecialTermData* lambda = body.term()->getSpecialData();
+    TermList sort = lambda->getSort();
+    for (auto [var, varSort] : iterTraits(VSList::Iterator(lambda->getLambdaVars()))) {
+      ASS_EQ(sort.domain(), varSort);
+      applied = HOL::create::app(sort, applied, TermList(var, false));
+      sort = sort.result();
+      vars = VSList::addLast(vars, std::make_pair(var, varSort));
+      _varSorts.insert(var, varSort);
+    }
+    ASS_EQ(sort, lambda->getLambdaExpSort());
+    body = lambda->getLambdaExp();
+  }
+  TermList bodySort = SortHelper::getResultSort(applied.term());
+
+  Formula* res = new QuantifiedFormula(FORALL, vars,
+      new AtomicFormula(Literal::createEquality(true, applied, body, bodySort)));
+  if (env.options->showPreprocessing()) {
+    reportProcessed(formula->toString(), res->toString());
+  }
+  return res;
 }
 
 FormulaList* FOOLElimination::process(FormulaList* formulas) {
