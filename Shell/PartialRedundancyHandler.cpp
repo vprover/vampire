@@ -291,7 +291,7 @@ private:
     }
   };
 
-  void onCodeOpDestroying(CodeOp* op) override {
+  void onSuccessDestroying(CodeOp* op) override {
     if (op->isSuccess()) {
       auto es = op->getSuccessResult<EntryContainer>();
       iterTraits(decltype(es->entries)::Iterator(es->entries))

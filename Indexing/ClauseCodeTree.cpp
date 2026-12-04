@@ -37,13 +37,6 @@ using namespace std;
 using namespace Lib;
 using namespace Kernel;
 
-void ClauseCodeTree::onCodeOpDestroying(CodeOp* op)
-{
-  if (op->isLitEnd()) {
-    delete op->getILS(); 
-  }
-}
-
 void ClauseCodeTree::printSuccess(std::ostream& out, const CodeOp& op) const
 {
   out << op.getSuccessResult<Clause>()->toString();

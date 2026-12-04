@@ -31,7 +31,7 @@ template<class Data>
 class TermOrLiteralCodeTree : public CodeTree
 {
 protected:
-  void onCodeOpDestroying(CodeOp* op) override {
+  void onSuccessDestroying(CodeOp* op) override {
     if (op->isSuccess()) {
       delete op->getSuccessResult<Data>();
     }

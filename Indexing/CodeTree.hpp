@@ -48,12 +48,12 @@ public:
 protected:
   /**
   * During the destruction of the CodeTree,
-  * onCodeOpDestroying is called on each CodeOp
+  * onSuccessDestroying is called on each CodeOp
   * as an opportunity to release dynamically
   * allocated memory "owned" by the particular CodeOp
   * (the details are expected to be descendant specific)
   */
-  virtual void onCodeOpDestroying(CodeOp* op) {}
+  virtual void onSuccessDestroying(CodeOp* op) {}
   virtual void printSuccess(std::ostream& out, const CodeOp& op) const {}
 
 public:
@@ -154,6 +154,18 @@ public:
     DArray<MatchInfo*> matches;
   };
 
+  struct alignas(8) VarAppStruct {
+    unsigned var;
+    size_t arity;
+    TermList domain;
+    TermList result;
+
+    auto asTuple() const
+    { return std::make_tuple(var, arity, domain, result); }
+
+    IMPL_COMPARISONS_FROM_TUPLE(VarAppStruct);
+  };
+
   enum Instruction
   {
     //it means fail if data==0
@@ -186,7 +198,7 @@ public:
     }
     static CodeOp getLitEnd(ILStruct* ils);
     static CodeOp getTermOp(Instruction i, unsigned num);
-    static CodeOp getVarAppOp(Instruction i, Term* t);
+    static CodeOp getVarAppOp(Instruction i, VarAppStruct* v);
 #if GROUND_TERM_CHECK
     static CodeOp getGroundTermCheck(const Term* trm);
 #endif

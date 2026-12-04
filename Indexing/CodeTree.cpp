@@ -325,13 +325,13 @@ CodeTree::CodeOp CodeTree::CodeOp::getTermOp(Instruction i, unsigned num)
   return res;
 }
 
-CodeTree::CodeOp CodeTree::CodeOp::getVarAppOp(Instruction i, Term* t)
+CodeTree::CodeOp CodeTree::CodeOp::getVarAppOp(Instruction i, VarAppStruct* v)
 {
   ASS(i==ASSIGN_VAR_APP || i==CHECK_VAR_APP);
 
   CodeOp res;
   res._setInstruction(i);
-  res._setData(t);
+  res._setData(v);
   ASS_EQ(res._instruction(), i);
   return res;
 }
@@ -368,9 +368,10 @@ bool CodeTree::CodeOp::equalsForOpMatching(const CodeOp& o) const
   case CHECK_FUN:
   case ASSIGN_VAR:
   case CHECK_VAR:
+    return _content==o._content;
   case ASSIGN_VAR_APP:
   case CHECK_VAR_APP:
-    return _content==o._content;
+    return *_data<const VarAppStruct>()==*o._data<const VarAppStruct>();
   default:
     //SEARCH_STRUCT operations in the tree should be handled separately
     //during insertion into the code tree
@@ -873,38 +874,29 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
     return false;
   }
 
-  TermList iterm(op->_data<Term>());
-  ASS(iterm.isApplication());
-
   ASS((*ft)[tp].isFun() || (*ft)[tp].isVar());
   ASS_EQ((*ft)[tp+1]._tag(), FlatTerm::FUN_TERM_PTR);
   ASS_EQ((*ft)[tp+2]._tag(), FlatTerm::FUN_RIGHT_OFS);
 
   TermList qterm((*ft)[tp+1]._term());
-  TermList idom, ires, qdom, qres;
+  TermList qdom, qres;
 
   // we have a normal (unapplied) variable
   if (!qterm.term()) {
     return false;
   }
 
-  while (iterm.isApplication()) {
+  auto vs = op->_data<const VarAppStruct>();
+  for (unsigned i = 0; i < vs->arity; i++) {
     // too few applications in query
     if (!qterm.isApplication()) {
       // TODO this could be handled with full HO-matching
       return false;
     }
-    // save type args
-    idom = iterm.term()->typeArg(0);
-    ires = iterm.term()->typeArg(1);
     qdom = qterm.term()->typeArg(0);
     qres = qterm.term()->typeArg(1);
-
-    iterm = iterm.term()->termArg(0);
     qterm = qterm.term()->termArg(0);
   }
-
-  ASS(iterm.isVar());
 
   // When dealing with HOL we want to avoid binding to
   // any terms that contain loose DB indices.
@@ -928,12 +920,14 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
     }
     BindingArray& bindings;
     unsigned nextVar;
-  } binder { bindings, iterm.var()+1 };
-  if (!MatchingUtils::matchTerms(idom, qdom, binder) || !MatchingUtils::matchTerms(ires, qres, binder)) {
+  } binder { bindings, vs->var+1 };
+  if (!MatchingUtils::matchTerms(vs->domain, qdom, binder) ||
+      !MatchingUtils::matchTerms(vs->result, qres, binder))
+  {
     return false;
   }
 
-  bindings[iterm.var()] = qterm;
+  bindings[vs->var] = qterm;
   (*ft)[tp].expand();
   tp += qterm.foWeight()*FlatTerm::FUNCTION_ENTRY_COUNT;
   return true;
@@ -948,9 +942,6 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
     return false;
   }
 
-  TermList iterm(op->_data<Term>());
-  ASS(iterm.isApplication());
-
   ASS((*ft)[tp].isFun() || (*ft)[tp].isVar());
   ASS_EQ((*ft)[tp+1]._tag(), FlatTerm::FUN_TERM_PTR);
   ASS_EQ((*ft)[tp+2]._tag(), FlatTerm::FUN_RIGHT_OFS);
@@ -962,19 +953,17 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
     return false;
   }
 
-  while (iterm.isApplication()) {
+  auto vs = op->_data<const VarAppStruct>();
+  for (unsigned i = 0; i < vs->arity; i++) {
     // too few applications in query
     if (!qterm.isApplication()) {
       // TODO this could be handled with full HO-matching
       return false;
     }
-    iterm = iterm.term()->termArg(0);
     qterm = qterm.term()->termArg(0);
   }
 
-  ASS(iterm.isVar());
-
-  if (bindings[iterm.var()] != qterm) {
+  if (bindings[vs->var] != qterm) {
     return false;
   }
   (*ft)[tp].expand();
@@ -1087,9 +1076,22 @@ CodeTree::~CodeTree()
       CodeOp* op=&(*cb)[0];
       ASS_EQ(top_op,op);
       for(size_t rem=cb->length(); rem; rem--,op++) {
-        onCodeOpDestroying(op);
         if(op->alternative()) {
           top_ops.push(op->alternative());
+        }
+        switch (op->_instruction()) {
+          case SUCCESS_OR_FAIL:
+            onSuccessDestroying(op);
+            break;
+          case LIT_END:
+            delete op->getILS();
+            break;
+          case ASSIGN_VAR_APP:
+          case CHECK_VAR_APP:
+            delete op->_data<VarAppStruct>();
+            break;
+          default:
+            break;
         }
       }
       cb->deallocate();
@@ -1283,23 +1285,24 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
       continue;
     }
 #endif
-
-    auto orig = s;
     TermList dom, res;
+    size_t arity = 0;
 
     while (s.isApplication()) {
       todo.emplace(s.term()->termArg(1));
       dom = s.term()->typeArg(0);
       res = s.term()->typeArg(1);
       s = s.term()->termArg(0);
+      arity++;
     }
     if (s.isVar()) {
       auto var = s.var();
-      unsigned unused;
-      if (tryInsertVar(var, unused, &globalCounterparts)) {
+      unsigned fvar;
+      if (tryInsertVar(var, fvar, &globalCounterparts)) {
         // we use the current fresh var for the var itself,
         // then normalize the sorts too
-        auto norm = [this,&unused](TermList t) {
+        auto norm = [this,&appl](TermList t) {
+          unsigned unused;
           if(t.isOrdinaryVar()) {
             tryInsertVar(t.var(), unused, &globalCounterparts);
           } else if(t.isTerm()) {
@@ -1307,14 +1310,17 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
               tryInsertVar(var.var(), unused, &globalCounterparts);
             }
           }
+          return SubstHelper::apply(t, appl);
         };
 
-        norm(dom);
-        norm(res);
+        dom = norm(dom);
+        res = norm(res);
 
-        code.push(CodeOp::getVarAppOp(ASSIGN_VAR_APP, SubstHelper::apply(orig.term(), appl)));
+        auto vs = new VarAppStruct { fvar, arity, dom, res };
+        code.push(CodeOp::getVarAppOp(ASSIGN_VAR_APP, vs));
       } else {
-        code.push(CodeOp::getVarAppOp(CHECK_VAR_APP, SubstHelper::apply(orig.term(), appl)));
+        auto vs = new VarAppStruct { fvar, arity };
+        code.push(CodeOp::getVarAppOp(CHECK_VAR_APP, vs));
       }
       continue;
     }
