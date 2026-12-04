@@ -30,6 +30,7 @@
 #include "Kernel/InferenceStore.hpp"
 
 #include "Shell/Options.hpp"
+#include "Shell/FunctionDefinition.hpp"
 #include "Shell/SymbolOccurrenceReplacement.hpp"
 
 #include "Rectify.hpp"
@@ -381,6 +382,27 @@ Formula* FOOLElimination::process(Formula* formula) {
  * the expanded form c @ X1 @ ... @ Xn = t, so with hfd on, fde neither inlines nor removes them.
  * Negated conjectures, and lambda-equations nested in other connectives, are left alone.
  */
+/**
+ * TEMPORARY (experiment): true if function_definition_elimination is on and would take
+ * @b constant = @b lambda as a definition. hol_fo_definitions then leaves the unit alone, since fde
+ * does not recognise the expanded form. Checked on the nameless form of the lambda, which is what
+ * fde sees later (a named lambda is not shared, and fde accepts only shared literals).
+ */
+bool FOOLElimination::fdeRecognises(TermList constant, TermList lambda)
+{
+  if (env.options->functionDefinitionElimination() == Options::FunctionDefinitionElimination::NONE) {
+    return false;
+  }
+  TermList sort = SortHelper::getResultSort(constant.term());
+  Literal* eq = Literal::createEquality(true, constant, HOL::convert::toNameless(lambda), sort);
+  FunctionDefinition::Def* def = FunctionDefinition::isFunctionDefinition(eq);
+  if (!def) {
+    return false;
+  }
+  FunctionDefinition::deleteDef(def);
+  return true;
+}
+
 Formula* FOOLElimination::expandLambdaDefinition(Formula* formula)
 {
   if (formula->connective() == FORALL) {
@@ -401,6 +423,9 @@ Formula* FOOLElimination::expandLambdaDefinition(Formula* formula)
     std::swap(lhs, rhs);
   }
   if (!isConstant(lhs) || !isLambda(rhs)) {
+    return formula;
+  }
+  if (fdeRecognises(lhs, rhs)) {
     return formula;
   }
 

@@ -62,6 +62,7 @@ public:
 
 
   static Def* isFunctionDefinition (Unit&);
+  static Def* isFunctionDefinition (Literal*); // public for FOOLElimination::fdeRecognises (temporary)
   static void deleteDef(Def* def);
 
 //   int removeAllDefinitions ();
@@ -72,7 +73,6 @@ public:
 private:
   static Def* isFunctionDefinition (Clause*);
   static Def* isFunctionDefinition (FormulaUnit&);
-  static Def* isFunctionDefinition (Literal*);
   static Def* defines (Term* lhs, Term* rhs);
   static bool occurs (unsigned function, Term&);
   static void reverse(Def*);
