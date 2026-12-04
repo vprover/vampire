@@ -37,7 +37,7 @@ struct ArgCongResultFn
 {
   ArgCongResultFn(Clause* cl) : _cl(cl), _freshVar(cl->maxVar() + 1) {}
 
-  Clause* operator() (Literal* lit)
+  Clause* operator() (const Literal* lit)
   {
     ASS(lit->isEquality());
     ASS(lit->isPositive());
@@ -74,11 +74,11 @@ struct ArgCongResultFn
       alpha2
     );
 
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
 
     for (auto curr : iterTraits(_cl->iterLits())) {
       if(curr!=lit) {
-        Literal* currAfter;
+        const Literal* currAfter;
 
         if (sortIsVar) {
           currAfter = SubstHelper::apply(curr, subst);
@@ -102,7 +102,7 @@ private:
 ClauseIterator ArgCong::generateClauses(Clause* premise)
 {
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l) { return l->isEquality() && l->isPositive(); })
+    .filter([](const Literal* l) { return l->isEquality() && l->isPositive(); })
     .map(ArgCongResultFn(premise))
     .filter(NonzeroFn())
     .timeTraced("argument congruence"));

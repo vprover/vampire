@@ -235,7 +235,7 @@ TEST_FUN(test_05) {
   });
 
   ASS(!handler.getRecursionTemplate(f1(x).sugaredExpr().term()));
-  ASS(!handler.getRecursionTemplate((Literal*)p1(x)));
+  ASS(!handler.getRecursionTemplate((const Literal*)p1(x)));
 }
 
 // headers with non-term-algebra arguments are not discarded

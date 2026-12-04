@@ -49,13 +49,13 @@ public:
   void insert(LeafData ld) { handle(std::move(ld), /* insert = */ true ); }
   void remove(LeafData ld) { handle(std::move(ld), /* insert = */ false); }
 
-  auto getUnifications(Literal* lit, bool complementary, bool retrieveSubstitutions)
+  auto getUnifications(const Literal* lit, bool complementary, bool retrieveSubstitutions)
   { return pvi(getResultIterator<typename SubstitutionTree::template Iterator<RetrievalAlgorithms::RobUnification<RetrievalAlgorithms::DefaultVarBanks>>>(lit, complementary, retrieveSubstitutions)); }
 
-  auto getInstances(Literal* lit, bool complementary, bool retrieveSubstitutions)
+  auto getInstances(const Literal* lit, bool complementary, bool retrieveSubstitutions)
   { return pvi(getResultIterator<FastInstancesIterator>(lit, complementary, retrieveSubstitutions)); }
 
-  auto getVariants(Literal* query, bool complementary, bool retrieveSubstitutions)
+  auto getVariants(const Literal* query, bool complementary, bool retrieveSubstitutions)
   { return pvi(iterTraits(getTree(query, complementary).getVariants(query, retrieveSubstitutions))); }
 
 private:
@@ -70,7 +70,7 @@ private:
   static bool idxIsNegative(unsigned idx) { return idx % 2; }
 
   template<class Iterator, class... Args>
-  auto getResultIterator(Literal* lit, bool complementary, bool retrieveSubstitutions, Args... args)
+  auto getResultIterator(const Literal* lit, bool complementary, bool retrieveSubstitutions, Args... args)
   {
     auto tree = &getTree(lit, complementary);
 
@@ -87,14 +87,14 @@ private:
 
 public:
 
-  auto getUwa(Literal* lit, bool complementary, Options::UnificationWithAbstraction uwa, bool fixedPointIteration)
+  auto getUwa(const Literal* lit, bool complementary, Options::UnificationWithAbstraction uwa, bool fixedPointIteration)
   { 
     auto unif = Lib::make_shared(AbstractingUnifier::empty(AbstractionOracle(uwa)));
     return pvi(getResultIterator<typename SubstitutionTree::template Iterator<RetrievalAlgorithms::UnificationWithAbstraction<AbstractingUnifier*, RetrievalAlgorithms::DefaultVarBanks>>>(lit, complementary, /* retrieveSubstitutions */ true,  unif.get(), AbstractionOracle(uwa), fixedPointIteration)
         .store(std::move(unif))); }
 
   template<class VarBanks>
-  auto getUwa(AbstractingUnifier* state, Literal* lit, Options::UnificationWithAbstraction uwa, bool fixedPointIteration)
+  auto getUwa(AbstractingUnifier* state, const Literal* lit, Options::UnificationWithAbstraction uwa, bool fixedPointIteration)
   { return pvi(getResultIterator<typename SubstitutionTree::template Iterator<RetrievalAlgorithms::UnificationWithAbstraction<AbstractingUnifier*, VarBanks>>>(lit, /* complementar*/ false, /* retrieveSubstitutions */ true, state, AbstractionOracle(uwa), fixedPointIteration)); }
 
   friend std::ostream& operator<<(std::ostream& out, LiteralSubstitutionTree const& self)
@@ -135,7 +135,7 @@ public:
   }
 
 private:
-  SubstitutionTree& getTree(Literal* lit, bool complementary)
+  SubstitutionTree& getTree(const Literal* lit, bool complementary)
   {
     auto findNegative = complementary ? lit->isPositive() : lit->isNegative();
     auto idx = toIdx(lit->functor(), findNegative);

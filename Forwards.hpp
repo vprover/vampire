@@ -71,9 +71,9 @@ typedef const SharedSet<unsigned> VarSet;
 
 
 class Literal;
-typedef List<Literal*> LiteralList;
-typedef Stack<Literal*> LiteralStack;
-typedef VirtualIterator<Literal*> LiteralIterator;
+typedef List<const Literal*> LiteralList;
+typedef Stack<const Literal*> LiteralStack;
+typedef VirtualIterator<const Literal*> LiteralIterator;
 
 class AtomicSort;
 

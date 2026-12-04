@@ -39,7 +39,7 @@ using namespace Saturation;
 
 struct LiteralClause 
 {
-  Literal* const& key() const
+  const Literal* const& key() const
   { return literal; }
 
 private:
@@ -49,7 +49,7 @@ public:
 
   IMPL_COMPARISONS_FROM_TUPLE(LiteralClause)
 
-  Literal* literal = nullptr;
+  const Literal* literal = nullptr;
   Clause* clause = nullptr;
 
   friend std::ostream& operator<<(std::ostream& out, LiteralClause const& self)
@@ -90,7 +90,7 @@ public:
 struct TermLiteralClause 
 {
   TypedTermList term;
-  Literal* literal = nullptr;
+  const Literal* literal = nullptr;
   Clause* clause = nullptr;
 
   TypedTermList key() const { return term; }

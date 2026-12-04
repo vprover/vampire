@@ -47,7 +47,7 @@ public:
   bool apply(UnitList*& units);
   Formula* expand(Stack<unsigned>& constants);
   Formula* expandTerms(Stack<TermList>& terms, TermList sort);
-  Formula* expandLiteral(Literal* lit);
+  Formula* expandLiteral(const Literal* lit);
 private:
   bool eliminateDistinctPredicates(UnitList*& units);
   bool expandGroups(UnitList*& units);

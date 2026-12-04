@@ -53,19 +53,19 @@ using namespace Lib;
  * instance.
  */
 class ActiveOccurrenceIterator
-  : public IteratorCore<Term*>
+  : public IteratorCore<const Term*>
 {
 public:
-  ActiveOccurrenceIterator(Literal* lit, FunctionDefinitionHandler& fnDefHandler)
+  ActiveOccurrenceIterator(const Literal* lit, FunctionDefinitionHandler& fnDefHandler)
   : _stack(8), _fnDefHandler(fnDefHandler)
   {
     _stack.push(lit);
   }
 
   bool hasNext() override { return _stack.isNonEmpty(); }
-  Term* next() override;
+  const Term* next() override;
 private:
-  Stack<Term*> _stack;
+  Stack<const Term*> _stack;
   FunctionDefinitionHandler& _fnDefHandler;
 };
 
@@ -82,7 +82,7 @@ struct StlClauseHash {
  * formulas can be easily detected. We allow multiple induction terms,
  * so we have to index the placeholders as well with @b i.
  */
-Term* getPlaceholderForTerm(const Stack<Term*>& ts, unsigned i);
+const Term* getPlaceholderForTerm(const Stack<const Term*>& ts, unsigned i);
 
 /**
  * Term transformer class that replaces
@@ -90,10 +90,10 @@ Term* getPlaceholderForTerm(const Stack<Term*>& ts, unsigned i);
  */
 class TermReplacement : public TermTransformer {
 public:
-  TermReplacement(const std::unordered_map<Term*, TermList>& m) : _m(m) {}
+  TermReplacement(const std::unordered_map<const Term*, TermList>& m) : _m(m) {}
   TermList transformSubterm(TermList trm) override;
 protected:
-  std::unordered_map<Term*,TermList> _m;
+  std::unordered_map<const Term*,TermList> _m;
 };
 
 /**
@@ -103,7 +103,7 @@ protected:
  */
 class InductionTermReplacement : public TermReplacement {
 public:
-  InductionTermReplacement(const std::unordered_map<Term*, TermList>& m, bool squashSkolems, unsigned& nextVar)
+  InductionTermReplacement(const std::unordered_map<const Term*, TermList>& m, bool squashSkolems, unsigned& nextVar)
     : TermReplacement(m), _squashSkolems(squashSkolems), _nextVar(nextVar), _renaming() {}
   TermList transformSubterm(TermList trm) override;
   
@@ -114,7 +114,7 @@ public:
   const bool _squashSkolems;
   unsigned& _nextVar; // fresh variable counter supported by caller
 
-  DHMap<Term*, unsigned, SharedTermHash, PtrIdentityHash> _skolemToVarMap; // maps terms to their variable replacement
+  DHMap<const Term*, unsigned, SharedTermHash, PtrIdentityHash> _skolemToVarMap; // maps terms to their variable replacement
   DHMap<unsigned,TermList, FnvHash, IdentityHash> _varsReplacingSkolems;
 
   DHMap<unsigned,unsigned, FnvHash, IdentityHash> _renaming; // for renaming free variables
@@ -128,12 +128,12 @@ public:
  *   which are inducted upon.
  */
 struct InductionContext {
-  InductionContext(const Stack<Term*>& indTerms, Literal* lit, Clause* cl)
+  InductionContext(const Stack<const Term*>& indTerms, const Literal* lit, Clause* cl)
     : InductionContext(indTerms, { { cl, { lit } } }) {}
-  InductionContext(const Stack<Term*>& indTerms, Stack<std::pair<Clause*, LiteralStack>>&& cls)
+  InductionContext(const Stack<const Term*>& indTerms, Stack<std::pair<Clause*, LiteralStack>>&& cls)
     : _indTerms(indTerms), _cls(cls)
   {
-    ASS(iterTraits(_indTerms.iter()).all([](Term* t) { return t->ground(); }));
+    ASS(iterTraits(_indTerms.iter()).all([](const Term* t) { return t->ground(); }));
     // sort the elements by the stacks of literals
     for (const auto& e : _cls) { std::sort(e.second.begin(), e.second.end()); }
     std::sort(_cls.begin(), _cls.end(), [](const auto& e1, const auto& e2) { return e1.second < e2.second; });
@@ -169,7 +169,7 @@ struct InductionContext {
     return out;
   }
 
-  Stack<Term*> _indTerms;
+  Stack<const Term*> _indTerms;
   // One could induct on all literals of a clause, but if a literal
   // doesn't contain the induction term, it just introduces a couple
   // of tautologies and duplicate literals (a hypothesis clause will
@@ -187,7 +187,7 @@ private:
    * apply the term replacement @b tr on each literal.
    */
   Formula* getFormula(InductionTermReplacement& tr, RobSubstitution* subst) const;
-  std::unordered_map<Term*,TermList> getReplacementMap(const std::vector<TermList>& r, RobSubstitution* subst) const;
+  std::unordered_map<const Term*,TermList> getReplacementMap(const std::vector<TermList>& r, RobSubstitution* subst) const;
 };
 
 /**
@@ -307,8 +307,8 @@ public:
 
 private:
   void processClause(Clause* premise);
-  void processLiteral(Clause* premise, Literal* lit);
-  void processIntegerComparison(Clause* premise, Literal* lit);
+  void processLiteral(Clause* premise, const Literal* lit);
+  void processIntegerComparison(Clause* premise, const Literal* lit);
 
   ClauseStack produceClauses(Formula* hypothesis, InferenceRule rule, const InductionContext& context, Substitution& cnfSubst);
   void resolveClauses(const InductionContext& context, InductionFormulaIndex::Entry* e, const TermLiteralClause* bound1, const TermLiteralClause* bound2);
@@ -340,7 +340,7 @@ private:
    * the resolve part easier) but this means some default bound induction formulas
    * are duplicates of normal formulas.
    */
-  bool notDoneInt(InductionContext context, Literal* bound1, Literal* bound2, InductionFormulaIndex::Entry*& e);
+  bool notDoneInt(InductionContext context, const Literal* bound1, const Literal* bound2, InductionFormulaIndex::Entry*& e);
 
   /**
    * If the integer induction literal is a comparison, and the induction term is

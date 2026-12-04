@@ -95,11 +95,11 @@ Formula* NNF::ennf (Formula* f, bool polarity)
   switch (c) {
   case LITERAL:
     {
-      Literal* lit = f->literal();
+      auto lit = f->literal();
 
       // in general, it does not make sense to propagate polarity to literals
       // (the only sensible special case would be, if the literal was actually a special term of type formula, but newcnf will cope if we don't "polarify" these)
-      Literal* newLit = ennf(lit);
+      auto newLit = ennf(lit);
 
       // take polarity into account here
       newLit = polarity ? newLit : Literal::complementaryLiteral(newLit);
@@ -199,7 +199,7 @@ Formula* NNF::ennf (Formula* f, bool polarity)
   }
 } // NNF::ennf(Formula&);
 
-Literal* NNF::ennf(Literal* l)
+const Literal* NNF::ennf(const Literal* l)
 {
   if (l->shared()) {
     return l;
@@ -222,7 +222,7 @@ Literal* NNF::ennf(Literal* l)
   }
 
   return Literal::create(l, args.begin());
-} // NNF::ennf(Literal*);
+} // NNF::ennf(const Literal*);
 
 TermList NNF::ennf(TermList ts, bool polarity)
 {
@@ -230,7 +230,7 @@ TermList NNF::ennf(TermList ts, bool polarity)
     return ts;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
 
   if (env.signature->isFoolConstantSymbol(true, term->functor())) {
     return polarity ? ts : TermList(Term::foolFalse());
@@ -245,7 +245,7 @@ TermList NNF::ennf(TermList ts, bool polarity)
   }
 
   if (term->isSpecial()) {
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::FORMULA: {
         Formula* f = sd->getFormula();
@@ -337,7 +337,7 @@ TermList NNF::ennf(TermList ts, bool polarity)
   }
 
   return TermList(Term::create(term, args.begin()));
-} // NNF::ennf(Term*);
+}
 
 /**
  * Transform a junction F = F0 * ... * Fk or its negation into ennf.
@@ -396,8 +396,8 @@ Formula* NNF::nnf (Formula* f, bool polarity)
   switch (c) {
   case LITERAL:
     if (! polarity) {
-      Literal* lit = f->literal();
-      Literal* newLit = Literal::complementaryLiteral(lit);
+      auto lit = f->literal();
+      auto newLit = Literal::complementaryLiteral(lit);
       return new AtomicFormula(newLit);
     }
     return f;

@@ -234,7 +234,7 @@ void Problem::addTrivialPredicate(unsigned pred, bool assignment)
   for (unsigned v = 0; v < env.signature->getPredicate(pred)->arity(); v++) {
     args.push(TermList::var(v));
   }
-  Literal* l = Literal::create(pred, args.size(), true, args.begin());
+  auto l = Literal::create(pred, args.size(), true, args.begin());
 
   auto res = new PredDef(l,new Formula(assignment));
 
@@ -255,7 +255,7 @@ void Problem::addPartiallyEliminatedPredicate(unsigned pred, Formula* remainingI
   ASS_EQ(f->connective(),IMP)
 
   Formula* cond;
-  Literal* new_atom_val;
+  const Literal* new_atom_val;
   bool neg = false;
   if (f->left()->connective()==LITERAL && f->left()->literal()->functor()==pred) {
     new_atom_val =f->left()->literal();
@@ -320,14 +320,14 @@ void Problem::addFlippedPredicate(unsigned pred)
  *
  * This information may be used during model output
  */
-void Problem::addEliminatedFunction(unsigned func, Literal* definition) {
+void Problem::addEliminatedFunction(unsigned func, const Literal* definition) {
   ASS(definition->isEquality());
-  TermList* args = definition->args();
+  auto args = definition->args();
   ASS(!args->isVar())
-  Term* l = args->term();
+  auto l = args->term();
   args = args->next();
   ASS(!args->isVar())
-  Term* r = args->term();
+  auto r = args->term();
 
   Interference* res;
   if (l->functor() == func) {
@@ -341,10 +341,10 @@ void Problem::addEliminatedFunction(unsigned func, Literal* definition) {
 }
 
 void Problem::addEliminatedBlockedClause(Clause* cl, unsigned blockedLiteralIndex) {
-  Literal* bll = (*cl)[blockedLiteralIndex];
+  auto bll = (*cl)[blockedLiteralIndex];
   Formula* cond= Formula::fromClause(cl,/* closed= */false);
 
-  bool needsFixpoint = iterTraits(cl->iterLits()).any([&](Literal* other) {
+  bool needsFixpoint = iterTraits(cl->iterLits()).any([&](const Literal* other) {
     return other->functor() == bll->functor() && other->polarity() != bll->polarity();
   });
 

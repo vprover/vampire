@@ -50,7 +50,7 @@ private:
   /** stack to collect the results */
   Stack<Clause*>* _result;
   /** stack of literals collected so far */
-  Stack <Literal*> _literals;
+  Stack <const Literal*> _literals;
   /** stack of formulas  */
   Stack <Formula*> _formulas;
 }; // class CNF

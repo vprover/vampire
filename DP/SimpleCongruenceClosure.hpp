@@ -63,7 +63,7 @@ public:
   /**
    * New, more fine-grained way of insertion. The terms may contain variables which are treated as constants.
    */
-  void addLiteral(Literal* lit);
+  void addLiteral(const Literal* lit);
 
   /**
    * After a call to getStatus (and before reset)
@@ -89,7 +89,7 @@ private:
   struct CEq
   {
     CEq() : c1(0), c2(0), foOrigin(false), foPremise(nullptr) {}
-    CEq(unsigned c1, unsigned c2, Literal* lit)
+    CEq(unsigned c1, unsigned c2, const Literal* lit)
      : c1(c1), c2(c2), foOrigin(true), foPremise(lit) {}
     CEq(unsigned c1, unsigned c2)
      : c1(c1), c2(c2), foOrigin(false), foPremise(nullptr) {}
@@ -107,7 +107,7 @@ private:
      */
     bool foOrigin;
     /** if 0, the equality is the true!=false equality to help represent non-equality literals */
-    Literal* foPremise;
+    const Literal* foPremise;
 
   };
 
@@ -125,11 +125,11 @@ private:
 
 
   struct FOConversionWorker;
-  static bool isDistinctPred(Literal* l);
-  CEq convertFOEquality(Literal* equality);
-  unsigned convertFONonEquality(Literal* lit);
+  static bool isDistinctPred(const Literal* l);
+  CEq convertFOEquality(const Literal* equality);
+  unsigned convertFONonEquality(const Literal* lit);
   unsigned convertFO(TermList trm);
-  void readDistinct(Literal* lit);
+  void readDistinct(const Literal* lit);
 
 
  /**
@@ -181,7 +181,7 @@ private:
     /** If isEmpty, the constant doesn't represent a term */
     TermList term;
     /** If non-zero, constant stands for a non-equality atom */
-    Literal* lit;
+    const Literal* lit;
     /** (0,0) means the constant doesn't name a pair */
     CPair namedPair;
 
@@ -272,7 +272,7 @@ private:
   /** Constants corresponding to terms */
   DHMap<TermList,unsigned, TermListHash, TermListHash2> _termNames;
   /** Constants corresponding to literals */
-  DHMap<Literal*,unsigned, FnvHash, PtrIdentityHash> _litNames;
+  DHMap<const Literal*,unsigned, FnvHash, PtrIdentityHash> _litNames;
 
   /**
    * Equality that caused unsatisfiability; if CEq::isInvalid(), there isn't such.
@@ -283,8 +283,8 @@ private:
 
   struct DistinctEntry
   {
-    DistinctEntry(Literal* l) : _lit(l) {}
-    Literal* _lit;
+    DistinctEntry(const Literal* l) : _lit(l) {}
+    const Literal* _lit;
     Stack<unsigned> _consts;
   };
   typedef Stack<DistinctEntry> DistinctStack;

@@ -44,8 +44,8 @@ public:
   : _cl(cl), _cLen(cl->length()), _afterCheck(afterCheck), _sel(sel), _ord(ord) {}
   Clause* operator() (std::pair<unsigned,unsigned> nums)
   {
-    Literal* l1 = (*_cl)[nums.first];
-    Literal* l2 = (*_cl)[nums.second];
+    auto l1 = (*_cl)[nums.first];
+    auto l2 = (*_cl)[nums.second];
 
     //we assume there are no duplicate literals
     ASS(l1!=l2);
@@ -69,11 +69,11 @@ public:
     if(!subst.unify(TermList(l1), 0, TermList(l2), 0))
       return nullptr;
 
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
 
-    Literal *skipped = l2;
+    auto skipped = l2;
 
-    Literal* skippedAfter = 0;
+    const Literal* skippedAfter = 0;
     if (_afterCheck && _cl->numSelected() > 1) {
       TIME_TRACE(TimeTrace::LITERAL_ORDER_AFTERCHECK);
 
@@ -81,9 +81,9 @@ public:
     }
 
     for(unsigned i=0;i<_cLen;i++) {
-      Literal* curr=(*_cl)[i];
+      auto curr=(*_cl)[i];
       if(curr!=skipped) {
-        Literal* currAfter = subst.apply(curr, 0);
+        auto currAfter = subst.apply(curr, 0);
 
         if (skippedAfter) {
           TIME_TRACE(TimeTrace::LITERAL_ORDER_AFTERCHECK);

@@ -86,7 +86,7 @@ struct URResolution<synthesis>::Item
    */
   void resolveLiteral(unsigned idx, QueryRes<ResultSubstitutionSP, LiteralClause>& unif, Clause* premise, bool useQuerySubstitution)
   {
-    Literal* rlit = _lits[idx];
+    auto rlit = _lits[idx];
     _lits[idx] = 0;
     _premises[idx] = premise;
     _color = static_cast<Color>(_color | premise->color());
@@ -95,7 +95,7 @@ struct URResolution<synthesis>::Item
     if (_ansLit && !_ansLit->ground()) {
       _ansLit = unif.unifier->apply(_ansLit, !useQuerySubstitution);
     }
-    Literal* premAnsLit = nullptr;
+    const Literal* premAnsLit = nullptr;
     if (synthesis && premise->hasAnswerLiteral()) {
       premAnsLit = premise->getAnswerLiteral();
       if (!premAnsLit->ground()) {
@@ -105,7 +105,7 @@ struct URResolution<synthesis>::Item
         _ansLit = premAnsLit;
       } else if (_ansLit != premAnsLit) {
         bool neg = rlit->isNegative();
-        Literal* resolved = unif.unifier->apply(rlit, !useQuerySubstitution);
+        auto resolved = unif.unifier->apply(rlit, !useQuerySubstitution);
         if (neg) {
           resolved = Literal::complementaryLiteral(resolved);
         }
@@ -120,7 +120,7 @@ struct URResolution<synthesis>::Item
     unsigned nonGroundCnt = _ansLit ? !_ansLit->ground() : 0;
     unsigned clen = _lits.size();
     for(unsigned i=0; i<clen; i++) {
-      Literal*& lit = _lits[i];
+      auto& lit = _lits[i];
       if(!lit) {
         continue;
       }
@@ -135,7 +135,7 @@ struct URResolution<synthesis>::Item
   Clause* generateClause() const
   {
     UnitList* premLst = 0;
-    Literal* single = 0;
+    const Literal* single = 0;
     unsigned clen = _lits.size();
     for(unsigned i=0; i<clen; i++) {
       if(_lits[i]!=0) {
@@ -167,7 +167,7 @@ struct URResolution<synthesis>::Item
     return res;
   }
 
-  int getGoodness(Literal* lit)
+  int getGoodness(const Literal* lit)
   {
     return lit->weight() - lit->getDistinctVars();
   }
@@ -222,9 +222,9 @@ struct URResolution<synthesis>::Item
    *
    * The unresolved literals have the substitutions from other resolutions
    * applied to themselves */
-  Stack<Literal*> _lits;
+  LiteralStack _lits;
 
-  Literal* _ansLit;
+  const Literal* _ansLit;
 
   unsigned _activeLength;
   URResolution& _parent;
@@ -243,7 +243,7 @@ void URResolution<synthesis>::processLiteral(ItemList*& itms, unsigned idx)
   while(iit.hasNext()) {
     Item* itm = iit.next();
     itm->getBestLiteralReady(idx);
-    Literal* lit = itm->_lits[idx];
+    auto lit = itm->_lits[idx];
     ASS(lit);
 
     if(!itm->_mustResolveAll) {
@@ -316,7 +316,7 @@ void URResolution<synthesis>::doBackwardInferences(Clause* cl, ClauseList*& acc)
 {
   ASS((cl->size() == 1) || (cl->size() == 2 && cl->hasAnswerLiteral()));
 
-  Literal* lit = (*cl)[0];
+  auto lit = (*cl)[0];
   if (lit->isAnswerLiteral()) {
     lit = (*cl)[1];
   }

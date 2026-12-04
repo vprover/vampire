@@ -54,7 +54,7 @@ bool RobSubstitution::unify(TermList t1,int index1, TermList t2, int index2)
  *
  * @b t1 and @b t2 can be either terms or literals.
  */
-bool RobSubstitution::unifyArgs(Term* t1,int index1, Term* t2, int index2)
+bool RobSubstitution::unifyArgs(const Term* t1,int index1, const Term* t2, int index2)
 {
   ASS_EQ(t1->functor(),t2->functor());
   return unify(TermSpec(TermList(t1),index1), TermSpec(TermList(t2),index2));
@@ -70,8 +70,8 @@ bool RobSubstitution::match(TermList base,int baseIndex,
  *
  * @b t1 and @b t2 can be either terms or literals.
  */
-bool RobSubstitution::matchArgs(Term* base,int baseIndex,
-	Term* instance, int instanceIndex)
+bool RobSubstitution::matchArgs(const Term* base,int baseIndex,
+	const Term* instance, int instanceIndex)
 {
   ASS_EQ(base->functor(),instance->functor());
 
@@ -382,13 +382,13 @@ bool RobSubstitution::match(TermSpec base, TermSpec instance)
   BacktrackData localBD;
   bdRecord(localBD);
 
-  static Stack<TermList*> subterms(64);
+  static Stack<const TermList*> subterms(64);
   ASS(subterms.isEmpty());
 
   auto obase     = base;
   auto oinstance = instance;
-  TermList* bt=&obase.term;
-  TermList* it=&oinstance.term;
+  const TermList* bt=&obase.term;
+  const TermList* it=&oinstance.term;
 
   TermSpec binding1;
   TermSpec binding2;
@@ -398,8 +398,8 @@ bool RobSubstitution::match(TermSpec base, TermSpec instance)
     TermSpec its(*it,instance.index);
 
     if (!bts.sameTermContent(its) && TermList::sameTopFunctor(bts.term,its.term)) {
-      Term* s = bts.term.term();
-      Term* t = its.term.term();
+      auto s = bts.term.term();
+      auto t = its.term.term();
       ASS(s->arity() > 0);
 
       bt = s->args();
@@ -479,7 +479,7 @@ bool RobSubstitution::match(TermSpec base, TermSpec instance)
 }
 
 
-Stack<Literal*> RobSubstitution::apply(Stack<Literal*> cl, int index) const
+LiteralStack RobSubstitution::apply(LiteralStack cl, int index) const
 {
   for (unsigned i = 0; i < cl.size(); i++) {
     cl[i] = apply(cl[i], index);
@@ -487,7 +487,7 @@ Stack<Literal*> RobSubstitution::apply(Stack<Literal*> cl, int index) const
   return cl;
 }
 
-Literal* RobSubstitution::apply(Literal* lit, int index) const
+const Literal* RobSubstitution::apply(const Literal* lit, int index) const
 {
   static DArray<TermList> ts(32);
 
@@ -498,7 +498,7 @@ Literal* RobSubstitution::apply(Literal* lit, int index) const
   int arity = lit->arity();
   ts.ensure(arity);
   int i = 0;
-  for (TermList* args = lit->args(); ! args->isEmpty(); args = args->next()) {
+  for (auto args = lit->args(); ! args->isEmpty(); args = args->next()) {
     ts[i++]=apply(*args,index);
   }
   if(lit->isTwoVarEquality()){
@@ -572,7 +572,7 @@ size_t RobSubstitution::getApplicationResultWeight(TermList trm, int index) cons
     ;
 }
 
-size_t RobSubstitution::getApplicationResultWeight(Literal* lit, int index) const
+size_t RobSubstitution::getApplicationResultWeight(const Literal* lit, int index) const
 {
   static DArray<TermList> ts(32);
 
@@ -581,7 +581,7 @@ size_t RobSubstitution::getApplicationResultWeight(Literal* lit, int index) cons
   }
 
   size_t res = 1; //the predicate symbol weight
-  for (TermList* args = lit->args(); ! args->isEmpty(); args = args->next()) {
+  for (auto args = lit->args(); ! args->isEmpty(); args = args->next()) {
     size_t argWeight = getApplicationResultWeight(*args,index);
     res += argWeight;
   }
@@ -595,8 +595,8 @@ size_t RobSubstitution::getApplicationResultWeight(Literal* lit, int index) cons
  * For guides on use of the iterator, see the documentation of
  * RobSubstitution::AssocIterator.
  */
-SubstIterator RobSubstitution::matches(Literal* base, int baseIndex,
-	Literal* instance, int instanceIndex, bool complementary)
+SubstIterator RobSubstitution::matches(const Literal* base, int baseIndex,
+	const Literal* instance, int instanceIndex, bool complementary)
 {
   return getAssocIterator<MatchingFn>(this, base, baseIndex,
 	  instance, instanceIndex, complementary);
@@ -608,8 +608,8 @@ SubstIterator RobSubstitution::matches(Literal* base, int baseIndex,
  * For guides on use of the iterator, see the documentation of
  * RobSubstitution::AssocIterator.
  */
-SubstIterator RobSubstitution::unifiers(Literal* l1, int l1Index,
-	Literal* l2, int l2Index, bool complementary)
+SubstIterator RobSubstitution::unifiers(const Literal* l1, int l1Index,
+	const Literal* l2, int l2Index, bool complementary)
 {
   return getAssocIterator<UnificationFn>(this, l1, l1Index,
 	  l2, l2Index, complementary);
@@ -617,7 +617,7 @@ SubstIterator RobSubstitution::unifiers(Literal* l1, int l1Index,
 
 template<class Fn>
 SubstIterator RobSubstitution::getAssocIterator(RobSubstitution* subst,
-	  Literal* l1, int l1Index, Literal* l2, int l2Index, bool complementary)
+	  const Literal* l1, int l1Index, const Literal* l2, int l2Index, bool complementary)
 {
   if( !Literal::headersMatch(l1,l2,complementary) ) {
     return SubstIterator::getEmpty();
@@ -635,7 +635,7 @@ SubstIterator RobSubstitution::getAssocIterator(RobSubstitution* subst,
 template<class Fn>
 struct RobSubstitution::AssocContext
 {
-  AssocContext(Literal* l1, int l1Index, Literal* l2, int l2Index)
+  AssocContext(const Literal* l1, int l1Index, const Literal* l2, int l2Index)
   : _l1(l1), _l1i(l1Index), _l2(l2), _l2i(l2Index) { ASS(!l1->isEquality()); ASS(!l2->isEquality()); } // only used for non-commutative, i.e. also non-equality, literals
   bool enter(RobSubstitution* subst)
   {
@@ -653,9 +653,9 @@ struct RobSubstitution::AssocContext
     _bdata.backtrack();
   }
 private:
-  Literal* _l1;
+  const Literal* _l1;
   int _l1i;
-  Literal* _l2;
+  const Literal* _l2;
   int _l2i;
   BacktrackData _bdata;
 };
@@ -695,7 +695,7 @@ private:
 template<class Fn>
 class RobSubstitution::AssocIterator: public IteratorCore<RobSubstitution*> {
 public:
-  AssocIterator(RobSubstitution* subst, Literal* l1, int l1Index, Literal* l2,
+  AssocIterator(RobSubstitution* subst, const Literal* l1, int l1Index, const Literal* l2,
       int l2Index) :
       _subst(subst), _l1(l1), _l1i(l1Index), _l2(l2), _l2i(l2Index),
       _state(FIRST), _used(true) {
@@ -788,9 +788,9 @@ private:
   };
 
   RobSubstitution* _subst;
-  Literal* _l1;
+  const Literal* _l1;
   int _l1i;
-  Literal* _l2;
+  const Literal* _l2;
   int _l2i;
   BacktrackData _bdataMain;
   BacktrackData _bdataEqAssoc;
@@ -805,8 +805,8 @@ private:
 };
 
 struct RobSubstitution::MatchingFn {
-  static bool associateEqualitySorts(RobSubstitution* subst, Literal* l1, int l1Index,
-      Literal* l2, int l2Index) {
+  static bool associateEqualitySorts(RobSubstitution* subst, const Literal* l1, int l1Index,
+      const Literal* l2, int l2Index) {
     /* Only in the case l1 is of the form X = Y ad l2 is of the form 
        t1 = t2 can the literals be matched without their sorts being matched */
     if(l1->isTwoVarEquality()){
@@ -817,8 +817,8 @@ struct RobSubstitution::MatchingFn {
     }
     return true;
   }
-  static bool associate(RobSubstitution* subst, Literal* l1, int l1Index,
-	  Literal* l2, int l2Index)
+  static bool associate(RobSubstitution* subst, const Literal* l1, int l1Index,
+	  const Literal* l2, int l2Index)
   { return subst->matchArgs(l1,l1Index,l2,l2Index); }
 
   static bool associate(RobSubstitution* subst, TermList t1, int t1Index,
@@ -828,8 +828,8 @@ struct RobSubstitution::MatchingFn {
 
 struct RobSubstitution::UnificationFn {
 
-  static bool associateEqualitySorts(RobSubstitution* subst, Literal* l1, int l1Index,
-      Literal* l2, int l2Index) {
+  static bool associateEqualitySorts(RobSubstitution* subst, const Literal* l1, int l1Index,
+      const Literal* l2, int l2Index) {
     if(l1->isEquality()) {
       ASS(l2->isEquality());
       TermList s1 = SortHelper::getEqualityArgumentSort(l1);
@@ -839,8 +839,8 @@ struct RobSubstitution::UnificationFn {
     return true;
   }
 
-  static bool associate(RobSubstitution* subst, Literal* l1, int l1Index,
-	  Literal* l2, int l2Index)
+  static bool associate(RobSubstitution* subst, const Literal* l1, int l1Index,
+	  const Literal* l2, int l2Index)
   { return subst->unifyArgs(l1,l1Index,l2,l2Index); }
 
   static bool associate(RobSubstitution* subst, TermList t1, int t1Index,

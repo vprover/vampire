@@ -34,57 +34,6 @@ namespace Inferences
 using namespace std;
 using namespace Lib;
 using namespace Kernel;
-/*
-struct IntToIntTermFn
-{
-  IntToIntTermFn(){}
-  Term* operator()(unsigned int i)
-  {
-    return theory->representConstant(IntegerConstantType(i));
-  }
-};
-struct IntToRatTermFn
-{
-  IntToRatTermFn(){}
-  Term* operator()(unsigned int i)
-  {
-    return theory->representConstant(RationalConstantType(i,1));
-  }
-};
-struct IntToRealTermFn
-{
-  IntToRealTermFn(){}
-  Term* operator()(unsigned int i)
-  {
-    return theory->representConstant(RealConstantType(RationalConstantType(i,1)));
-  }
-};
-
-struct InvertNumber
-{
-  InvertNumber();
-  unsigned operator()(unsigned int i){ return -i; }
-};
-
-void Instantiation::init(){
-    Set<Term*>* intSet = new Set<Term*>();
-    Set<Term*>* ratSet = new Set<Term*>();
-    Set<Term*>* realSet = new Set<Term*>();
-   
-
-    intSet->insertFromIterator(pvi(getMappingIterator(getRangeIterator(0u,10u),IntToIntTermFn())));
-    intSet->insertFromIterator(pvi(getMappingIterator(getMappingIterator(getRangeIterator(0u,10u),InvertNumber()),IntToIntTermFn())));
-    ratSet->insertFromIterator(pvi(getMappingIterator(getRangeIterator(0u,10u),IntToRatTermFn())));
-    ratSet->insertFromIterator(pvi(getMappingIterator(getMappingIterator(getRangeIterator(0u,10u),InvertNumber()),IntToRatTermFn())));
-    realSet->insertFromIterator(pvi(getMappingIterator(getRangeIterator(0u,10u),IntToRealTermFn())));
-    realSet->insertFromIterator(pvi(getMappingIterator(getMappingIterator(getRangeIterator(0u,10u),InvertNumber()),IntToRealTermFn())));
-
-    sorted_candidates.insert(Sorts::SRT_INTEGER,intSet);
-    sorted_candidates.insert(Sorts::SRT_RATIONAL,ratSet);
-    sorted_candidates.insert(Sorts::SRT_REAL,realSet);
-
-  }
-*/
 
 /**
  * Let's still store the per-sort constants from the problem
@@ -96,7 +45,7 @@ void Instantiation::registerClause(Clause* cl)
 
   //cout << "register " << cl->toString() << endl;
 
-  for (Literal* lit : cl->iterLits()) {
+  for (auto lit : cl->iterLits()) {
     SubtermIterator it(lit);
     while(it.hasNext()){
       TermList t = it.next();
@@ -104,11 +53,11 @@ void Instantiation::registerClause(Clause* cl)
         TermList sort;
         if(SortHelper::tryGetResultSort(t,sort)){
           if(sort==AtomicSort::defaultSort()) continue;
-          Set<Term*, FnvHash>* cans_check=0;
-          Stack<Term*>* cans=0;
+          Set<const Term*, FnvHash>* cans_check=0;
+          Stack<const Term*>* cans=0;
           if(sorted_candidates.isEmpty() || !sorted_candidates.find(sort,cans)){
-            cans_check = new Set<Term*, FnvHash>();
-            cans = new Stack<Term*>();
+            cans_check = new Set<const Term*, FnvHash>();
+            cans = new Stack<const Term*>();
             sorted_candidates.insert(sort,cans);
             sorted_candidates_check.insert(sort,cans_check);
           }
@@ -130,7 +79,7 @@ void Instantiation::registerClause(Clause* cl)
  * The idea is to find terms that will make a literal in the clause true or false
  *
  */
-void Instantiation::tryMakeLiteralFalse(Literal* lit, Stack<Substitution>& subs)
+void Instantiation::tryMakeLiteralFalse(const Literal* lit, Stack<Substitution>& subs)
 {
   if(theory->isInterpretedPredicate(lit->functor())){
     Interpretation itp = theory->interpretPredicate(lit);
@@ -138,9 +87,9 @@ void Instantiation::tryMakeLiteralFalse(Literal* lit, Stack<Substitution>& subs)
 
     //TODO, very limited consideration, expand
     if (itp == Theory::EQUAL || itp == Theory::INT_LESS || itp == Theory::RAT_LESS || itp == Theory::REAL_LESS) {
-      TermList* left = lit->nthArgument(0); TermList* right = lit->nthArgument(1);
+      auto left = lit->nthArgument(0); auto right = lit->nthArgument(1);
       unsigned var;
-      Term* t = 0;
+      const Term* t = 0;
       if(left->isVar() && !right->isVar()){
        t = right->term();
        var = left->var();
@@ -172,7 +121,7 @@ void Instantiation::tryMakeLiteralFalse(Literal* lit, Stack<Substitution>& subs)
   }
 }
 
-Term* Instantiation::tryGetDifferentValue(Term* t)
+const Term* Instantiation::tryGetDifferentValue(const Term* t)
 {
   TermList sort = SortHelper::getResultSort(t);
 
@@ -196,14 +145,14 @@ Term* Instantiation::tryGetDifferentValue(Term* t)
   return 0;
 }
 
-VirtualIterator<Term*> Instantiation::getCandidateTerms(Clause* cl, unsigned var,TermList sort)
+VirtualIterator<const Term*> Instantiation::getCandidateTerms(Clause* cl, unsigned var,TermList sort)
 {
-  Stack<Term*>* cans=0;
-  VirtualIterator<Term*> res = VirtualIterator<Term*>::getEmpty();
+  Stack<const Term*>* cans=0;
+  auto res = VirtualIterator<const Term*>::getEmpty();
   if(sorted_candidates.find(sort,cans) && cans->size()){
-    res = pvi(Stack<Term*>::Iterator(*cans));
+    res = pvi(Stack<const Term*>::Iterator(*cans));
   }
-  return res; 
+  return res;
 }
 
 class Instantiation::AllSubstitutionsIterator{
@@ -217,7 +166,7 @@ public:
 
     while(it.hasNext()){
        auto item = it.next();
-       DArray<Term*>* array = new DArray<Term*>();
+       auto array = new DArray<const Term*>();
        array->initFromIterator(ins->getCandidateTerms(cl,item.first,item.second));
        candidates.insert(item.first,array);
        current.insert(item.first,0);
@@ -235,7 +184,7 @@ public:
     VirtualIterator<unsigned> vs = candidates.domain(); 
     while(vs.hasNext()){
       unsigned v = vs.next();
-      DArray<Term*>* cans;
+      DArray<const Term*>* cans;
       if(candidates.find(v,cans) && cans->size()!=0){
         unsigned at = current.get(v);
         sub.bindUnbound(v,(* cans)[at]);
@@ -257,7 +206,7 @@ public:
   }
 
 private:
-  DHMap<unsigned,DArray<Term*>*, FnvHash, IdentityHash> candidates;
+  DHMap<unsigned,DArray<const Term*>*, FnvHash, IdentityHash> candidates;
   DHMap<unsigned,unsigned, FnvHash, IdentityHash> current;
   VirtualIterator<unsigned> variables;
   unsigned currently;
@@ -269,8 +218,8 @@ struct Instantiation::ResultFn
   ResultFn(Clause* cl) : _cl(cl) {}
   Clause* operator()(Substitution sub)
   {
-    RStack<Literal*> resLits;
-    for(Literal* curr : _cl->iterLits()){
+    RStack<const Literal*> resLits;
+    for(auto curr : _cl->iterLits()){
       resLits->push(SubstHelper::apply(curr,sub));
     }
 
@@ -286,7 +235,7 @@ ClauseIterator Instantiation::generateClauses(Clause* premise)
 
   Stack<Substitution> subs;
   for(unsigned i=0;i<premise->length();i++){
-    Literal* lit = (*premise)[i];
+    auto lit = (*premise)[i];
     tryMakeLiteralFalse(lit,subs);
   }
 

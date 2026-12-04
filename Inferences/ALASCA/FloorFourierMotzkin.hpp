@@ -60,7 +60,7 @@ struct FloorFourierMotzkinConf
           prem1, varBank1,
           NumTraits::constant(1),
           NumTraits::constantTl(0),
-          iterItems<Literal*>(),
+          iterItems<const Literal*>(),
           uwa,
           [&](auto lits){
              return Clause::fromIterator(

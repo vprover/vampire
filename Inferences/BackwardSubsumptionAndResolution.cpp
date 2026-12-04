@@ -78,7 +78,7 @@ void BackwardSubsumptionAndResolution<higherOrder>::perform(Clause *cl,
   // cl is a unit clause and will subsume all clauses that contain its literal
   // and will be resolved with all clauses that contain its negation
   if (cl->length() == 1) {
-    Literal *lit = (*cl)[0];
+    auto lit = (*cl)[0];
     // Check for the subsumptions
     if (_subsumption) {
       /***************************************************/
@@ -133,10 +133,10 @@ void BackwardSubsumptionAndResolution<higherOrder>::perform(Clause *cl,
   // for both subsumption and subsumption resolution.
   // For now, the least matchable literal is the heaviest literal in the clause. But this heuristic
   // could probably be improved.
-  Literal* lit = (*cl)[0];
+  auto lit = (*cl)[0];
   unsigned lmVal = lit->weight();
   for(unsigned i = 1; i < cl->length(); i++) {
-    Literal* curr = (*cl)[i];
+    auto curr = (*cl)[i];
     unsigned currVal = curr->weight();
     if(currVal > lmVal) {
       lit = curr;

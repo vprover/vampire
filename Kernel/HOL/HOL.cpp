@@ -514,7 +514,7 @@ TermList HOL::createGeneralBinding(TermList head, const TermStack& sorts, unsign
   return surround ? create::surroundWithLambdas(res, sorts) : res;
 }
 
-TermStack HOL::getAbstractionTerms(Literal* lit)
+TermStack HOL::getAbstractionTerms(const Literal* lit)
 {
   auto [lhs, rhs] = lit->eqArgs();
   TermList eqSort = SortHelper::getEqualityArgumentSort(lit);

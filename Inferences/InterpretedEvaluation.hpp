@@ -33,7 +33,7 @@ public:
 
   Clause* simplify(Clause* cl) override;
 private:
-  bool simplifyLiteral(Literal* lit, bool& constant, Literal*& res, bool& constantTrue);
+  bool simplifyLiteral(const Literal* lit, bool& constant, const Literal*& res, bool& constantTrue);
 
   InterpretedLiteralEvaluator* _simpl;
 };

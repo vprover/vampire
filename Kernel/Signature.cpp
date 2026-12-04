@@ -571,7 +571,7 @@ unsigned Signature::getDeBruijnIndex(int index) {
   return fun;
 }
 
-void Signature::incrementFormulaCount(Term* t){
+void Signature::incrementFormulaCount(const Term* t){
   ASS(SortHelper::getResultSort(t) == AtomicSort::boolSort());
 
   if(_formulaCounts.find(t)){
@@ -584,7 +584,7 @@ void Signature::incrementFormulaCount(Term* t){
   }
 }
 
-void Signature::decrementFormulaCount(Term* t){
+void Signature::decrementFormulaCount(const Term* t){
   ASS(SortHelper::getResultSort(t) == AtomicSort::boolSort());
 
   ASS(_formulaCounts.find(t))
@@ -594,14 +594,14 @@ void Signature::decrementFormulaCount(Term* t){
   }
 }
 
-void Signature::formulaNamed(Term* t){
+void Signature::formulaNamed(const Term* t){
   ASS(SortHelper::getResultSort(t) == AtomicSort::boolSort());
 
   ASS(_formulaCounts.find(t));
   _formulaCounts.set(t, -1);
 }
 
-unsigned Signature::formulaCount(Term* t){
+unsigned Signature::formulaCount(const Term* t){
   if(_formulaCounts.find(t)){
     return _formulaCounts.get(t);
   }
@@ -866,7 +866,7 @@ unsigned Signature::getDistinctPredicate(unsigned arity, TermList sort)
   return result;
 }
 
-bool Signature::isDistinctLiteral(Literal* l)
+bool Signature::isDistinctLiteral(const Literal* l)
 {
   return !l->isEquality() && env.signature->getPredicate(l->functor())->distinctPred();
 }

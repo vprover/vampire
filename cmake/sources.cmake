@@ -12,7 +12,6 @@ set(TESTING_SOURCES
     Test/SimplificationTester.hpp
     Test/SyntaxSugar.cpp
     Test/SyntaxSugar.hpp
-    Test/TermIndexTester.hpp
     Test/TestUtils.cpp
     Test/TestUtils.hpp
     Test/UnitTesting.cpp

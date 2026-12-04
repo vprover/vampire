@@ -142,7 +142,7 @@ TEST_FUN(complete_proof_step_owns_nested_fragments)
   ASS_EQ(second.str(), expected);
 }
 
-static std::string printSplittingComponent(Stack<Lit> literals, Literal* nameLiteral)
+static std::string printSplittingComponent(Stack<Lit> literals, const Literal* nameLiteral)
 {
   auto component = clause(literals,
       NonspecificInference0(GoalAffinity::AXIOM, InferenceRule::GENERAL_SPLITTING_COMPONENT));
@@ -164,7 +164,7 @@ TEST_FUN(single_literal_splitting_definition)
   DECL_DEFAULT_VARS
   DECL_PRED(p, {sort})
   DECL_PRED(name, {sort})
-  Literal* namingLiteral = name(x);
+  auto namingLiteral = name(x);
   auto output = printSplittingComponent({p(x), namingLiteral}, namingLiteral);
   ASS(output.find("(! [X0] : (p(X0) <=> ~name(X0)))") != std::string::npos);
 }
@@ -177,7 +177,7 @@ TEST_FUN(splitting_definition_without_shared_variables)
   DECL_DEFAULT_VARS
   DECL_PRED(p, {sort})
   DECL_PRED(name, {})
-  Literal* namingLiteral = name();
+  auto namingLiteral = name();
   auto output = printSplittingComponent({p(x), namingLiteral}, namingLiteral);
   ASS(output.find("(! [X0] : p(X0)) <=> ~name") != std::string::npos);
 }
@@ -192,7 +192,7 @@ TEST_FUN(splitting_definition_preserves_literal_order_and_sorts_unique_variables
   DECL_PRED(p, {sort})
   DECL_PRED(r, {sort, sort})
   DECL_PRED(name, {sort, sort})
-  Literal* namingLiteral = name(x, y);
+  auto namingLiteral = name(x, y);
   auto output = printSplittingComponent({r(x, z), p(y), r(x, z), namingLiteral}, namingLiteral);
   ASS(output.find("(! [X0,X1] : ((! [X2] : (r(X0,X2) | p(X1) | r(X0,X2))) <=> ~name(X0,X1)))")
       != std::string::npos);

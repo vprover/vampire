@@ -37,20 +37,20 @@ namespace Kernel {
 class LiteralByMatchability
 {
   private:
-    Literal* m_lit;
+    const Literal* m_lit;
     unsigned m_val;
 
   public:
-    LiteralByMatchability(Literal* lit)
+    LiteralByMatchability(const Literal* lit)
       : m_lit(lit), m_val(computeRating(lit))
     { }
 
-    static unsigned computeRating(Literal* lit)
+    static unsigned computeRating(const Literal* lit)
     {
       return lit->weight() - lit->getDistinctVars();
     }
 
-    Literal* lit() const { return m_lit; }
+    const Literal* lit() const { return m_lit; }
 
     bool operator<(LiteralByMatchability const& other) const
     {

@@ -2215,10 +2215,10 @@ void TPTP::endTheoryFunction() {
   unsigned arity = Theory::getArity(itp);
 
   if (Theory::isFunction(itp)) {
-    Term* term = Term::create(symbol, arity, args);
+    auto term = Term::create(symbol, arity, args);
     _termLists.push(TermList(term));
   } else {
-    Literal* literal = Literal::create(symbol, arity, true, args);
+    auto literal = Literal::create(symbol, arity, true, args);
     _formulas.push(new AtomicFormula(literal));
     _states.push(END_FORMULA_INSIDE_TERM);
   }
@@ -2955,7 +2955,7 @@ void TPTP::endLet()
       }
       vars = varList;
     }
-    Term* lhs;
+    const Term* lhs;
     if (isPredicate) {
       // symbol is a predicate number, so it cannot go through Term::create.
       // Wrap it as a formula to preserve the term-formula boundary, the same
@@ -3360,7 +3360,7 @@ void TPTP::endEquality()
     );
   }
 
-  Literal* l = createEquality(_bools.pop(),lhs,rhs);
+  auto l = createEquality(_bools.pop(),lhs,rhs);
   _formulas.push(new AtomicFormula(l, lhs != l->termArg(0)));
   _lastPushed = FORM;
 } // endEquality
@@ -3393,7 +3393,7 @@ void TPTP::midEquality()
  * @since 21/07/2011 Manchester
  * @since 03/05/2013 Train Manchester-London, bug fix
  */
-Literal* TPTP::createEquality(bool polarity,TermList& lhs,TermList& rhs)
+const Literal* TPTP::createEquality(bool polarity,TermList& lhs,TermList& rhs)
 {
   TermList sort;
   if (lhs.isVar()) {
@@ -3436,7 +3436,7 @@ Formula* TPTP::createPredicateApplication(std::string name, unsigned arity)
   if (pred == -1) { // equality
     TermList rhs = _termLists.pop();
     TermList lhs = _termLists.pop();
-    Literal *l = createEquality(true,lhs,rhs); //TODO equality sort?
+    auto l = createEquality(true,lhs,rhs); //TODO equality sort?
     return new AtomicFormula(l, lhs != l->termArg(0));
   }
   if (pred == -2){ // distinct
@@ -3658,8 +3658,8 @@ void TPTP::endFormula()
     // This gets rid of the annoying step in proof output where ~(L) is flattened to (~L)
     if(f->connective()==LITERAL){
       auto af = static_cast<AtomicFormula*>(f);
-      Literal* oldLit = af->literal();
-      Literal* newLit = Literal::create(oldLit,!oldLit->polarity());
+      auto oldLit = af->literal();
+      auto newLit = Literal::create(oldLit,!oldLit->polarity());
       _formulas.push(new AtomicFormula(newLit, af->flipForPrinting));
     }
     else{
@@ -3989,7 +3989,7 @@ void TPTP::endFof()
     }
     // convert the input formula body to a clause
     Stack<Formula*> forms;
-    Stack<Literal*> lits;
+    LiteralStack lits;
     Formula* g = nullptr;
     forms.push(body);
     bool needsFlipDocumenting = false;
@@ -4018,7 +4018,7 @@ void TPTP::endFof()
         }
         auto af = static_cast<AtomicFormula*>(g);
         needsFlipDocumenting = needsFlipDocumenting || af->flipForPrinting;
-        Literal* l = af->literal();
+        auto l = af->literal();
         lits.push(positive ? l : Literal::complementaryLiteral(l));
       }
       break;

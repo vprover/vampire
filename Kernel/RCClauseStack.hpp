@@ -116,10 +116,10 @@ public:
 
   bool find(Clause* cl) const
   {
-    Iterator it(const_cast<RCClauseStack&>(*this));
+    Iterator it(*this);
     while(it.hasNext()) {
       if(it.next()==cl) {
-	return true;
+        return true;
       }
     }
     return false;

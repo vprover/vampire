@@ -50,8 +50,8 @@ public:
     return true;
   }
 
-  bool redundancyCheckNeededForPremise(Clause* rwCl, Literal* rwLit, TermList rwTerm) const;
-  bool isPremiseRedundant(Clause* rwCl, Literal* rwLit, TermList rwTerm, TermList tgtTerm,
+  bool redundancyCheckNeededForPremise(Clause* rwCl, const Literal* rwLit, TermList rwTerm) const;
+  bool isPremiseRedundant(Clause* rwCl, const Literal* rwLit, TermList rwTerm, TermList tgtTerm,
     Clause* eqCl, TermList eqLHS, const SubstApplicator* applicator) const;
 
 private:

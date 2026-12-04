@@ -63,7 +63,7 @@ class BackwardSubsumptionDemodulation
     const Options::LiteralComparisonMode _literalComparisonMode;
     const unsigned _backwardSubsumptionDemodulationMaxMatches;
 
-    void performWithQueryLit(Clause* premise, Literal* candidateQueryLit, std::vector<BwSimplificationRecord>& simplifications);
+    void performWithQueryLit(Clause* premise, const Literal* candidateQueryLit, std::vector<BwSimplificationRecord>& simplifications);
     bool simplifyCandidate(Clause* sideCl, Clause* mainCl, std::vector<BwSimplificationRecord>& simplifications);
     bool rewriteCandidate(Clause* sideCl, Clause* mainCl, MLMatcherSD const& matcher, Clause*& replacement);
 };

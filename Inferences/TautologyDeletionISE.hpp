@@ -27,8 +27,8 @@ class TautologyDeletionISE
 public:
   Clause* simplify(Clause* cl) override;
 private:
-  int compare(Literal* l1,Literal* l2);
-  void sort(Literal** lits,int to);
+  int compare(const Literal* l1,const Literal* l2);
+  void sort(const Literal** lits,int to);
 };
 
 };

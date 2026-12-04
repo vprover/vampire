@@ -135,7 +135,7 @@ public:
    * This function can handle special terms.
    */
   template<class Applicator>
-  static Term* apply(Term* t, Applicator& applicator)
+  static const Term* apply(const Term* t, Applicator& applicator)
   {
     return applyImpl<false,Applicator>(t, applicator);
   }
@@ -151,9 +151,9 @@ public:
    * This function can handle special terms.
    */
   template<class Applicator>
-  static Literal* apply(Literal* lit, Applicator& applicator)
+  static const Literal* apply(const Literal* lit, Applicator& applicator)
   {
-    Literal* subbedLit = static_cast<Literal*>(apply(static_cast<Term*>(lit),applicator));
+    auto subbedLit = static_cast<const Literal*>(apply(static_cast<const Term*>(lit),applicator));
     if(subbedLit->isTwoVarEquality()){ //either nothing's changed or variant
       TermList sort = lit->twoVarEqSort();
       TermList newSort = apply(sort, applicator);
@@ -196,7 +196,7 @@ public:
 
 private:
   template<bool ProcessSpecVars, class Applicator>
-  static Term* applyImpl(Term* t, Applicator& applicator);
+  static const Term* applyImpl(const Term* t, Applicator& applicator);
   template<bool ProcessSpecVars, class Applicator>
   static TermList applyImpl(TermList t, Applicator& applicator);
   template<bool ProcessSpecVars, class Applicator>
@@ -290,12 +290,12 @@ TermList SubstHelper::applyImpl(TermList trm, Applicator& applicator)
  * This function can handle the substitution of sorts.
  */
 template<bool ProcessSpecVars, class Applicator>
-Term* SubstHelper::applyImpl(Term* trm, Applicator& applicator)
+const Term* SubstHelper::applyImpl(const Term* trm, Applicator& applicator)
 {
   using namespace SubstHelper_Aux;
 
   if(trm->isSpecial()) {
-    Term::SpecialTermData* sd = trm->getSpecialData();
+    auto sd = trm->getSpecialData();
     switch(trm->specialFunctor()) {
     case SpecialFunctor::ITE:
       return Term::createITE(
@@ -329,14 +329,14 @@ Term* SubstHelper::applyImpl(Term* trm, Applicator& applicator)
     ASSERTION_VIOLATION;
   }
 
-  Scratch<std::tuple<Stack<TermList*>, Stack<Term*>, Stack<bool>, Stack<TermList>>> stacks;
+  Scratch<std::tuple<Stack<const TermList*>, Stack<const Term*>, Stack<bool>, Stack<TermList>>> stacks;
   auto& [toDo, terms, modified, args] = *stacks;
 
   modified.push(false);
   toDo.push(trm->args());
 
   for(;;) {
-    TermList* tt=toDo.pop();
+    auto tt=toDo.pop();
     if(tt->isEmpty()) {
       if(terms.isEmpty()) {
         //we're done, args stack contains modified arguments
@@ -344,7 +344,7 @@ Term* SubstHelper::applyImpl(Term* trm, Applicator& applicator)
         ASS(toDo.isEmpty());
         break;
       }
-      Term* orig=terms.pop();
+      auto orig=terms.pop();
       if(!modified.pop()) {
         args.truncate(args.length() - orig->arity());
         args.push(TermList(orig));
@@ -355,9 +355,9 @@ Term* SubstHelper::applyImpl(Term* trm, Applicator& applicator)
       //&top()-2, etc...
       TermList* argLst = args.end() - orig->arity();
 
-      Term* newTrm;
+      const Term* newTrm;
       if(orig->isSort()){
-        newTrm=AtomicSort::create(static_cast<AtomicSort*>(orig), argLst);
+        newTrm=AtomicSort::create(static_cast<const AtomicSort*>(orig), argLst);
       } else {
         newTrm=Term::create(orig,argLst);
       }
@@ -391,7 +391,7 @@ Term* SubstHelper::applyImpl(Term* trm, Applicator& applicator)
       args.push(tl);
       continue;
     }
-    Term* t = tl.term();
+    auto t = tl.term();
     if(t->isSpecial()) {
       //we handle specal terms at the top level of this function
       args.push(TermList(applyImpl<ProcessSpecVars>(t, applicator)));
@@ -406,7 +406,7 @@ Term* SubstHelper::applyImpl(Term* trm, Applicator& applicator)
   ASS_EQ(modified.length(),1);
   ASS_EQ(args.length(),trm->arity());
 
-  Term* result;
+  const Term* result;
   if(!modified.pop()) {
     result=trm;
   }
@@ -417,10 +417,9 @@ Term* SubstHelper::applyImpl(Term* trm, Applicator& applicator)
     TermList* argLst = args.end() - trm->arity();
     ASS_EQ(args.size(), trm->arity());
     if(trm->isLiteral()) {
-      Literal* lit = static_cast<Literal*>(trm);
-      result=Literal::create(lit,argLst);
+      result=Literal::create(static_cast<const Literal*>(trm),argLst);
     } else if(trm->isSort()){
-      result=AtomicSort::create(static_cast<AtomicSort*>(trm),argLst);
+      result=AtomicSort::create(static_cast<const AtomicSort*>(trm),argLst);
     } else {
       result=Term::create(trm,argLst);
     }
@@ -450,7 +449,7 @@ Formula* SubstHelper::applyImpl(Formula* f, Applicator& applicator)
   switch (f->connective()) {
   case LITERAL:
   {
-    Literal* lit = static_cast<Literal*>(applyImpl<ProcessSpecVars>(f->literal(), applicator));
+    auto lit = static_cast<const Literal*>(applyImpl<ProcessSpecVars>(f->literal(), applicator));
     return lit == f->literal() ? f : new AtomicFormula(lit);
   }
 

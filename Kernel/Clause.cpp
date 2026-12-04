@@ -55,7 +55,7 @@ bool Clause::_auxInUse = false;
 #endif
 
 /** New clause */
-Clause::Clause(Literal* const* lits, unsigned length, Inference inf)
+Clause::Clause(const Literal* const* lits, unsigned length, Inference inf)
   : Unit(Unit::CLAUSE, std::move(inf)),
     _length(length),
     _color(COLOR_INVALID),
@@ -130,7 +130,7 @@ Clause* Clause::fromClause(Clause* c)
   return res;
 }
 
-Clause* Clause::fromStackKeepingOrientation(const Stack<Literal*>& lits, const Inference& inf,
+Clause* Clause::fromStackKeepingOrientation(const LiteralStack& lits, const Inference& inf,
                                             Formula* written, Unit*& origin)
 {
   if (!written) {
@@ -145,9 +145,9 @@ Clause* Clause::fromStackKeepingOrientation(const Stack<Literal*>& lits, const I
 Clause* Clause::definitionKeepingOrientation(TermList lhs, TermList rhs, TermList sort,
                                              const Inference& inf, Unit*& origin)
 {
-  Literal* eq = Literal::createEquality(true, lhs, rhs, sort);
+  auto eq = Literal::createEquality(true, lhs, rhs, sort);
   Formula* written = eq->termArg(0) == lhs ? nullptr : new AtomicFormula(eq, /*flipForPrinting=*/true);
-  return fromStackKeepingOrientation(Stack<Literal*>{eq}, inf, written, origin);
+  return fromStackKeepingOrientation(LiteralStack{eq}, inf, written, origin);
 }
 
 const Inference& Clause::originalInference() const
@@ -264,7 +264,7 @@ bool Clause::isPropositional()
 bool Clause::isHorn()
 {
   bool posFound=false;
-  for (Literal* l : iterLits()) {
+  for (auto l : iterLits()) {
     if (l->isPositive()) {
       if (posFound) {
         return false;
@@ -376,7 +376,7 @@ std::string Clause::toString() const
   std::string quantifier = "";
   if(env.options->proofExtra() != Options::ProofExtra::OFF){
     DHMap<unsigned,TermList, FnvHash, IdentityHash> varSortMap;
-    SortHelper::collectVariableSorts(const_cast<Clause*>(this),varSortMap);
+    SortHelper::collectVariableSorts(this,varSortMap);
     auto vars = Stack<unsigned>::fromIterator(varSortMap.domain());
     vars.sort();
     unsigned numVars = vars.size();
@@ -529,7 +529,7 @@ unsigned Clause::splitWeight() const
 
 unsigned Clause::getNumeralWeight() const {
   unsigned res = 0;
-  for (Literal* lit : iterLits()) {
+  for (auto lit : iterLits()) {
     if (!lit->hasInterpretedConstants()) {
       continue;
     }
@@ -578,7 +578,7 @@ unsigned Clause::getNumeralWeight() const {
 
 /** Whether the type arguments of @b t count in the first-order-like weight:
  * those of signature symbols do, those added by the higher-order encoding do not. */
-static bool hasSignatureTypeArgs(Term *t)
+static bool hasSignatureTypeArgs(const Term *t)
 {
   if (t->isLiteral()) {
     return true; // equality is handled by the caller
@@ -597,7 +597,7 @@ static bool isRigidHead(TermList head)
 
 unsigned Clause::foLikeWeight() const
 {
-  auto typeArgsWeight = [](Term *t) {
+  auto typeArgsWeight = [](const Term *t) {
     unsigned w = 0;
     if (hasSignatureTypeArgs(t)) {
       for (unsigned i = 0; i < t->numTypeArguments(); i++) {
@@ -609,7 +609,7 @@ unsigned Clause::foLikeWeight() const
 
   unsigned result = 0;
   Recycled<Stack<TermList>> todo;
-  for (Literal *lit : iterLits()) {
+  for (auto lit : iterLits()) {
     if (lit->isTwoVarEquality()) {
       result += 3; // the equality and its two variables
       continue;
@@ -626,7 +626,7 @@ unsigned Clause::foLikeWeight() const
         result += 1;
         continue;
       }
-      Term *trm = t.term();
+      auto trm = t.term();
       if (trm->isSpecial()) {
         ASS(false) // not expected after clausification; fall back to the ordinary weight
         result += trm->weight();
@@ -642,7 +642,7 @@ unsigned Clause::foLikeWeight() const
       unsigned spineLength = 0;
       TermList head = t;
       while (head.isTerm() && head.term()->isApplication()) {
-        Term *node = head.term();
+        auto node = head.term();
         result += typeArgsWeight(node);
         todo->push(node->termArg(1));
         spineLength++;
@@ -703,7 +703,7 @@ void Clause::collectVars(DHSet<unsigned, FnvHash, IdentityHash>& acc)
 template<class VarIt>
 void Clause::collectVars2(DHSet<unsigned, FnvHash, IdentityHash>& acc)
 {
-  for (Literal* lit : iterLits()) {
+  for (auto lit : iterLits()) {
     VarIt vit(lit);
     while (vit.hasNext()) {
       TermList var = vit.next();
@@ -726,7 +726,7 @@ unsigned Clause::maxVar()
   // a plain scan: a maximum does not care about repetitions, so there is no point
   // paying for the deduplication (and materialisation) getVariableIterator does
   unsigned max = 0;
-  for (Literal* lit : iterLits()) {
+  for (auto lit : iterLits()) {
     VariableIterator vit(lit);
     while (vit.hasNext()) {
       TermList var = vit.next();
@@ -742,7 +742,7 @@ unsigned Clause::numPositiveLiterals()
   unsigned count = 0;
   for (unsigned i = 0; i < _length; i++)
   {
-    Literal *lit = (*this)[i];
+    auto lit = (*this)[i];
     if (lit->isPositive())
     {
       count++;
@@ -756,7 +756,7 @@ unsigned Clause::numPositiveLiterals()
  *
  * @b lit has to be present in the clause
  */
-unsigned Clause::getLiteralPosition(Literal* lit)
+unsigned Clause::getLiteralPosition(const Literal* lit)
 {
   switch(length()) {
   case 1:
@@ -784,7 +784,7 @@ unsigned Clause::getLiteralPosition(Literal* lit)
 #endif
   default:
     if (!_literalPositions) {
-      _literalPositions=new InverseLookup<Literal, FnvHash, PtrIdentityHash>(literals(),length());
+      _literalPositions=new InverseLookup<const Literal, FnvHash, PtrIdentityHash>(literals(),length());
     }
     return static_cast<unsigned>(_literalPositions->get(lit));
   }
@@ -802,7 +802,7 @@ void Clause::notifyLiteralReorder()
   }
 }
 
-bool Clause::contains(Literal* lit)
+bool Clause::contains(const Literal* lit)
 {
   for (int i = _length-1; i >= 0; i--) {
     if (literals()[i]==lit) {
@@ -812,7 +812,7 @@ bool Clause::contains(Literal* lit)
   return false;
 }
 
-Literal* Clause::getAnswerLiteral() {
+const Literal* Clause::getAnswerLiteral() {
   for (unsigned i = 0; i < _length; ++i) {
     if (literals()[i]->isAnswerLiteral()) {
       return literals()[i];

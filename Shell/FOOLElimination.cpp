@@ -89,9 +89,7 @@ bool FOOLElimination::needsElimination(FormulaUnit* unit)
    * whereas Property::_hasFOOL must be set to true.
    */
 
-  SubformulaIterator sfi(unit->formula());
-  while(sfi.hasNext()) {
-    Formula* formula = sfi.next();
+  for (const auto& formula : iterTraits(SubformulaIterator(unit->formula()))) {
     switch (formula->connective()) {
       case LITERAL:
         if (!formula->literal()->shared()) {
@@ -171,7 +169,7 @@ FormulaUnit* FOOLElimination::apply(FormulaUnit* unit) {
   // non-prenex type quantifiers, so we simply override this decision for them
   if (env.higherOrder() && proxify) {
     auto qf = Formula::removeUniversalTypePrenex(formula);
-    if (iterTraits(vi(new SubformulaIterator(qf))).any([](Formula* f) {
+    if (iterTraits(vi(new SubformulaIterator(qf))).any([](const Formula* f) {
       // quantified formulas with any type variable
       // TODO remove leading forall block as in HOL::convert::toNameless
       return (f->connective() == FORALL || f->connective() == EXISTS) &&
@@ -228,7 +226,7 @@ Formula* FOOLElimination::convertToProxified(Formula* formula) {
 Formula* FOOLElimination::process(Formula* formula) {
   switch (formula->connective()) {
     case LITERAL: {
-      Literal* literal = formula->literal();
+      auto literal = formula->literal();
 
       /**
        * Processing of a literal simply propagates processing to its arguments,
@@ -308,7 +306,7 @@ Formula* FOOLElimination::process(Formula* formula) {
 
         bool polarity = formula->connective() == IFF;
 
-        Literal* equality = Literal::createEquality(polarity, process(lhsTerm), process(rhsTerm), AtomicSort::boolSort());
+        auto equality = Literal::createEquality(polarity, process(lhsTerm), process(rhsTerm), AtomicSort::boolSort());
         Formula* processedFormula = new AtomicFormula(equality);
 
         if (env.options->showPreprocessing()) {
@@ -457,15 +455,15 @@ Formula* FOOLElimination::processAsFormula(TermList terms) {
  * and depending on its value (TERM_CONTEXT or FORMULA_CONTEXT) writes the
  * result to termResult or formulaResult, respectively.
  *
- * Returns TermList rather than Term* to cover the situation when $let-term
+ * Returns TermList rather than const Term* to cover the situation when $let-term
  * with a variable body is processed. That way, the result would be just the
- * variable, and we cannot put it inside Term*.
+ * variable, and we cannot put it inside const Term*.
  *
  * Note that process() is called recursively on all the subterms of the given
  * term. That way, every definition that is put into _defs doesn't have FOOL
  * subterms and we don't have to further process it.
  */
-void FOOLElimination::process(Term* term, Context context, TermList& termResult, Formula*& formulaResult) {
+void FOOLElimination::process(const Term* term, Context context, TermList& termResult, Formula*& formulaResult) {
   // collect free variables of the term and their sorts
   // WARNING, this list is leaked in all cases. Sometimes,
   // it becomes the quantified variables of a formula,
@@ -499,7 +497,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 
     TermList processedTerm;
     if(term->isSort()){
-      processedTerm = TermList(AtomicSort::create(static_cast<AtomicSort*>(term), arguments.begin()));
+      processedTerm = TermList(AtomicSort::create(static_cast<const AtomicSort*>(term), arguments.begin()));
     } else {
       processedTerm = TermList(Term::create(term, arguments.begin()));
     }
@@ -528,7 +526,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
      * defined symbol in it are replaced with the fresh one.
      */
 
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
 
     switch (term->specialFunctor()) {
       case SpecialFunctor::ITE: {
@@ -658,7 +656,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
         ASS(env.signature->isDefPred(blit->functor()));
         ASS(blit->termArg(0).isTerm());
 
-        auto bindingLhs = blit->termArg(0).term();
+        const Term* bindingLhs = blit->termArg(0).term();
         auto bindingRhs = blit->termArg(1);
 
         if (Theory::isTupleConstructor(bindingLhs)) {
@@ -691,7 +689,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
           TermList letBody = term->termArg(0); // deliberately unprocessed here
 
           TermStack componentBindings; // the right hand sides for c1,...,cn
-          Term* tupleName = nullptr;   // the fresh g, in the second case below
+          const Term* tupleName = nullptr;   // the fresh g, in the second case below
 
           if (bindingRhs.isTerm() && Theory::isTupleConstructor(bindingRhs.term())) {
             ASS_EQ(bindingRhs.term()->numTermArguments(), tupleArity);
@@ -830,7 +828,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 
         buildApplication(freshSymbol, bindingContext, args, freshFunctionApplication, freshPredicateApplication);
 
-        Term* freshApplication = bindingContext == FORMULA_CONTEXT ? freshPredicateApplication->literal() :
+        auto freshApplication = bindingContext == FORMULA_CONTEXT ? freshPredicateApplication->literal() :
                                                                      freshFunctionApplication.term();
 
         // build g(A1, ..., Am, B1, ..., Bj,X1, ..., Xn, Y1, ..., Yk) == s
@@ -1068,9 +1066,9 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 }
 
 /**
- * A shortcut of process(Term*, context) for TERM_CONTEXT.
+ * A shortcut of process(const Term*, context) for TERM_CONTEXT.
  */
-TermList FOOLElimination::process(Term* term) {
+TermList FOOLElimination::process(const Term* term) {
   TermList termList;
   Formula* dummy;
 
@@ -1080,9 +1078,9 @@ TermList FOOLElimination::process(Term* term) {
 }
 
 /**
- * A shortcut of process(Term*, context) for FORMULA_CONTEXT.
+ * A shortcut of process(const Term*, context) for FORMULA_CONTEXT.
  */
-Formula* FOOLElimination::processAsFormula(Term* term) {
+Formula* FOOLElimination::processAsFormula(const Term* term) {
   Formula* formula = nullptr;
   TermList dummy;
 
@@ -1168,7 +1166,7 @@ void FOOLElimination::addDefinition(FormulaUnit* def) {
 
 Formula* FOOLElimination::toEquality(TermList booleanTerm) {
   TermList truth(Term::foolTrue());
-  Literal* equality = Literal::createEquality(true, booleanTerm, truth, AtomicSort::boolSort());
+  auto equality = Literal::createEquality(true, booleanTerm, truth, AtomicSort::boolSort());
   return new AtomicFormula(equality);
 }
 

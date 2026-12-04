@@ -414,7 +414,7 @@ bool isGreaterSymmetric(const KBO& ord, TermList t1, TermList t2) {
     && ord.compareUnidirectional(AppliedTerm(t2),AppliedTerm(t1))!=Ordering::GREATER;
 }
 
-bool isGreaterSymmetricPred(const KBO& ord, Literal* l1, Literal* l2) {
+bool isGreaterSymmetricPred(const KBO& ord, const Literal* l1, const Literal* l2) {
   return ord.compare(l1,l2)==Ordering::GREATER && ord.compare(l2,l1)==Ordering::LESS;
 }
 

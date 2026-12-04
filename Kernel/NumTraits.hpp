@@ -112,12 +112,12 @@ struct NumTraits;
     { return theory->isInterpretedPredicate(f, name ## I); }                              \
                                                                                           \
     template<class F>                                                                     \
-    static auto if ## Name(Literal* t, F fun) {                                           \
+    static auto if ## Name(const Literal* t, F fun) {                                     \
       return someIf(is ## Name(t->functor()),                                             \
           [&]() { return fun(t->isPositive(), FOR_ARITY_RANGE(arity)(t->termArg)); });    \
     }                                                                                     \
                                                                                           \
-    static Literal* name(bool polarity, IMPL_NUM_TRAITS__ARG_DECL(TermList, arity)) {     \
+    static const Literal* name(bool polarity, IMPL_NUM_TRAITS__ARG_DECL(TermList, arity)){\
       return Literal::create(                                                             \
                   name##F(),                                                              \
                   polarity,                                                               \
@@ -132,14 +132,14 @@ struct NumTraits;
     static bool is ## Name(unsigned f)                                                    \
     { return theory->isInterpretedFunction(f, name ## I); }                               \
                                                                                           \
-    static bool is ## Name(Term* t)                                                       \
+    static bool is ## Name(const Term* t)                                                 \
     { return is ## Name(t->functor()); }                                                  \
                                                                                           \
     static bool is ## Name(TermList t)                                                    \
     { return t.isTerm() && is ## Name(t.term()); }                                        \
                                                                                           \
     template<class F>                                                                     \
-    static auto if ## Name(Term* t, F fun) {                                              \
+    static auto if ## Name(const Term* t, F fun) {                                        \
       return someIf(is ## Name(t->functor()),                                             \
           [&]() { return fun(FOR_ARITY_RANGE(arity)(t->termArg)); });                     \
     }                                                                                     \
@@ -159,8 +159,8 @@ struct NumTraits;
     static ConstantType name ## C() {                                                     \
       return ConstantType(value);                                                         \
     }                                                                                     \
-    static Term* name ## T() {                                                            \
-      static Term* trm = theory->representConstant(name ## C());                          \
+    static const Term* name ## T() {                                                      \
+      static auto trm = theory->representConstant(name ## C());                           \
       return trm;                                                                         \
     }                                                                                     \
     static unsigned name ## F() {                                                         \
@@ -227,20 +227,20 @@ struct NumTraits;
       }                                                                                   \
     };                                                                                    \
                                                                                           \
-    static bool isEq(bool positive, Literal* lit)                                         \
+    static bool isEq(bool positive, const Literal* lit)                                   \
     { return (lit->isPositive() == positive)                                              \
           && lit->isEquality()                                                            \
           && (lit->eqArgSort() == sort());  }                                             \
                                                                                           \
-    static bool isPosEq(Literal* lit) { return isEq(true , lit); }                        \
-    static bool isNegEq(Literal* lit) { return isEq(false, lit); }                        \
+    static bool isPosEq(const Literal* lit) { return isEq(true , lit); }                  \
+    static bool isNegEq(const Literal* lit) { return isEq(false, lit); }                  \
                                                                                           \
     IMPL_NUM_TRAITS__INTERPRETED_PRED(less,    Less,    SHORT, _LESS,          2)         \
     IMPL_NUM_TRAITS__INTERPRETED_PRED(leq,     Leq,     SHORT, _LESS_EQUAL,    2)         \
     IMPL_NUM_TRAITS__INTERPRETED_PRED(greater, Greater, SHORT, _GREATER,       2)         \
     IMPL_NUM_TRAITS__INTERPRETED_PRED(geq,     Geq,     SHORT, _GREATER_EQUAL, 2)         \
                                                                                           \
-    static Literal* eq(bool polarity, TermList lhs, TermList rhs)                         \
+    static const Literal* eq(bool polarity, TermList lhs, TermList rhs)                   \
     { return Literal::createEquality(polarity, lhs, rhs, sort()); }                       \
                                                                                           \
     IMPL_NUM_TRAITS__INTERPRETED_FUN(toInt,   ToInt,   SHORT, _TO_INT       , 1)          \
@@ -317,7 +317,7 @@ struct NumTraits;
     static unsigned constantF(ConstantType const& i)                                      \
     { return env.signature->addNumeralConstant(i); }                                      \
                                                                                           \
-    static Term*    constantT(ConstantType const& i) { return Term::create(constantF(i), {}); }  \
+    static const Term* constantT(ConstantType const& i) { return Term::create(constantF(i), {}); }  \
     static TermList constantTl(ConstantType const& i) { return TermList(constantT(i)); }  \
     static Option<ConstantType const&> tryNumeral(unsigned functor)                       \
     {                                                                                     \
@@ -328,7 +328,7 @@ struct NumTraits;
       return Option<ConstantType const&>(sym->numeralValue<ConstantType>());              \
     }                                                                                     \
                                                                                           \
-    static Option<ConstantType const&> tryNumeral(Term* t)                                \
+    static Option<ConstantType const&> tryNumeral(const Term* t)                          \
     { return tryNumeral(t->functor()); }                                                  \
                                                                                           \
     static Option<ConstantType const&> tryNumeral(TermList t) {                           \

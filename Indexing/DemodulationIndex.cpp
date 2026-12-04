@@ -29,7 +29,7 @@ void DemodulationSubtermIndex<higherOrder>::handleClause(Clause* c, bool adding)
 {
   TIME_TRACE("backward demodulation index maintenance");
 
-  static DHSet<Term*, FnvHash, PtrIdentityHash> inserted;
+  static DHSet<const Term*, FnvHash, PtrIdentityHash> inserted;
 
   unsigned cLen=c->length();
   for (unsigned i=0; i<cLen; i++) {
@@ -38,7 +38,7 @@ void DemodulationSubtermIndex<higherOrder>::handleClause(Clause* c, bool adding)
     // so if the order changes while a clause is in the index (which can happen with "-sa otter")
     // the removes could be called on different literals than the inserts!
     inserted.reset();
-    Literal* lit=(*c)[i];
+    auto lit=(*c)[i];
     if (lit->isAnswerLiteral()) {
       continue;
     }
@@ -75,7 +75,7 @@ void DemodulationLHSIndex::handleClause(Clause* c, bool adding)
 
   TIME_TRACE("forward demodulation index maintenance");
 
-  Literal* lit=(*c)[0];
+  auto lit=(*c)[0];
   auto [lhsi, preordered] = EqHelper::getDemodulationLHSIterator(lit, _preordered, _ord);
 
   for (const auto& lhs : iterTraits(std::move(lhsi))) {

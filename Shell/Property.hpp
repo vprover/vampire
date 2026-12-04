@@ -197,7 +197,7 @@ public:
    *
    * @c t may be either a term or a literal
    */
-  void scanForInterpreted(Term* t);
+  void scanForInterpreted(const Term* t);
 
   bool hasInterpretedOperation(Interpretation i) const {
     if(i >= _interpretationPresence.size()){ return false; }
@@ -256,7 +256,7 @@ public:
   void scan(Clause*);
   void scan(FormulaUnit*);
 
-  void scan(Literal* lit, int polarity);
+  void scan(const Literal* lit, int polarity);
   void scan(Formula*, int polarity);
   void scan(TermList ts);
 
@@ -289,7 +289,7 @@ public:
   unsigned _maxTypeConArity;
 
   /** shared terms the clause walk has already been through; see Property::scan(Clause*) */
-  Lib::DHSet<Kernel::Term*, Kernel::SharedTermHash, Lib::PtrIdentityHash> _scannedTerms;
+  Lib::DHSet<const Kernel::Term*, Kernel::SharedTermHash, Lib::PtrIdentityHash> _scannedTerms;
 
   /** Bitwise OR of all properties of this problem */
   uint64_t _props;

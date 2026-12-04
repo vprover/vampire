@@ -81,10 +81,10 @@ private:
   void unbindVars(VSList*);
   VSList* rectifyBoundVars(VSList*);
   TermList rectify(TermList);
-  Term* rectify(Term* t);
-  Term* rectifySpecialTerm(Term* t);
-  Literal* rectify(Literal*);
-  Literal* rectifyShared(Literal* lit);
+  const Term* rectify(const Term* t);
+  const Term* rectifySpecialTerm(const Term* t);
+  const Literal* rectify(const Literal*);
+  const Literal* rectifyShared(const Literal* lit);
   template<class From, class To>
   bool rectify(From from, To to, unsigned cnt);
 

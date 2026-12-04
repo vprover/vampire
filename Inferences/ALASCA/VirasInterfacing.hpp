@@ -36,16 +36,16 @@ struct VampireVirasConfig
   };
 
   using ASig     = Kernel::AlascaSignature<NumTraits>;
-  using Literals = Stack<Kernel::Literal*> const*;
-  using Literal  = Kernel::Literal*;
+  using Literals = Stack<const Kernel::Literal*> const*;
+  using Literal  = const Kernel::Literal*;
   using Var      = VarWrapper;
   using Term     = Kernel::TermList;
   using Numeral  = typename ASig::ConstantType;
 
-  void output_literals(std::ostream& out, Stack<Kernel::Literal*> const* const& self) { out << Kernel::Output::interleaved(", ", arrayIter(*self).map([](auto x) -> Kernel::Literal& { return *x; })); }
-  void output_literal(std::ostream& out, Kernel::Literal* const& self) { out << *self; }
+  void output_literals(std::ostream& out, Literals const& self) { out << Kernel::Output::interleaved(", ", arrayIter(*self).map([](auto x) -> Kernel::Literal& { return *x; })); }
+  void output_literal(std::ostream& out, Literal const& self) { out << *self; }
   void output_var(std::ostream& out, VarWrapper const& self) { out << self; }
-  void output_term(std::ostream& out, Kernel::TermList const& self) { out << self; }
+  void output_term(std::ostream& out, Term const& self) { out << self; }
   void output_numeral(std::ostream& out, Numeral const& self) { out << self; }
 
   Numeral numeral(int i) { return Numeral(i); }

@@ -156,7 +156,7 @@ protected:
   auto skolemizeSymbol(const Signature::Symbol* symbol) {
     return fragment<&TPTPProofPrinter::printSkolemizeSymbol>(symbol);
   }
-  auto splittingDefinition(Clause* component, Literal* nameLiteral) {
+  auto splittingDefinition(Clause* component, const Literal* nameLiteral) {
     return fragment<&TPTPProofPrinter::printSplittingDefinition>(component, nameLiteral);
   }
 
@@ -169,7 +169,7 @@ protected:
   std::ostream& printNewSymbols(std::ostream& out, const char* origin, Unit* unit);
   std::ostream& printSkolemizeMap(std::ostream& out, Unit* unit);
   std::ostream& printSkolemizeSymbol(std::ostream& out, const Signature::Symbol* symbol);
-  std::ostream& printSplittingDefinition(std::ostream& out, Clause* component, Literal* nameLiteral);
+  std::ostream& printSplittingDefinition(std::ostream& out, Clause* component, const Literal* nameLiteral);
   std::ostream& printSplitting(std::ostream& out, Unit* unit);
   std::ostream& printGeneralSplittingComponent(std::ostream& out, Unit* unit);
 };

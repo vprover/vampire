@@ -35,7 +35,7 @@ private:
     return t;
   }
 
-  bool alreadyTransformed(Term* t) override {
+  bool alreadyTransformed(const Term* t) override {
     return !t->hasEtaRedex();
   }
 };

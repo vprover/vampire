@@ -129,9 +129,9 @@ WithoutDuplicatesMatcher WithoutDuplicatesMatcher::mapClauses(F fun) const
 
 inline bool WithoutDuplicatesMatcher::matches(Stack<Kernel::Clause*> sRes, Generation::GenerationTester& simpl)
 { 
-  Stack<Stack<Literal*>> clauses;
+  Stack<LiteralStack> clauses;
   for (auto c : sRes) {
-    clauses.push(c->iterLits().collect<Stack<Literal*>>().sorted());
+    clauses.push(c->iterLits().collect<LiteralStack>().sorted());
   }
   clauses.sort();
   clauses.dedup();

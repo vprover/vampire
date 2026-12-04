@@ -32,7 +32,7 @@ namespace Indexing {
 
 using namespace Lib;
 using namespace Kernel;
-using Key = std::pair<Stack<LiteralStack>,std::pair<Literal*,Literal*>>;
+using Key = std::pair<Stack<LiteralStack>,std::pair<const Literal*,const Literal*>>;
 
 struct InductionInstance {
   ClauseStack cls;
@@ -69,7 +69,7 @@ public:
 
   static Key represent(const Inferences::InductionContext& context);
 
-  bool findOrInsert(const Inferences::InductionContext& context, Entry*& e, Literal* bound1 = nullptr, Literal* bound2 = nullptr);
+  bool findOrInsert(const Inferences::InductionContext& context, Entry*& e, const Literal* bound1 = nullptr, const Literal* bound2 = nullptr);
 private:
   DHMap<Key,Entry, PairHash<StackHash<StackHash<FnvHash>>,PairHash<FnvHash,FnvHash>>, PairHash<LengthHash,PairHash<PtrIdentityHash,PtrIdentityHash>>> _map;
 };

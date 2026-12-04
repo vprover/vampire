@@ -28,7 +28,7 @@ SDClauseMatches::SDClauseMatches(Clause* base, LiteralMiniIndex const& ixAlts)
   , m_basePosEqsWithoutAlts(0)
 {
   for (unsigned i = 0; i < m_base->length(); ++i) {
-    Literal* baseLit = (*m_base)[i];
+    auto baseLit = (*m_base)[i];
     bool isPosEq = baseLit->isEquality() || baseLit->isPositive();
 
     if (isPosEq) {
@@ -47,7 +47,7 @@ SDClauseMatches::SDClauseMatches(Clause* base, LiteralMiniIndex const& ixAlts)
 
     ASS(LiteralList::isEmpty(m_alts[i]));
     while (instIt.hasNext()) {
-      Literal* matched = instIt.next();
+      auto matched = instIt.next();
       LiteralList::push(matched, m_alts[i]);
     }
   }
@@ -66,7 +66,7 @@ SDClauseMatches::~SDClauseMatches()
  * Check whether there is a subsumption resolution inference with main premise 'cl'
  * using resolved literal 'resLit' (from 'cl'), and side premise represented by 'cm'.
  */
-bool SDHelper::checkForSubsumptionResolution(Clause* cl, SDClauseMatches const& cm, Literal* resLit)
+bool SDHelper::checkForSubsumptionResolution(Clause* cl, SDClauseMatches const& cm, const Literal* resLit)
 {
   Clause* mcl = cm.base();
 
@@ -110,12 +110,12 @@ bool SDHelper::checkForSubsumptionResolution(Clause* cl, SDClauseMatches const& 
  * Build clause that results from subsumption resolution with main premise 'cl' and side premise 'mcl'.
  * The literal 'resLit' is the resolved literal from 'cl'.
  */
-Clause* SDHelper::generateSubsumptionResolutionClause(Clause* cl, Literal* resLit, Clause* mcl, bool forward)
+Clause* SDHelper::generateSubsumptionResolutionClause(Clause* cl, const Literal* resLit, Clause* mcl, bool forward)
 {
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   for (unsigned i = 0; i < cl->length(); ++i) {
-    Literal* curLit = (*cl)[i];
+    auto curLit = (*cl)[i];
 
     if (curLit != resLit) {
       resLits->push(curLit);
@@ -137,27 +137,27 @@ Clause* SDHelper::generateSubsumptionResolutionClause(Clause* cl, Literal* resLi
 ///
 /// This implementation is justified by Lemma 2.5.6 on page 24 of [BN98].
 /// [BN98] Franz Baader and Tobias Nipkow. Term Rewriting and All That. Cambridge University Press, 1998.
-SDHelper::ClauseComparisonResult SDHelper::clauseCompare(Literal* const lits1[], unsigned n1, Literal* const lits2[], unsigned n2, Ordering const& ordering)
+SDHelper::ClauseComparisonResult SDHelper::clauseCompare(const Literal* const lits1[], unsigned n1, const Literal* const lits2[], unsigned n2, Ordering const& ordering)
 {
   // "-lcm reverse" messes up the ordering
   ASS(env.options->literalComparisonMode() != Options::LiteralComparisonMode::REVERSE);
 
   // Copy given literals so we can sort them
-  std::vector<Literal*> c1(lits1, lits1+n1);
-  std::vector<Literal*> c2(lits2, lits2+n2);
+  std::vector<const Literal*> c1(lits1, lits1+n1);
+  std::vector<const Literal*> c2(lits2, lits2+n2);
 
   // These will contain literals from c1/c2 with equal occurrences removed
-  std::vector<Literal*> v1;
-  std::vector<Literal*> v2;
+  std::vector<const Literal*> v1;
+  std::vector<const Literal*> v2;
 
   // The equality tests below only make sense for shared literals
-  std::for_each(c1.begin(), c1.end(), [](Literal* lit) { ASS(lit->shared()); });
-  std::for_each(c2.begin(), c2.end(), [](Literal* lit) { ASS(lit->shared()); });
+  std::for_each(c1.begin(), c1.end(), [](const Literal* lit) { ASS(lit->shared()); });
+  std::for_each(c2.begin(), c2.end(), [](const Literal* lit) { ASS(lit->shared()); });
 
   // Sort input by pointer value
   // NOTE: we use std::less<> because the C++ standard guarantees it is a total order on pointer types.
   //       (the built-in operator< is not required to be a total order for pointer types.)
-  std::less<Literal*> const lit_ptr_less {};
+  std::less<const Literal*> const lit_ptr_less {};
   std::sort(c1.begin(), c1.end(), lit_ptr_less);
   std::sort(c2.begin(), c2.end(), lit_ptr_less);
 
@@ -201,9 +201,9 @@ SDHelper::ClauseComparisonResult SDHelper::clauseCompare(Literal* const lits1[],
 
   // For each remaining literal from c1,
   // we have to find a greater one in the remaining ones from c2.
-  for (Literal* l1 : v1) {
+  for (auto l1 : v1) {
     bool isCovered = false;
-    for (Literal* l2 : v2) {
+    for (auto l2 : v2) {
       switch (ordering.compare(l1, l2)) {
         case Ordering::LESS:
           // yay

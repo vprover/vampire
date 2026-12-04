@@ -34,7 +34,7 @@ namespace Kernel {
 
     SelectedLiteral(Clause* cl, unsigned litIdx, const AlascaState& shared);
 
-    Literal* literal() const { return (*cl)[litIdx]; }
+    const Literal* literal() const { return (*cl)[litIdx]; }
     Clause* clause() const { return cl; }
 
     Option<AlascaPredicate> alascaPredicate() const {
@@ -298,7 +298,7 @@ namespace Kernel {
     auto contextLiterals() const
     { return _inner.apply([](auto& x) { return x.contextLiterals(); }); }
 
-    Literal* literal() const
+    const Literal* literal() const
     { return _inner.apply([](auto& x) { return x.literal(); }); }
 
     TermList sort() const { return SortHelper::getEqualityArgumentSort(literal()); }

@@ -42,8 +42,8 @@ InterpretedEvaluation::~InterpretedEvaluation()
 
 
 
-bool InterpretedEvaluation::simplifyLiteral(Literal* lit,
-	bool& constant, Literal*& res, bool& constantTrue)
+bool InterpretedEvaluation::simplifyLiteral(const Literal* lit,
+	bool& constant, const Literal*& res, bool& constantTrue)
 {
   if(lit->numTermArguments()==0) {
     //we have no interpreted predicates of zero arity
@@ -66,12 +66,12 @@ Clause* InterpretedEvaluation::simplify(Clause* cl)
     if(cl->isTheoryAxiom()) return cl;
 
 
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
     unsigned clen=cl->length();
     bool modified=false;
     for(unsigned li=0;li<clen; li++) {
-      Literal* lit=(*cl)[li];
-      Literal* res;
+      auto lit=(*cl)[li];
+      const Literal* res;
       bool constant, constTrue;
       bool litMod=simplifyLiteral(lit, constant, res, constTrue);
       if(!litMod) {

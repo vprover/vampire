@@ -54,15 +54,15 @@ public:
     DHMap<unsigned,DArray<signed char>*, FnvHash, IdentityHash>& monotonic_vampire_sorts, Stack<unsigned>& sort_functions);
 
 private:
-  void monotone(Clause* c, Literal* l);
+  void monotone(Clause* c, const Literal* l);
 
-  void safe(Clause* c, Literal* l, TermList* t);
-  void safe(Clause* c, Literal* l, TermList* t, SATLiteral add);
-  void safe(Clause* c, Literal* l, TermList* t, Stack<SATLiteral>& slits);
+  void safe(Clause* c, const Literal* l, const TermList* t);
+  void safe(Clause* c, const Literal* l, const TermList* t, SATLiteral add);
+  void safe(Clause* c, const Literal* l, const TermList* t, Stack<SATLiteral>& slits);
 
   // returns true if the true literal should be added to slits
   // returns false otherwise (if false should be added or something else has been added)
-  bool guards(Literal* l, unsigned var, Stack<SATLiteral>& slits);
+  bool guards(const Literal* l, unsigned var, Stack<SATLiteral>& slits);
 
   unsigned _srt;
 

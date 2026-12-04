@@ -55,7 +55,7 @@ public:
   {
     Entry() = default;
     Entry(EntryTag tag, unsigned num) { _setTag(tag); _setNumber(num); }
-    Entry(Term* term) { _setTerm(term); ASS_EQ(_tag(), FUN_TERM_PTR); }
+    Entry(const Term* term) { _setTerm(term); ASS_EQ(_tag(), FUN_TERM_PTR); }
 
     inline bool isVar() const { return _tag()==VAR; }
     inline bool isVar(unsigned num) const { return isVar() && _number()==num; }
@@ -74,7 +74,7 @@ public:
       BITFIELD_MEMBER(unsigned, _tag, _setTag, ENTRY_TAG_BITS,
       END_BITFIELD
     )))
-    BITFIELD_PTR_GET(Term, _term, 0)
+    BITFIELD_PTR_GET(const Term, _term, 0)
     BITFIELD_PTR_SET(Term, _setTerm, 0)
     static_assert(sizeof(void *) <= sizeof(uint64_t), "must be able to fit a pointer into a 64-bit integer");
   };
@@ -84,11 +84,11 @@ public:
 
   void swapCommutativePredicateArguments();
   void changeLiteralPolarity()
-  { _data[0]._setNumber(_data[0]._number()^1); _data[1]._setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[1]._term()))); }
+  { _data[0]._setNumber(_data[0]._number()^1); _data[1]._setTerm(Literal::complementaryLiteral(static_cast<const Literal*>(_data[1]._term()))); }
 
 private:
   template<bool mightBeLiteral>
-  static size_t getEntryCount(Term* t);
+  static size_t getEntryCount(const Term* t);
 
   // pushes a term (as unexpanded if proper term) and adds its entry size to pos
   template<bool mightBeLiteral>
@@ -102,7 +102,7 @@ private:
 
     auto trm = t.term();
     if constexpr (mightBeLiteral) {
-      e[pos] = Entry(FUN_UNEXPANDED, trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor());
+      e[pos] = Entry(FUN_UNEXPANDED, trm->isLiteral() ? static_cast<const Literal*>(trm)->header() : trm->functor());
     } else {
       ASS(!trm->isLiteral());
       e[pos] = Entry(FUN_UNEXPANDED, trm->functor());

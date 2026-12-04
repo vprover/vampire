@@ -53,7 +53,7 @@ public:
    * consider all literals except for equality to be of
    * opposite polarity.
    */
-  bool isPositiveForSelection(Literal* l) const;
+  bool isPositiveForSelection(const Literal* l) const;
 
   /**
    * Return true if literal @b l is negative for the purpose of
@@ -61,12 +61,12 @@ public:
    *
    * @see isPositiveForSelection
    */
-  bool isNegativeForSelection(Literal* l) const
+  bool isNegativeForSelection(const Literal* l) const
   {
     return !isPositiveForSelection(l);
   }
 
-  int getSelectionPriority(Literal* l) const;
+  int getSelectionPriority(const Literal* l) const;
 
   /**
    * Does the selection maintain completeness in the Bachmair-Ganzinger sense?

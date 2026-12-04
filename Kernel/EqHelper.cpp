@@ -34,7 +34,7 @@ using namespace Shell;
  * (Or if the sort is already known.)
  */
 template<class TermListIter>
-auto withEqualitySort(Literal* eq, TermListIter iter)
+auto withEqualitySort(const Literal* eq, TermListIter iter)
 {
   ASS(iter.hasNext());
   auto sort = SortHelper::getEqualityArgumentSort(eq);
@@ -45,7 +45,7 @@ auto withEqualitySort(Literal* eq, TermListIter iter)
 /**
  * Return the other side of an equality @b eq than the @b lhs
  */
-TermList EqHelper::getOtherEqualitySide(Literal* eq, TermList lhs)
+TermList EqHelper::getOtherEqualitySide(const Literal* eq, TermList lhs)
 {
   ASS(eq->isEquality());
 
@@ -56,7 +56,7 @@ TermList EqHelper::getOtherEqualitySide(Literal* eq, TermList lhs)
   return *eq->nthArgument(0);
 } // getOtherEqualitySide
 
-bool EqHelper::hasGreaterEqualitySide(Literal* eq, const Ordering& ord, TermList& lhs, TermList& rhs)
+bool EqHelper::hasGreaterEqualitySide(const Literal* eq, const Ordering& ord, TermList& lhs, TermList& rhs)
 {
   ASS(eq->isEquality());
 
@@ -78,9 +78,9 @@ bool EqHelper::hasGreaterEqualitySide(Literal* eq, const Ordering& ord, TermList
   ASSERTION_VIOLATION;
 }
 
-Literal* EqHelper::replace(Literal* lit, TermList what, TermList by)
+const Literal* EqHelper::replace(const Literal* lit, TermList what, TermList by)
 {
-  return static_cast<Literal*>(replace(static_cast<Term*>(lit), what, by));
+  return static_cast<const Literal*>(replace(static_cast<const Term*>(lit), what, by));
 }
 
 /**
@@ -89,7 +89,7 @@ Literal* EqHelper::replace(Literal* lit, TermList what, TermList by)
  *
  * Cannot be used to replace a sort
  */
-Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
+const Term* EqHelper::replace(const Term* trm0, TermList tSrc, TermList tDest)
 {
   ASS(trm0->shared());
   ASS(!trm0->isSort());
@@ -97,8 +97,8 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
   ASS(tDest.isVar() || !tDest.term()->isSort());
 
 
-  static Stack<TermList*> toDo(8);
-  static Stack<Term*> terms(8);
+  static Stack<const TermList*> toDo(8);
+  static Stack<const Term*> terms(8);
   static Stack<bool> modified(8);
   static Stack<TermList> args(8);
   ASS(toDo.isEmpty());
@@ -113,7 +113,7 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
   unsigned srcWeight = tSrc.isVar() ? 1 : tSrc.term()->weight();
 
   for (;;) {
-    TermList* tt=toDo.pop();
+    auto tt=toDo.pop();
     if (tt->isEmpty()) {
       if (terms.isEmpty()) {
         //we're done, args stack contains modified arguments
@@ -121,7 +121,7 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
         ASS(toDo.isEmpty());
         break;
       }
-      Term* orig=terms.pop();
+      auto orig=terms.pop();
       if (!modified.pop()) {
         args.truncate(args.length() - orig->arity());
         args.push(TermList(orig));
@@ -150,7 +150,7 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
       continue;
     }
     ASS(tl.isTerm());
-    Term* t=tl.term();
+    auto t=tl.term();
     if (t->weight() <= srcWeight || (tSrc.isVar() && t->ground())) {
       args.push(tl);
       continue;
@@ -176,7 +176,7 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
   // &top()-2, etc...
   TermList* argLst = args.end() - trm0->arity();
   if (trm0->isLiteral()) {
-    Literal* lit = static_cast<Literal*>(trm0);
+    auto lit = static_cast<const Literal*>(trm0);
     ASS_EQ(args.size(), lit->arity());
     return Literal::create(lit,argLst);
   }
@@ -184,7 +184,7 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
 }
 
 template<bool higherOrder>
-VirtualIterator<Term*> EqHelper::getSubtermIterator(Literal* lit, const Ordering& ord)
+VirtualIterator<const Term*> EqHelper::getSubtermIterator(const Literal* lit, const Ordering& ord)
 {
   if constexpr (higherOrder) {
     return getRewritableSubtermIterator<FirstOrderSubtermIterator</*insideLambdasToo=*/false>, FnvHash, PtrIdentityHash>(lit, ord);
@@ -193,10 +193,10 @@ VirtualIterator<Term*> EqHelper::getSubtermIterator(Literal* lit, const Ordering
   }
 }
 
-template VirtualIterator<Term*> EqHelper::getSubtermIterator<false>(Literal*, const Ordering&);
-template VirtualIterator<Term*> EqHelper::getSubtermIterator<true>(Literal*, const Ordering&);
+template VirtualIterator<const Term*> EqHelper::getSubtermIterator<false>(const Literal*, const Ordering&);
+template VirtualIterator<const Term*> EqHelper::getSubtermIterator<true>(const Literal*, const Ordering&);
 
-TermIterator EqHelper::getBooleanSubtermIterator(Literal* lit, const Ordering& ord)
+TermIterator EqHelper::getBooleanSubtermIterator(const Literal* lit, const Ordering& ord)
 {
   return getRewritableSubtermIterator<BooleanSubtermIterator, TermListHash, TermListHash2>(lit, ord);
 }
@@ -206,7 +206,7 @@ TermIterator EqHelper::getBooleanSubtermIterator(Literal* lit, const Ordering& o
  * superposition.
  */
 template<class SubtermIterator, class Hash1, class Hash2>
-VirtualIterator<typename SubtermIterator::ElementType> EqHelper::getRewritableSubtermIterator(Literal* lit, const Ordering& ord)
+VirtualIterator<typename SubtermIterator::ElementType> EqHelper::getRewritableSubtermIterator(const Literal* lit, const Ordering& ord)
 {
   if (lit->isEquality()) {
     TermList sel;
@@ -245,7 +245,7 @@ VirtualIterator<typename SubtermIterator::ElementType> EqHelper::getRewritableSu
  *
  * If the literal @b lit is not a positive equality, empty iterator is returned.
  */
-VirtualIterator<TypedTermList> EqHelper::getLHSIterator(Literal* lit, const Ordering& ord)
+VirtualIterator<TypedTermList> EqHelper::getLHSIterator(const Literal* lit, const Ordering& ord)
 {
   if (lit->isEquality()) {
     if (lit->isNegative()) {
@@ -277,7 +277,7 @@ VirtualIterator<TypedTermList> EqHelper::getLHSIterator(Literal* lit, const Orde
  *
  * If the literal @b lit is not a positive equality, empty iterator is returned.
  */
-VirtualIterator<TypedTermList> EqHelper::getSuperpositionLHSIterator(Literal* lit, const Ordering& ord, const Options& opt)
+VirtualIterator<TypedTermList> EqHelper::getSuperpositionLHSIterator(const Literal* lit, const Ordering& ord, const Options& opt)
 {
   if (opt.superpositionFromVariables()) {
     return getLHSIterator(lit, ord);
@@ -298,7 +298,7 @@ VirtualIterator<TypedTermList> EqHelper::getSuperpositionLHSIterator(Literal* li
  * If the literal @b lit is not a positive equality, empty iterator and false are returned.
  */
 std::pair<VirtualIterator<TypedTermList>,bool> EqHelper::getDemodulationLHSIterator(
-  Literal* lit, bool onlyPreordered, const Ordering& ord)
+  const Literal* lit, bool onlyPreordered, const Ordering& ord)
 {
   bool isPreordered = false;
   if (lit->isEquality()) {

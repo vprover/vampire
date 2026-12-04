@@ -45,14 +45,14 @@ void SpassLiteralSelector::doSelection(Clause* c, unsigned eligible)
     ASS(LiteralList::isNonEmpty(maximals));
   }
 
-  Literal* singleSel = nullptr;
+  const Literal* singleSel = nullptr;
 
   if (_value != OFF &&
       (_value != IFSEVERALMAXIMAL || LiteralList::isNonEmpty(maximals->tail()))) {
 
     // look for a negative literal of maximal weight
     for(int li=((int)eligible)-1; li>=0; li--) {
-      Literal* lit=(*c)[li];
+      auto lit=(*c)[li];
       if(isNegativeForSelection(lit)) {
         if (!singleSel || singleSel->weight() < lit->weight()) {
           singleSel = lit;

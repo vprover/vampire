@@ -70,9 +70,9 @@ struct FunctionDefinition::Def
 
   int fun;
   /** The lhs of the definition */
-  Term* lhs;
+  const Term* lhs;
   /** The rhs of the definition */
-  Term* rhs;
+  const Term* rhs;
 
   Mark mark;
   /** is the definition linear? */
@@ -101,7 +101,7 @@ struct FunctionDefinition::Def
    */
   bool* argOccurs;
 
-  Def(Term* l, Term* r, bool lin, bool str)
+  Def(const Term* l, const Term* r, bool lin, bool str)
     : fun(l->functor()),
       lhs(l),
       rhs(r),
@@ -216,8 +216,8 @@ bool FunctionDefinition::removeUnusedDefinitions(UnitList*& units, Problem* prb)
     if(d->mark==Def::REMOVED) {
       modified = true;
       if(prb) {
-	ASS_EQ(d->defCl->length(), 1);
-	prb->addEliminatedFunction(d->fun, (*d->defCl)[0]);
+        ASS_EQ(d->defCl->length(), 1);
+        prb->addEliminatedFunction(d->fun, (*d->defCl)[0]);
       }
     }
     else {
@@ -239,7 +239,7 @@ void FunctionDefinition::removeAllDefinitions(Problem& prb)
 
 void FunctionDefinition::reverse(Def* def){
   ASS(def->twoConstDef);
-  Term* temp = def->lhs;
+  auto temp = def->lhs;
   IGNORE_MAYBE_UNINITIALIZED(
   def->lhs = def->rhs;
   )
@@ -345,7 +345,7 @@ bool FunctionDefinition::removeAllDefinitions(UnitList*& units)
 //    cout<<" unfolded into "<<(*(*d->defCl)[0])<<endl;
 
     //update d->rhs with the right hand side of the equality
-    Literal* defEq=(*d->defCl)[0];
+    auto defEq=(*d->defCl)[0];
     if( defEq->nthArgument(0)->term()==d->lhs ) {
       d->rhs=defEq->nthArgument(1)->term();
     } else {
@@ -393,7 +393,7 @@ void FunctionDefinition::checkDefinitions(Def* def0)
   //Definition whose lhs is the current-level term (or zero if none).
   static Stack<Def*> defArgStack(4);
   //Current-level term.
-  static Stack<Term*> termArgStack(4);
+  static Stack<const Term*> termArgStack(4);
 
   //loop invariant: the four above stacks contain the same number of elements
   for(;;) {
@@ -411,7 +411,7 @@ void FunctionDefinition::checkDefinitions(Def* def0)
       }
     } else if(t.isTerm() && !t.term()->isSort()) {
       //the sort check above is defensive programming
-      Term* trm=t.term();
+      const Term* trm=t.term();
       Def* checkedDef=0;
     toplevel_def:
       if(!_defs.find(trm->functor(), d) || d->mark==Def::BLOCKED) {
@@ -457,7 +457,7 @@ void FunctionDefinition::checkDefinitions(Def* def0)
       Def* argDef=defArgStack.top();
       if(argDef) {
         ASS_EQ(argDef->mark,Def::SAFE);
-        Term* parentTerm=termArgStack.top();
+        auto parentTerm=termArgStack.top();
         while(ts->isNonEmpty() && !argDef->argOccurs[parentTerm->getArgumentIndex(ts)]) {
           ts=ts->next();
         }
@@ -494,23 +494,23 @@ void FunctionDefinition::assignArgOccursData(Def* updDef)
   static DHMap<unsigned, unsigned, IdentityHash, FnvHash> var2argIndex;
   var2argIndex.reset();
   int argIndex=0;
-  for (TermList* ts = updDef->lhs->args(); ts->isNonEmpty(); ts=ts->next()) {
+  for (auto ts = updDef->lhs->args(); ts->isNonEmpty(); ts=ts->next()) {
     int w = ts->var();
     var2argIndex.insert(w, argIndex);
     argIndex++;
   }
 
   TermList t=TermList(updDef->rhs);
-  static Stack<TermList*> stack(4);
+  static Stack<const TermList*> stack(4);
   static Stack<Def*> defArgStack(4);
-  static Stack<Term*> termArgStack(4);
+  static Stack<const Term*> termArgStack(4);
   for(;;) {
     Def* d;
     if(t.isEmpty()) {
       defArgStack.pop();
       termArgStack.pop();
     } else if(t.isTerm()) {
-      Term* trm=t.term();
+      auto trm=t.term();
       if(trm->arity()) {
         if(trm->isSort() || !_defs.find(trm->functor(), d) || d->mark==Def::BLOCKED) {
           d=0;
@@ -527,11 +527,11 @@ void FunctionDefinition::assignArgOccursData(Def* updDef)
     if(stack.isEmpty()) {
       break;
     }
-    TermList* ts=stack.pop();
+    auto ts=stack.pop();
     if(!ts->isEmpty()) {
       Def* argDef=defArgStack.top();
       if(argDef) {
-        Term* parentTerm=termArgStack.top();
+        auto parentTerm=termArgStack.top();
         while(ts->isNonEmpty() && !argDef->argOccurs[parentTerm->getArgumentIndex(ts)]) {
           ts=ts->next();
         }
@@ -552,7 +552,7 @@ typedef pair<unsigned,unsigned> BindingSpec;
 typedef DHMap<BindingSpec, TermList, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> BindingMap;
 typedef DHMap<BindingSpec, bool, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> UnfoldedSet;
 
-Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
+const Term* FunctionDefinition::applyDefinitions(const Literal* lit, Stack<Def*>* usedDefs)
 {
   //cout << "applying definitions to " + lit->toString() << endl;
 
@@ -566,8 +566,8 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
   Stack<unsigned> defIndexes;
   //Terms that to be unfolded. When zero element appears on the
   //stack, a task from @b tasks stack should be finished.
-  Stack<TermList*> toDo;
-  Stack<Term*> terms;
+  Stack<const TermList*> toDo;
+  Stack<const Term*> terms;
   Stack<bool> modified;
   Stack<TermList> args;
 
@@ -585,7 +585,7 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
   toDo.push(lit->args());
 
   for(;;) {
-    TermList* tt=toDo.pop();
+    auto tt=toDo.pop();
     if(!tt) {
       BindingSpec spec=bindingsBeingUnfolded.pop();
       bindings.set(spec, args.top());
@@ -600,7 +600,7 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
         break;
       }
       defIndexes.pop();
-      Term* orig=terms.pop();
+      auto orig=terms.pop();
       if(!modified.pop()) {
         args.truncate(args.length() - orig->arity());
         args.push(TermList(orig));
@@ -611,9 +611,9 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
       //&top()-2, etc...
       TermList* argLst = args.end() - orig->arity();
 
-      Term* newTrm;
+      const Term* newTrm;
       if(orig->isSort()){
-        newTrm=AtomicSort::create(static_cast<AtomicSort*>(orig), argLst);
+        newTrm=AtomicSort::create(static_cast<const AtomicSort*>(orig), argLst);
       } else {
         newTrm=Term::create(orig,argLst);
       }
@@ -627,7 +627,7 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
 
     TermList tl=*tt;
     unsigned defIndex=defIndexes.top();
-    Term* t;
+    const Term* t;
 
     if(tl.isVar()) {
       ASS(tl.isOrdinaryVar());
@@ -671,8 +671,8 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
       defIndex=nextDefIndex++;
 
       //bind arguments of definition lhs
-      TermList* dargs=d->lhs->args();
-      TermList* targs=t->args();
+      auto dargs=d->lhs->args();
+      auto targs=t->args();
       while(dargs->isNonEmpty()) {
         ASS(targs->isNonEmpty());
         ALWAYS(bindings.insert(make_pair(defIndex, dargs->var()), *targs));
@@ -702,7 +702,7 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
   //second topmost element as &top()-1, third at
   //&top()-2, etc...
   TermList* argLst = args.end() - lit->arity();
-  return Literal::create(static_cast<Literal*>(lit),argLst);
+  return Literal::create(static_cast<const Literal*>(lit),argLst);
 }
 
 
@@ -711,13 +711,13 @@ Clause* FunctionDefinition::applyDefinitions(Clause* cl)
   unsigned clen=cl->length();
 
   static Stack<Def*> usedDefs(8);
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
   ASS(usedDefs.isEmpty());
 
   bool modified=false;
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
-    Literal* rlit=static_cast<Literal*>(applyDefinitions(lit, &usedDefs));
+    auto lit=(*cl)[i];
+    auto rlit=static_cast<const Literal*>(applyDefinitions(lit, &usedDefs));
     resLits->push(rlit);
     modified|= rlit!=lit;
   }
@@ -727,7 +727,7 @@ Clause* FunctionDefinition::applyDefinitions(Clause* cl)
   }
 
   UnitList* premises=0;
-  std::vector<Term *> extra;
+  std::vector<const Term *> extra;
   while(usedDefs.isNonEmpty()) {
     Def *def = usedDefs.pop();
     Clause* defCl=def->defCl;
@@ -796,7 +796,7 @@ FunctionDefinition::isFunctionDefinition (Clause* clause)
  * return the Def structure representing information about the definition.
  */
 FunctionDefinition::Def*
-FunctionDefinition::isFunctionDefinition (Literal* lit)
+FunctionDefinition::isFunctionDefinition (const Literal* lit)
 {
   if (! lit->isPositive() ||
       ! lit->isEquality() ||
@@ -805,16 +805,16 @@ FunctionDefinition::isFunctionDefinition (Literal* lit)
   }
 
   // the atom is an equality
-  TermList* args = lit->args();
+  auto args = lit->args();
   if (args->isVar()) {
     return 0;
   }
-  Term* l = args->term();
+  auto l = args->term();
   args = args->next();
   if (args->isVar()) {
     return 0;
   }
-  Term* r = args->term();
+  auto r = args->term();
   Def* def = defines(l,r);
   if (def) {
     return def;
@@ -842,7 +842,7 @@ FunctionDefinition::isFunctionDefinition (Literal* lit)
   *   and check for equality added
   */
 FunctionDefinition::Def*
-FunctionDefinition::defines (Term* lhs, Term* rhs)
+FunctionDefinition::defines (const Term* lhs, const Term* rhs)
 {
   if(!lhs->shared() || !rhs->shared()) {
     return 0;
@@ -964,7 +964,7 @@ FunctionDefinition::defines (Term* lhs, Term* rhs)
  * @since 28/09/2002 Manchester, changed to use numeric terms
  * @since 06/01/2004 Manchester, changed to use iterator
  */
-bool FunctionDefinition::occurs (unsigned f, Term& t)
+bool FunctionDefinition::occurs (unsigned f, const Term& t)
 {
   TermFunIterator funs(&t);
   while (funs.hasNext()) {
@@ -1010,7 +1010,7 @@ void FunctionDefinition::deleteDef (Def* def)
 void FunctionDefinitionExtra::output(std::ostream &out) const {
   bool first = true;
   out << "inlined=[";
-  for(Term *t : lhs) {
+  for(auto t : lhs) {
     if(!first)
       out << ",";
     first = false;

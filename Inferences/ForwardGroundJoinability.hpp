@@ -35,13 +35,13 @@ public:
 
   bool perform(Clause* cl, Clause*& replacement, ClauseIterator& premises) override;
 
-  static bool makeEqual(Literal* lit, Stack<TermOrderingConstraint>& res);
+  static bool makeEqual(const Literal* lit, Stack<TermOrderingConstraint>& res);
 
 private:
   struct RedundancyCheck
   {
-    RedundancyCheck(const Ordering& ord, Literal* data);
-    std::pair<Literal*,const TermPartialOrdering*> next(Stack<TermOrderingConstraint> cons, Literal* data);
+    RedundancyCheck(const Ordering& ord, const Literal* data);
+    std::pair<const Literal*,const TermPartialOrdering*> next(Stack<TermOrderingConstraint> cons, const Literal* data);
 
     void pushNext();
 

@@ -246,7 +246,7 @@ public:
   template<class A, class B>
   static bool isGround(Coproduct<A,B> t)
   { return t.apply([&](auto& t){ return isGround(t); }); }
-  static bool isGround(Literal* literal) { return literal->ground(); }
+  static bool isGround(const Literal* literal) { return literal->ground(); }
   static bool isGround(TermList term) { return term.ground(); }
   static bool isGround(TypedTermList term) { return term.ground() && term.sort().ground(); }
 
@@ -562,7 +562,7 @@ public:
     }
 
 
-    void setSort(Literal* literal, LeafData &ld)
+    void setSort(const Literal* literal, LeafData &ld)
     { 
       ASS_EQ(ld.literal, literal); 
       if (literal->isEquality()) {
@@ -604,17 +604,17 @@ public:
       RenamingSubstitution(): _query(), _result() {}
       ~RenamingSubstitution() override {}
       TermList applyToQuery(TermList t) final { return _query->apply(t); }
-      Literal* applyToQuery(Literal* l) final { return _query->apply(l); }
+      const Literal* applyToQuery(const Literal* l) final { return _query->apply(l); }
       TermList applyToResult(TermList t) final { return _result->apply(t); }
-      Literal* applyToResult(Literal* l) final { return _result->apply(l); }
+      const Literal* applyToResult(const Literal* l) final { return _result->apply(l); }
 
       TermList applyTo(TermList t, unsigned index) final { ASSERTION_VIOLATION; }
-      Literal* applyTo(Literal* l, unsigned index) final { NOT_IMPLEMENTED; }
+      const Literal* applyTo(const Literal* l, unsigned index) final { NOT_IMPLEMENTED; }
 
       size_t getQueryApplicationWeight(TermList t) final { return t.weight(); }
-      size_t getQueryApplicationWeight(Literal* l) final  { return l->weight(); }
+      size_t getQueryApplicationWeight(const Literal* l) final  { return l->weight(); }
       size_t getResultApplicationWeight(TermList t) final { return t.weight(); }
-      size_t getResultApplicationWeight(Literal* l) final { return l->weight(); }
+      size_t getResultApplicationWeight(const Literal* l) final { return l->weight(); }
 
       void output(std::ostream& out) const final
       { out << "{ _query: " << _query << ", _result: " << _result << " }"; }
@@ -688,7 +688,7 @@ public:
 
     /** see createBindings(TypedTermList,...) */
     template<class BindingFunction>
-    void createBindings(Literal* lit, bool reversed, BindingFunction bindSpecialVar)
+    void createBindings(const Literal* lit, bool reversed, BindingFunction bindSpecialVar)
     {
       if (lit->isEquality()) {
 
@@ -703,7 +703,7 @@ public:
         bindSpecialVar(2, SortHelper::getEqualityArgumentSort(lit));
       } else {
 
-        TermList* args=lit->args();
+        auto args=lit->args();
         int nextVar = 0;
         while (! args->isEmpty()) {
           unsigned var = nextVar++;

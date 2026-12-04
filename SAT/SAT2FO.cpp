@@ -33,10 +33,10 @@ unsigned SAT2FO::createSpareSatVar()
   return _posMap.getSpareNum();
 }
 
-SATLiteral SAT2FO::toSAT(Literal* l)
+SATLiteral SAT2FO::toSAT(const Literal* l)
 {
   bool pol = l->isPositive();
-  Literal* posLit = Literal::positiveLiteral(l);
+  auto posLit = Literal::positiveLiteral(l);
   unsigned var = _posMap.get(posLit);
   return SATLiteral(var, pol);
 }
@@ -44,13 +44,13 @@ SATLiteral SAT2FO::toSAT(Literal* l)
 /**
  * If a FO literal corresponds to the sat literal, return it, otherwise return 0.
  */
-Literal* SAT2FO::toFO(SATLiteral sl) const
+const Literal* SAT2FO::toFO(SATLiteral sl) const
 {
-  Literal* posLit;
+  const Literal* posLit;
   if(!_posMap.findObj(sl.var(), posLit)) {
     return 0;
   }
-  Literal* res = sl.positive() ? posLit : Literal::complementaryLiteral(posLit);
+  const Literal* res = sl.positive() ? posLit : Literal::complementaryLiteral(posLit);
   return res;
 }
 
@@ -93,7 +93,7 @@ void SAT2FO::collectAssignment(SATSolver& solver, LiteralStack& res) const
     ASS(asgn==VarAssignment::TRUE || asgn==VarAssignment::FALSE);
     SATLiteral sl(i, asgn==VarAssignment::TRUE);
     ASS(solver.trueInAssignment(sl));
-    Literal* lit = toFO(sl);
+    const Literal* lit = toFO(sl);
     if(!lit) {
       //SAT literal doesn't have corresponding FO one
       continue;

@@ -28,8 +28,8 @@ using namespace Inferences;
 
 Clause* TautologyDeletionISE::simplify(Clause* c)
 {
-  static DArray<Literal*> plits(32); // array of positive literals
-  static DArray<Literal*> nlits(32); // array of negative literals
+  static DArray<const Literal*> plits(32); // array of positive literals
+  static DArray<const Literal*> nlits(32); // array of negative literals
 
   int pos = 0;
   int neg = 0;
@@ -37,7 +37,7 @@ Clause* TautologyDeletionISE::simplify(Clause* c)
   plits.ensure(length);
   nlits.ensure(length);
   for (int i = length-1; i >= 0;i--) {
-    Literal* l = (*c)[i];
+    auto l = (*c)[i];
     if (l->isNegative()) {
       nlits[neg++] = l;
       continue;
@@ -91,7 +91,7 @@ Clause* TautologyDeletionISE::simplify(Clause* c)
  * </ol>
  * @since 05/01/2008 Torrevieja
  */
-int TautologyDeletionISE::compare(Literal* l1,Literal* l2)
+int TautologyDeletionISE::compare(const Literal* l1,const Literal* l2)
 {
   unsigned f1 = l1->functor();
   unsigned f2 = l2->functor();
@@ -101,8 +101,8 @@ int TautologyDeletionISE::compare(Literal* l1,Literal* l2)
   if (f1 > f2) {
     return 1;
   }
-  TermList* ts1 = l1->args();
-  TermList* ts2 = l2->args();
+  auto ts1 = l1->args();
+  auto ts2 = l2->args();
   while (! ts1->isEmpty()) {
     unsigned varOrId1;
     unsigned varOrId2;
@@ -142,7 +142,7 @@ int TautologyDeletionISE::compare(Literal* l1,Literal* l2)
  *    never returns 0
  * @since 05/01/2008 Torrevieja
  */
-void TautologyDeletionISE::sort(Literal** lits,int to)
+void TautologyDeletionISE::sort(const Literal** lits,int to)
 {
   ASS(to > 1);
 
@@ -157,7 +157,7 @@ void TautologyDeletionISE::sort(Literal** lits,int to)
   for (;;) {
     // invariant: from < to
     int m = from + Random::getInteger(to-from+1);
-    Literal* mid = lits[m];
+    auto mid = lits[m];
     int l = from;
     int r = to;
     while (l < m) {
@@ -180,7 +180,7 @@ void TautologyDeletionISE::sort(Literal** lits,int to)
 	  }
 	  else {
 	    ASS(m < r);
-	    Literal* lit = lits[l];
+	    auto lit = lits[l];
 	    lits[l] = lits[r];
 	    lits[r] = lit;
 	    r--;
@@ -196,7 +196,7 @@ void TautologyDeletionISE::sort(Literal** lits,int to)
 	{
 	case -1:
 	  {
-	    Literal* lit = lits[r];
+	    auto lit = lits[r];
 	    lits[r] = lits[m+1];
 	    lits[m+1] = lit;
 	    r--;

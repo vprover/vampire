@@ -49,10 +49,8 @@ static bool sameTopSymbol(const Term* t1, const Term* t2)
 
 /**
  * Return result of comparison between @b l1 and @b l2 under
- * an assumption, that @b traverse method have been called
- * for both literals. (Either traverse(Term*,Term*) or
- * traverse(Term*,int) for both terms/literals in case their
- * top functors are different.)
+ * an assumption, that either of the four @b traverse methods
+ * have been called for both literals.
  */
 Ordering::Result KBO::State::result(KBO const& kbo, AppliedTerm t1, AppliedTerm t2)
 {
@@ -733,7 +731,7 @@ KBO::KBO(Problem& prb, const Options& opts, bool qkbo)
  * of the comparison.
  * @since 07/05/2008 flight Manchester-Brussels
  */
-Ordering::Result KBO::comparePredicates(Literal* l1, Literal* l2) const
+Ordering::Result KBO::comparePredicates(const Literal* l1, const Literal* l2) const
 {
   ASS(l1->shared());
   ASS(l2->shared());
@@ -753,7 +751,7 @@ Ordering::Result KBO::comparePredicates(Literal* l1, Literal* l2) const
 #endif
   state->init();
   if(p1!=p2) {
-    TermList* ts;
+    const TermList* ts;
     ts=l1->args();
     while(!ts->isEmpty()) {
       state->traverse<1,/*unidirectional=*/false>(*this, AppliedTerm(*ts));
@@ -795,8 +793,8 @@ Ordering::Result KBO::compare(AppliedTerm tl1, AppliedTerm tl2) const
   ASS(tl1.term.isTerm());
   ASS(tl2.term.isTerm());
 
-  Term* t1=tl1.term.term();
-  Term* t2=tl2.term.term();
+  auto t1=tl1.term.term();
+  auto t2=tl2.term.term();
 
   ASS(_state);
   State* state = _state.get();
@@ -833,8 +831,8 @@ Ordering::Result KBO::compareUnidirectional(AppliedTerm tl1, AppliedTerm tl2) co
   ASS(tl1.term.isTerm());
   ASS(tl2.term.isTerm());
 
-  Term* t1=tl1.term.term();
-  Term* t2=tl2.term.term();
+  auto t1=tl1.term.term();
+  auto t2=tl2.term.term();
 
   auto w1 = computeWeight(tl1);
   auto w2 = computeWeight(tl2);

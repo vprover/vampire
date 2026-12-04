@@ -36,7 +36,7 @@ class AlascaPreprocessor
   using R = RealTraits;
   static constexpr InferenceRule INF_RULE = InferenceRule::ALASCA_INTEGER_TRANSFORMATION;
 
-  Literal* integerConversion(Literal* l)
+  const Literal* integerConversion(const Literal* l)
   {
     auto lit = _norm.normalizedLiteral(l);
     // AlascaState::globalState->normalizer->normalizedLiteral()
@@ -183,7 +183,7 @@ class AlascaPreprocessor
 
   Clause* integerConversion(Clause* clause)
   {
-    auto notInt = [&](auto t) -> Option<Literal*> {
+    auto notInt = [&](auto t) -> Option<const Literal*> {
       if (auto q = R::tryNumeral(t)) {
         if (q->isInt()) {
           return {};
@@ -192,7 +192,7 @@ class AlascaPreprocessor
       return some(R::eq(false, t, R::floor(t)));
     };
     auto change = false;
-    Recycled<Stack<Literal*>> res;
+    Recycled<LiteralStack> res;
     for (auto l : clause->iterLits()) {
       auto ll = integerConversion(l);
       change |= ll != l;
@@ -266,7 +266,7 @@ class QuotientEPreproc
   // TODO
   static constexpr InferenceRule INF_RULE = InferenceRule::ALASCA_INTEGER_TRANSFORMATION;
 
-  Literal* proc(Literal* lit)
+  const Literal* proc(const Literal* lit)
   {
     auto impl = [&]() {
       if (lit->isEquality()) {
@@ -328,7 +328,7 @@ class QuotientEPreproc
   Clause* proc(Clause* clause)
   {
     auto change = false;
-    RStack<Literal*> res;
+    RStack<const Literal*> res;
     for (auto lit : clause->iterLits()) {
       auto ll = proc(lit);
       change |= ll != lit;

@@ -93,9 +93,9 @@ public:
       _stack.push(&_aux[1]);
     }
     else {
-      Term* term=t.term();
+      auto term=t.term();
       if(!term->shared() || !term->ground()) {
-	_stack.push(term->args());
+        _stack.push(term->args());
       }
     }
   }
@@ -126,9 +126,9 @@ public:
       _stack.push(&_aux[1]);
     }
     else {
-      Term* term=t.term();
+      auto term=t.term();
       if(!term->shared() || !term->ground()) {
-	_stack.push(term->args());
+        _stack.push(term->args());
       }
     }
   }
@@ -153,7 +153,7 @@ private:
 
 struct VariableIteratorFn
 {
-  VirtualIterator<TermList> operator()(Term* t)
+  VirtualIterator<TermList> operator()(const Term* t)
   {
     return vi( new VariableIterator(t) );
   }
@@ -211,7 +211,7 @@ public:
   {
     ASS(!_used);
     _used=true;
-    return std::make_pair(*_stack.top(),  SortHelper::getArgSort(const_cast<Term*>(_terms.top()), _argNums.top()));
+    return std::make_pair(*_stack.top(),  SortHelper::getArgSort(_terms.top(), _argNums.top()));
   }
 private:
   Stack<const TermList*> _stack;
@@ -297,11 +297,11 @@ class BooleanSubtermIterator
 : public IteratorCore<TermList>
 {
 public:
-  BooleanSubtermIterator(Term* term, bool = false)
+  BooleanSubtermIterator(const Term* term, bool = false)
   : _used(true), _stack(8)
   {
     if(term->isLiteral()){
-      auto [lhs, rhs] = static_cast<Literal*>(term)->eqArgs();
+      auto [lhs, rhs] = static_cast<const Literal*>(term)->eqArgs();
       if(lhs.isTerm()){ _stack.push(lhs.term()); }
       if(rhs.isTerm()){ _stack.push(rhs.term()); }
       return;
@@ -319,19 +319,19 @@ public:
 private:
   bool _used;
   TermList _next;
-  Stack<Term*> _stack;
+  Stack<const Term*> _stack;
 };
 
 template<bool insideLambdasToo>
 class FirstOrderSubtermIterator
-: public IteratorCore<Term*>
+: public IteratorCore<const Term*>
 {
 public:
-  FirstOrderSubtermIterator(Term* term, bool = false)
+  FirstOrderSubtermIterator(const Term* term, bool = false)
   : _stack(8), _added(0)
   {
     if (term->isLiteral()) {
-      auto [lhs, rhs] = static_cast<Literal*>(term)->eqArgs();
+      auto [lhs, rhs] = static_cast<const Literal*>(term)->eqArgs();
       if(lhs.isTerm()){ _stack.push(lhs.term()); }
       if(rhs.isTerm()){ _stack.push(rhs.term()); }
       return;
@@ -340,11 +340,11 @@ public:
   }
 
   bool hasNext() override;
-  Term* next() override;
+  const Term* next() override;
   void right();
 
 private:
-  Stack<Term*> _stack;
+  Stack<const Term*> _stack;
   int _added;
 };
 
@@ -413,7 +413,7 @@ public:
    * @since 04/05/2013 Manchester, argument includeSelf added
    * @author Andrei Voronkov
    */
-  NonVariableIterator(Term* term,bool includeSelf=false)
+  NonVariableIterator(const Term* term,bool includeSelf=false)
   : _stack(8),
     _added(0)
   {
@@ -430,7 +430,7 @@ public:
   void right();
 private:
   /** available non-variable subterms */
-  Stack<Term*> _stack;
+  Stack<const Term*> _stack;
   /** the number of non-variable subterms added at the last iteration, used by right() */
   int _added;
 }; // NonVariableIterator
@@ -448,13 +448,13 @@ private:
  *     another
  */
 class NonVariableNonTypeIterator
-  : public IteratorCore<Term*>
+  : public IteratorCore<const Term*>
 {
 public:
   /**
    * If @c includeSelf is false, then only proper subterms of @c term will be included.
    */
-  NonVariableNonTypeIterator(Term* term, bool includeSelf=false)
+  NonVariableNonTypeIterator(const Term* term, bool includeSelf=false)
   : _stack(8),
     _added(0)
   {
@@ -467,11 +467,11 @@ public:
 
   /** true if there exists at least one subterm */
   bool hasNext() override { return !_stack.isEmpty(); }
-  Term* next() override;
+  const Term* next() override;
   void right();
 private:
   /** available non-variable subterms */
-  Stack<Term*> _stack;
+  Stack<const Term*> _stack;
   /** the number of non-variable subterms added at the last iteration, used by right() */
   int _added;
 }; // NonVariableIterator
@@ -506,7 +506,7 @@ public:
    * Create an iterator over the disagreement set of two terms/literals
    * with the same top functor
    */
-  DisagreementSetIterator(Term* t1, Term* t2, bool disjunctVariables=true)
+  DisagreementSetIterator(const Term* t1, const Term* t2, bool disjunctVariables=true)
   : _stack(8), _disjunctVariables(disjunctVariables)
   {
     reset(t1,t2,disjunctVariables);
@@ -531,7 +531,7 @@ public:
     }
   }
 
-  void reset(Term* t1, Term* t2, bool disjunctVariables=true)
+  void reset(const Term* t1, const Term* t2, bool disjunctVariables=true)
   {
     ASS_EQ(t1->functor(), t2->functor());
 
@@ -539,10 +539,10 @@ public:
     _disjunctVariables=disjunctVariables;
 
     _arg1 = TermList::empty();
-    if((t1->isLiteral() && static_cast<Literal*>(t1)->isTwoVarEquality()) ||
-       (t2->isLiteral() && static_cast<Literal*>(t2)->isTwoVarEquality())){
-      TermList s1 = SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t1));
-      TermList s2 = SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t2));
+    if((t1->isLiteral() && static_cast<const Literal*>(t1)->isTwoVarEquality()) ||
+       (t2->isLiteral() && static_cast<const Literal*>(t2)->isTwoVarEquality())){
+      TermList s1 = SortHelper::getEqualityArgumentSort(static_cast<const Literal*>(t1));
+      TermList s2 = SortHelper::getEqualityArgumentSort(static_cast<const Literal*>(t2));
       if(!TermList::sameTop(s1,s2) || (s1.isVar() && disjunctVariables)) {
         _arg1=s1;
         _arg2=s2;
@@ -568,7 +568,7 @@ public:
     return res;
   }
 private:
-  Stack<TermList*> _stack;
+  Stack<const TermList*> _stack;
   bool _disjunctVariables;
   TermList _arg1;
   TermList _arg2;
@@ -626,12 +626,12 @@ private:
 
 class LiteralArgIterator
 {
-  Literal* _lit;
+  const Literal* _lit;
   unsigned _idx;
 public:
   using ElementType = TypedTermList;
 
-  LiteralArgIterator(Literal* lit) : _lit(lit), _idx(0) {}
+  LiteralArgIterator(const Literal* lit) : _lit(lit), _idx(0) {}
 
   inline bool hasNext() const { return _idx < _lit->arity(); }
   inline TermList next() { return TypedTermList(*_lit->nthArgument(_idx), SortHelper::getArgSort(_lit, _idx)); _idx++; }

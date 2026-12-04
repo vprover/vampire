@@ -35,7 +35,7 @@ bool ForwardLiteralRewriting::perform(Clause* cl, Clause*& replacement, ClauseIt
   unsigned clen=cl->length();
 
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
+    auto lit=(*cl)[i];
     auto git = _index->getGeneralizations(lit, lit->isNegative());
     while(git.hasNext()) {
       auto qr = git.next();
@@ -50,8 +50,8 @@ bool ForwardLiteralRewriting::perform(Clause* cl, Clause*& replacement, ClauseIt
   continue;
       }
       
-      Literal* rhs0 = (qr.data->literal==(*qr.data->clause)[0]) ? (*qr.data->clause)[1] : (*qr.data->clause)[0];
-      Literal* rhs = lit->isNegative() ? rhs0 : Literal::complementaryLiteral(rhs0);
+      const Literal* rhs0 = (qr.data->literal==(*qr.data->clause)[0]) ? (*qr.data->clause)[1] : (*qr.data->clause)[0];
+      auto rhs = lit->isNegative() ? rhs0 : Literal::complementaryLiteral(rhs0);
       auto subs = qr.unifier;
 
       //Due to the way we build the _index, we know that rhs contains only
@@ -77,11 +77,11 @@ bool ForwardLiteralRewriting::perform(Clause* cl, Clause*& replacement, ClauseIt
       }
       */
 
-      RStack<Literal*> resLits;
+      RStack<const Literal*> resLits;
 
       resLits->push(rhsS);
 
-      for(Literal* curr : cl->iterLits()) {
+      for(auto curr : cl->iterLits()) {
         if(curr!=lit) {
           resLits->push(curr);
         }

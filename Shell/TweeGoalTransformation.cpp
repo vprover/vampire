@@ -42,7 +42,6 @@
 #include "TweeGoalTransformation.hpp"
 
 using Kernel::Clause;
-using Kernel::Literal;
 using Kernel::Problem;
 using Kernel::Unit;
 using Kernel::UnitList;
@@ -63,7 +62,7 @@ class Definizator : public BottomUpTermTransformer {
     UnitList* premises;
 
     // for each relevant term, cache the introduced symbol and the corresponding definition
-    DHMap<Term*,std::pair<unsigned,Clause*>, FnvHash, PtrIdentityHash> _cache;
+    DHMap<const Term*,std::pair<unsigned,Clause*>, FnvHash, PtrIdentityHash> _cache;
 
     Definizator(bool groundOnly) : newUnits(UnitList::empty()), _groundOnly(groundOnly) {}
   private:
@@ -77,7 +76,7 @@ class Definizator : public BottomUpTermTransformer {
 
     // a helper function to collect terms variables and their sorts
     // all stored in the above private fields to be looked up by transformSubterm
-    void scanVars(Term* t) {
+    void scanVars(const Term* t) {
       static DHSet<unsigned, FnvHash, IdentityHash> varSeen;
       varSeen.reset();
       _typeArity = 0;
@@ -113,7 +112,7 @@ class Definizator : public BottomUpTermTransformer {
     TermList transformSubterm(TermList trm) override {
       // cout << "tf: " << trm.toString() << endl;
       if (trm.isVar()) return trm;
-      Term* t = trm.term();
+      const Term* t = trm.term();
       if (t->isSort() || t->arity() == 0 || (!t->ground() && _groundOnly)) return trm;
 
       if (env.options->tweeSkipArrows() && SortHelper::getResultSort(t).isArrowSort()) {
@@ -125,7 +124,7 @@ class Definizator : public BottomUpTermTransformer {
         return trm;
       }
 
-      Term* key = t;
+      auto key = t;
       if (!t->ground()) {
         // as we go bottom up, t is never too big (well, it could be wide, but at least not deep)
         static Renaming rnm;
@@ -210,7 +209,7 @@ class Definizator : public BottomUpTermTransformer {
 
 void Shell::TweeGoalTransformation::apply(Problem &prb, bool groundOnly)
 {
-  Stack<Literal*> newLits;
+  LiteralStack newLits;
   Definizator df(groundOnly);
 
   UnitList::RefIterator uit(prb.units());
@@ -226,9 +225,9 @@ void Shell::TweeGoalTransformation::apply(Problem &prb, bool groundOnly)
 
     newLits.reset();
     for (unsigned i = 0; i < c->size(); i++) {
-      Literal* l = c->literals()[i];
+      auto l = c->literals()[i];
       // cout << "L: " << l->toString() << endl;
-      Literal* nl = df.transformLiteral(l);
+      auto nl = df.transformLiteral(l);
       // cout << "NL: " << nl->toString() << endl;
       newLits.push(nl);
     }

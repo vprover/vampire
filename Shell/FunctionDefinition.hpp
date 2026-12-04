@@ -64,37 +64,21 @@ public:
   static Def* isFunctionDefinition (Unit&);
   static void deleteDef(Def* def);
 
-//   int removeAllDefinitions ();
-//   static bool isFunctionDefinition (const Clause&, Term*& lhs, Term*& rhs);
-//   static bool isFunctionDefinition (const Literal*, Term*& lhs, Term*& rhs);
-//   static bool isFunctionDefinition (const Formula&, Term*& lhs, Term*& rhs);
-
 private:
   static Def* isFunctionDefinition (Clause*);
   static Def* isFunctionDefinition (FormulaUnit&);
-  static Def* isFunctionDefinition (Literal*);
-  static Def* defines (Term* lhs, Term* rhs);
-  static bool occurs (unsigned function, Term&);
+  static Def* isFunctionDefinition (const Literal*);
+  static Def* defines (const Term* lhs, const Term* rhs);
+  static bool occurs (unsigned function, const Term&);
   static void reverse(Def*);
 
-  bool isDefined(Term* t);
+  bool isDefined(const Term* t);
 
-  Term* applyDefinitions(Literal* t, Stack<Def*>* usedDefs);
+  const Term* applyDefinitions(const Literal* t, Stack<Def*>* usedDefs);
   Clause* applyDefinitions(Clause* cl);
 
   void checkDefinitions(Def* t);
   void assignArgOccursData(Def* d);
-
-//   void count (const Clause& c);
-//   bool unfoldAllDefs ();
-//   bool unfold (Def& def);
-//   bool unfold (Term* t,UnitList* parents);
-//   bool unfoldList (Term* ts,UnitList& parents);
-
-//   void apply (LiteralList& ls,UnitList& parents);
-//   void apply (Literal& l,UnitList& parents);
-//   void apply (TermList& ls,UnitList& parents);
-//   void apply (Term& l,UnitList& parents);
 
   typedef DHMap<int, Def*, IdentityHash, FnvHash> Fn2DefMap;
   Fn2DefMap _defs;
@@ -107,8 +91,8 @@ private:
 }; // class FunctionDefinition
 
 struct FunctionDefinitionExtra : public InferenceExtra {
-  std::vector<Term *> lhs;
-  FunctionDefinitionExtra(std::vector<Term *> lhs) : lhs(lhs) {}
+  std::vector<const Term *> lhs;
+  FunctionDefinitionExtra(std::vector<const Term *> lhs) : lhs(lhs) {}
   void output(std::ostream &out) const override;
 };
 

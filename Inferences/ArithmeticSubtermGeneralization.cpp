@@ -25,7 +25,7 @@ using namespace std;
 static const auto iterTerms = [](Clause* cl) 
 {
   return iterTraits(cl->iterLits())
-    .flatMap([](Literal* lit) { return iterArgsPnf(lit); }) 
+    .flatMap([](const Literal* lit) { return iterArgsPnf(lit); })
     .flatMap([](PolyNf arg) { return arg.iterSubterms();  });
 };
 
@@ -84,7 +84,7 @@ SimplifyingGeneratingInference1::Result generalizeBottomUp(Clause* cl, EvalFn ev
   bool allLessEq = true;
 
   auto stack = iterTraits(cl->iterLits())
-    .map([&](Literal* lit) -> Literal* {
+    .map([&](const Literal* lit) -> const Literal* {
         unsigned j = 0;
         auto termArgs = termArgIter(lit)
           .map([&](TermList term) -> TermList { 

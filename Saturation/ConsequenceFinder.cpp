@@ -62,7 +62,7 @@ void ConsequenceFinder::onNewPropositionalClause(Clause* cl)
   if(!cl->noSplits() || !_td.simplify(cl)) {
     return;
   }
-  Literal* pos=0;
+  const Literal* pos=0;
   bool horn=true;
   for (auto l : cl->iterLits()) {
     if(!env.signature->getPredicate(l->functor())->label()) {

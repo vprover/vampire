@@ -91,10 +91,10 @@ TermList FormulaTransformer::apply(TermList ts) {
     return ts;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
 
   if (term->isSpecial()) {
-    Term::SpecialTermData *sd = ts.term()->getSpecialData();
+    auto sd = ts.term()->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::ITE:
         return TermList(Term::createITE(apply(sd->getITECondition()),
@@ -204,8 +204,8 @@ Formula* FormulaTransformer::applyQuantified(Formula* f)
 
 Formula* TermTransformingFormulaTransformer::applyLiteral(Formula* f)
 {
-  Literal* lit = f->literal();
-  Literal* res = _termTransformer.transformLiteral(lit);
+  auto lit = f->literal();
+  auto res = _termTransformer.transformLiteral(lit);
   if(lit==res) { return f; }
   return new AtomicFormula(res);
 }
@@ -216,8 +216,8 @@ Formula* TermTransformingFormulaTransformer::applyLiteral(Formula* f)
 
 Formula* BottomUpTermTransformerFormulaTransformer::applyLiteral(Formula* f)
 {
-  Literal* lit = f->literal();
-  Literal* res = _termTransformer.transformLiteral(lit);
+  auto lit = f->literal();
+  auto res = _termTransformer.transformLiteral(lit);
   if(lit==res) { return f; }
   return new AtomicFormula(res);
 }

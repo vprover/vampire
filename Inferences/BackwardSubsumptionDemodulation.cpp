@@ -81,7 +81,7 @@ void BackwardSubsumptionDemodulation<higherOrder>::perform(Clause* sideCl, BwSim
 
   bool hasPositiveEquality = false;
   for (unsigned i = 0; i < sideCl->length(); ++i) {
-    Literal* lit = (*sideCl)[i];
+    auto lit = (*sideCl)[i];
     if (lit->isEquality() && lit->isPositive()) {
       hasPositiveEquality = true;
       break;
@@ -97,8 +97,8 @@ void BackwardSubsumptionDemodulation<higherOrder>::perform(Clause* sideCl, BwSim
   ON_SCOPE_EXIT({ Clause::releaseAux(); });
 
   auto best2 = LiteralByMatchability::find_two_least_matchable_in(sideCl);
-  Literal* lmLit1 = best2.first.lit();
-  Literal* lmLit2 = best2.second.lit();
+  auto lmLit1 = best2.first.lit();
+  auto lmLit2 = best2.second.lit();
 
   static std::vector<BwSimplificationRecord> simplificationsStorage;
   ASS_EQ(simplificationsStorage.size(), 0);
@@ -119,7 +119,7 @@ void BackwardSubsumptionDemodulation<higherOrder>::perform(Clause* sideCl, BwSim
 }  // perform
 
 template<bool higherOrder>
-void BackwardSubsumptionDemodulation<higherOrder>::performWithQueryLit(Clause* sideCl, Literal* candidateQueryLit, std::vector<BwSimplificationRecord>& simplifications)
+void BackwardSubsumptionDemodulation<higherOrder>::performWithQueryLit(Clause* sideCl, const Literal* candidateQueryLit, std::vector<BwSimplificationRecord>& simplifications)
 {
   //   sideCl
   // vvvvvvvvvv
@@ -130,7 +130,7 @@ void BackwardSubsumptionDemodulation<higherOrder>::performWithQueryLit(Clause* s
 
 #if VDEBUG
   // make sure DuplicateLiteralRemovalISE has been run on this
-  DHSet<Literal*, FnvHash, PtrIdentityHash> lits;
+  DHSet<const Literal*, FnvHash, PtrIdentityHash> lits;
   for (unsigned i = 0; i < sideCl->length(); ++i) {
     ALWAYS(lits.insert((*sideCl)[i]));
   }
@@ -189,7 +189,7 @@ void BackwardSubsumptionDemodulation<higherOrder>::performWithQueryLit(Clause* s
       unsigned const positiveEqualityHeader = 1;
 #if VDEBUG
       // To verify the hard-coded value of positiveEqualityHeader
-      Literal* posEq = Literal::createEquality(true, TermList(0, false), TermList(1, false), AtomicSort::defaultSort());
+      auto posEq = Literal::createEquality(true, TermList(0, false), TermList(1, false), AtomicSort::defaultSort());
       ASS_EQ(posEq->header(), positiveEqualityHeader);
 #endif
       unsigned numPosEqs = 0;
@@ -197,7 +197,7 @@ void BackwardSubsumptionDemodulation<higherOrder>::performWithQueryLit(Clause* s
       //contain an existing literal header after the loop
       mustPred = 0;  // header value 0 means positive equality
       for (unsigned bi = 0; bi < sideCl->length(); ++bi) {
-        Literal* blit = (*sideCl)[bi];
+        auto blit = (*sideCl)[bi];
         if (blit == candidateQueryLit) {
           continue;
         }
@@ -220,7 +220,7 @@ void BackwardSubsumptionDemodulation<higherOrder>::performWithQueryLit(Clause* s
     if (mustPredActive) {
       bool haveMustPred = false;
       for (unsigned ii = 0; ii < candidate->length(); ++ii) {
-        Literal* lit = (*candidate)[ii];
+        auto lit = (*candidate)[ii];
         if (lit == qr.data->literal) {
           continue;
         }
@@ -253,10 +253,10 @@ bool BackwardSubsumptionDemodulation<higherOrder>::simplifyCandidate(Clause* sid
 
     unsigned baseLitsWithoutAlternatives = 0;
     for (unsigned bi = 0; bi < sideCl->length(); ++bi) {
-      Literal* baseLit = (*sideCl)[bi];
+      auto baseLit = (*sideCl)[bi];
 
       for (unsigned ii = 0; ii < mainCl->length(); ++ii) {
-        Literal* instLit = (*mainCl)[ii];
+        auto instLit = (*mainCl)[ii];
         if (MatchingUtils::match(baseLit, instLit, false)) {
           LiteralList::push(instLit, alts[bi]);
         }
@@ -344,7 +344,7 @@ bool BackwardSubsumptionDemodulation<higherOrder>::rewriteCandidate(Clause* side
   // to see why we use this have a look at the respective line in ForwardSubsumptionDemodulation
   DEBUG_CODE(static bool isAlascaOrdering = env.options->termOrdering () == Shell::Options::TermOrdering::QKBO
                               || env.options->termOrdering () == Shell::Options::TermOrdering::LAKBO;)
-  Literal* eqLit = matcher.getEqualityForDemodulation();
+  auto eqLit = matcher.getEqualityForDemodulation();
   if (!eqLit) {
     // eqLit == nullptr means that the whole side premise can be instantiated to some subset of the candidate,
     // i.e., we have subsumption.
@@ -430,7 +430,7 @@ bool BackwardSubsumptionDemodulation<higherOrder>::rewriteCandidate(Clause* side
   attempted.reset();
 
   for (unsigned dli = 0; dli < mainCl->length(); ++dli) {
-    Literal* dlit = (*mainCl)[dli];  // literal to be demodulated
+    auto dlit = (*mainCl)[dli];  // literal to be demodulated
 
     // Only demodulate in literals that are not matched by the subsumption check
     if (isMatched[dli]) {
@@ -563,12 +563,12 @@ bool BackwardSubsumptionDemodulation<higherOrder>::rewriteCandidate(Clause* side
 afterOptimizations:
           // We could not show redundancy with dlit alone,
           // so now we have to look at the other literals of the main premise
-          Literal* eqLitS = Literal::createEquality(true, lhsS, rhsS, lhsSSort);
+          auto eqLitS = Literal::createEquality(true, lhsS, rhsS, lhsSSort);
           ASS_EQ(eqLitS, binder.applyTo(eqLit));
           for (unsigned li2 = 0; li2 < mainCl->length(); li2++) {
             // skip dlit (already checked with r_cmp_t above) and matched literals (i.e., CΘ)
             if ((!dli_was_checked || dli != li2) && !isMatched[li2]) {
-              Literal* lit2 = (*mainCl)[li2];
+              auto lit2 = (*mainCl)[li2];
               if (_ord.compare(eqLitS, lit2) == Ordering::LESS) {
                 // we found that eqLitS < lit2; and thus sideCl < mainCl => after inference, mainCl is redundant
                 goto isRedundant;
@@ -598,7 +598,7 @@ isRedundant:
         /**
          * Step 4: found application of SD; now create the conclusion
          */
-        Literal* newLit = EqHelper::replace(dlit, lhsS, rhsS);
+        auto newLit = EqHelper::replace(dlit, lhsS, rhsS);
 #if VDEBUG
         if (!isAlascaOrdering)
           ASS_EQ(_ord.compare(lhsS, rhsS), Ordering::GREATER);
@@ -615,7 +615,7 @@ isRedundant:
           return true;
         }
 
-        RStack<Literal*> resLits;
+        RStack<const Literal*> resLits;
 
         for (unsigned i = 0; i < mainCl->length(); ++i) {
           if (i == dli) {

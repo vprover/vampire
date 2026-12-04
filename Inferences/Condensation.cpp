@@ -45,7 +45,7 @@ Clause* Condensation::simplify(Clause* cl)
   unsigned newLen=clen-1;
 
   // stores newLen new literals
-  static DArray<Literal*> newLits(32);
+  static DArray<const Literal*> newLits(32);
   //
   static DArray<LiteralList*> alts(32);
 
@@ -61,8 +61,8 @@ Clause* Condensation::simplify(Clause* cl)
     if(l1Index==l2Index) {
       continue;
     }
-    Literal* l1=(*cl)[l1Index];
-    Literal* l2=(*cl)[l2Index];
+    auto l1=(*cl)[l1Index];
+    auto l2=(*cl)[l2Index];
 
     newLits.ensure(newLen);
 
@@ -78,7 +78,7 @@ Clause* Condensation::simplify(Clause* cl)
 
       unsigned next=0;
       {
-        Literal* lit=subst->apply(l1,0);
+        auto lit=subst->apply(l1,0);
         newLits[next] = lit;
         // Use lit as a query to find instances of it in cmi (i.e. the clause)
         LiteralMiniIndex::InstanceIterator iit(cmi, lit, false);
@@ -97,7 +97,7 @@ Clause* Condensation::simplify(Clause* cl)
       // apply the subst and search for instances of the result as before
       for(unsigned i=0;i<clen;i++) {
         if(i!=l1Index && i!=l2Index) {
-          Literal* lit=subst->apply((*cl)[i],0);
+          auto lit=subst->apply((*cl)[i],0);
           newLits[next] = lit;
           LiteralMiniIndex::InstanceIterator iit(cmi, lit, false);
           if(!iit.hasNext()) {

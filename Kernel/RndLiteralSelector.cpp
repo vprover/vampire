@@ -42,7 +42,7 @@ LiteralList* RndLiteralSelector::getMaximalsInOrder(Clause* c, unsigned eligible
 void RndLiteralSelector::doSelection(Clause* c, unsigned eligible)
 {
   LiteralList* sel = LiteralList::empty();
-  Literal* singleSel = nullptr;
+  const Literal* singleSel = nullptr;
 
   if (!_complete) {
     singleSel = (*c)[Random::getInteger(eligible)];
@@ -51,7 +51,7 @@ void RndLiteralSelector::doSelection(Clause* c, unsigned eligible)
     LiteralList* neg = LiteralList::empty();
     // collect in sel the literals negative for selection
     for(int li=((int)eligible)-1; li>=0; li--) {
-      Literal* lit=(*c)[li];
+      auto lit=(*c)[li];
       if(isNegativeForSelection(lit)) {
         LiteralList::push(lit,neg);
         cntNeg++;

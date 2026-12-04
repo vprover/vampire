@@ -170,7 +170,7 @@ public:
 protected:
   unsigned computeWeight(AppliedTerm tt) const;
 
-  Result comparePredicates(Literal* l1, Literal* l2) const override;
+  Result comparePredicates(const Literal* l1, const Literal* l2) const override;
 
   friend struct TermOrderingDiagram;
   friend class TermOrderingDiagramKBO;

@@ -89,7 +89,7 @@ CodeTree::LitInfo CodeTree::LitInfo::getOpposite(const LitInfo& li)
   ft->changeLiteralPolarity();
 #if GROUND_TERM_CHECK
   ASS_EQ((*ft)[1]._tag(), FlatTerm::FUN_TERM_PTR);
-  (*ft)[1]._setTerm(Literal::complementaryLiteral(static_cast<Literal*>((*ft)[1]._term())));
+  (*ft)[1]._setTerm(Literal::complementaryLiteral(static_cast<const Literal*>((*ft)[1]._term())));
 #endif
 
   LitInfo res=li;
@@ -1070,7 +1070,7 @@ void CodeTree::Compiler<forLits>::handleSubterms(const Term* trm, Stack<unsigned
       continue;
     }
     ASS(s.isTerm());
-    Term* t = s.term();
+    auto t = s.term();
 
 #if GROUND_TERM_CHECK
     if (t->ground()) {

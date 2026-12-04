@@ -38,8 +38,8 @@ public:
   static void decodeSymId(SymId s, bool& pred, unsigned& functor);
   bool validSymId(SymId s);
 private:
-  void addSymIds(Term* term,DHSet<SymId, FnvHash, IdentityHash>& ids);
-  void addSymIds(Literal* lit,DHSet<SymId, FnvHash, IdentityHash>& ids);
+  void addSymIds(const Term* term,DHSet<SymId, FnvHash, IdentityHash>& ids);
+  void addSymIds(const Literal* lit,DHSet<SymId, FnvHash, IdentityHash>& ids);
   void extractFormulaSymbols(Formula* f,DHSet<SymId, FnvHash, IdentityHash>& itms);
 };
 

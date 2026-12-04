@@ -92,8 +92,7 @@ Clause* InequalitySplitting::trySplitClause(Clause* cl)
     return cl;
   }
 
-  // static DArray<Literal*> resLits(8);
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   GoalAffinity affinity = cl->goalAffinity();
   UnitList* premises=0;
@@ -102,7 +101,7 @@ Clause* InequalitySplitting::trySplitClause(Clause* cl)
     resLits->push((*cl)[i]);
   }
   for(unsigned i=firstSplittable; i<clen; i++) {
-    Literal* lit= (*cl)[i];
+    auto lit= (*cl)[i];
     if(i==firstSplittable || isSplittable(lit)) {
       Clause* prem;
       resLits->push(splitLiteral(lit, affinity , prem));
@@ -133,7 +132,7 @@ Clause* InequalitySplitting::trySplitClause(Clause* cl)
 
 }
 
-Literal* InequalitySplitting::splitLiteral(Literal* lit, GoalAffinity affinity, Clause*& premise)
+const Literal* InequalitySplitting::splitLiteral(const Literal* lit, GoalAffinity affinity, Clause*& premise)
 {
   ASS(isSplittable(lit));
 
@@ -181,7 +180,7 @@ Literal* InequalitySplitting::splitLiteral(Literal* lit, GoalAffinity affinity, 
     symbol->markSkip();
   }
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
   auto defCl = Clause::fromLiterals({makeNameLiteral(fun, t, false, vars)}, 
       NonspecificInference0(affinity,InferenceRule::INEQUALITY_SPLITTING_NAME_INTRODUCTION));
   _predDefs.push(defCl);
@@ -195,7 +194,7 @@ Literal* InequalitySplitting::splitLiteral(Literal* lit, GoalAffinity affinity, 
   return makeNameLiteral(fun, s, true, vars);
 }
 
-bool InequalitySplitting::isSplittable(Literal* lit)
+bool InequalitySplitting::isSplittable(const Literal* lit)
 {
   return lit->isEquality() && lit->isNegative() &&
 	(isSplittableEqualitySide(*lit->nthArgument(0)) ||
@@ -207,7 +206,7 @@ bool InequalitySplitting::isSplittableEqualitySide(TermList t)
   return t.isTerm() && t.term()->ground() && t.term()->weight()>=_splittingTreshold;
 }
 
-Literal* InequalitySplitting::makeNameLiteral(unsigned predNum, TermList arg, bool polarity, TermStack vars)
+const Literal* InequalitySplitting::makeNameLiteral(unsigned predNum, TermList arg, bool polarity, TermStack vars)
 {
   if(!_appify){
     vars.push(arg);

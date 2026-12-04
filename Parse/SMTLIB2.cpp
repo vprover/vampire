@@ -804,7 +804,7 @@ void SMTLIB2::readDefineFun(const std::string& name, LExpr* iArgs, LExpr* oSort,
   TermStack args = typeVars;
   args.loadFromIterator(TermStack::BottomFirstIterator(termArgs));
 
-  Literal* lit;
+  const Literal* lit;
   if (isTrueFun) {
     TermList lhs(Term::create(symbIdx,args.size(),args.begin()));
     auto p = env.signature->getFnDef(symbIdx);
@@ -897,7 +897,7 @@ void SMTLIB2::readDefineFunsRec(LExpr* declsExpr, LExpr* defsExpr)
     unsigned symbIdx = decl.sym.first;
     bool isTrueFun = !decl.sym.second;
 
-    Literal* lit;
+    const Literal* lit;
     if (isTrueFun) {
       TermList lhs(Term::create(symbIdx,decl.args.size(),decl.args.begin()));
       auto p = env.signature->getFnDef(symbIdx);
@@ -1153,7 +1153,7 @@ bool SMTLIB2::ParseResult::asFormula(Formula*& resFrm)
   if (sort == AtomicSort::boolSort()) {
     // can we unwrap instead of wrapping back and forth?
     if (trm.isTerm()) {
-      Term* t = trm.term();
+      auto t = trm.term();
       if (t->isFormula()) {
         resFrm = attachLabelToFormula(t->getSpecialData()->getFormula());
 
@@ -1478,7 +1478,7 @@ void SMTLIB2::parseLetEnd(LExpr* exp)
     }
 
     ASS(exprTerm.isTerm());
-    auto exprT = exprTerm.term();
+    const Term* exprT = exprTerm.term();
     if (exprSort == AtomicSort::boolSort()) { // it has to be formula term, with atomic formula
       exprT = exprT->getSpecialData()->getFormula()->literal();
     }
@@ -1495,7 +1495,7 @@ void SMTLIB2::parseLetEnd(LExpr* exp)
     if (varList) {
       args.loadFromIterator(iterTraits(varList->iter()).map(unsignedToVarFn));
     }
-    Term* lhs;
+    const Term* lhs;
     if (exprSort == AtomicSort::boolSort()) {
       // This solution is ugly, but either := has to be special or we have
       // to wrap this as a formula to preserve the term-formula boundary.
@@ -2087,7 +2087,7 @@ bool SMTLIB2::parseAsBuiltinFormulaSymbol(const std::string& id, LExpr* exp)
           TermList second;
           firstParseResult.asTerm(first);
           secondParseResult.asTerm(second);
-          Literal *l = Literal::createEquality(true, first, second, firstParseResult.sort);
+          auto l = Literal::createEquality(true, first, second, firstParseResult.sort);
           lastConjunct = new AtomicFormula(l, first != l->termArg(0));
         }
       } else {
@@ -2125,7 +2125,7 @@ bool SMTLIB2::parseAsBuiltinFormulaSymbol(const std::string& id, LExpr* exp)
             TermList second;
             firstParseResult.asTerm(first);
             secondParseResult.asTerm(second);
-            Literal *l = Literal::createEquality(true, first, second, firstParseResult.sort);
+            auto l = Literal::createEquality(true, first, second, firstParseResult.sort);
             lastConjunct = new AtomicFormula(l, first != l->termArg(0));
           }
         } else {
