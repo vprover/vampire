@@ -25,6 +25,7 @@
  * - Initialise the OptionValue member, to do this you need to
  * -- Call the constructor with at least a long name and default value
  * -- Provide metadata like a short name, description, tag, experimental status.
+ *    To switch an option off without deleting it, give it a .disabled reason (see OptionMeta).
  * -- Add value constraints, they can be soft or hard (see NOTE on OptionValueConstraints below)
  * -- Add problem constraints (see NOTE on OptionProblemConstraints)
  *
@@ -156,6 +157,10 @@ struct OptionMeta {
   const char* description = nullptr;
   OptionTag tag = OptionTag::LAST_TAG;
   bool experimental = false;
+  // Non-null: the option stays compiled in, but is not registered with Options::_lookup,
+  // so it cannot be listed, explained or set, and keeps its default value.
+  // The string says why; delete it to bring the option back.
+  const char* disabled = nullptr;
 };
 
 /**

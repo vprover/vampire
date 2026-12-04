@@ -450,7 +450,9 @@ AbstractOptionValue::AbstractOptionValue(const char *l, Options* owner, OptionMe
   : longName(l), shortName(meta.short_name),
     description(meta.description), experimental(meta.experimental), tag(meta.tag)
 {
-  owner->_lookup.insert(*this);
+  if (!meta.disabled) {
+    owner->_lookup.insert(*this);
+  }
 }
 
 void AbstractOptionValue::output(std::ostream &out, bool linewrap) const
@@ -2056,7 +2058,8 @@ Options::Options ()
             "replacing integer variables with floor functions and transforming the signature appropriately"
             "\n",
        .tag = OptionTag::INFERENCES,
-       .experimental = true})
+       .experimental = true,
+       .disabled = "known to be buggy"})
   , _alascaAbstraction("alasca_abstraction",this,false,
       {.short_name = "alascaa",
        .description = "Enables the alasca abstraction rule. This is an experimental rule not yet finished."
