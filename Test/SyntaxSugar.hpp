@@ -431,11 +431,8 @@ inline TermSugar fool(bool b)
 
 inline TermSugar operator-(TermSugar x) { return syntaxSugarGlobals().minus(x); }
 
-inline TermSugar ap(SortSugar sort, TermSugar lhs, TermSugar rhs)
-{ return HOL::create::app(sort, lhs, rhs); }
-
 inline TermSugar ap(TermSugar lhs, TermSugar rhs)
-{ return ap(lhs.sort(), lhs, rhs); }
+{ return HOL::create::app(lhs.sort(), lhs, rhs); }
 
 inline TermSugar ap(TermSugar head, TermStack args)
 { return HOL::create::app(head.sort(), head, args, /*fromTop=*/false); }

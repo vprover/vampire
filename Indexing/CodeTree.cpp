@@ -875,7 +875,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
   TermList iterm(op->_data<Term>());
   ASS(iterm.isApplication());
 
-  ASS_REP((*ft)[tp].isFun() || (*ft)[tp].isVar(), (*ft)[tp]);
+  ASS((*ft)[tp].isFun() || (*ft)[tp].isVar());
   ASS_EQ((*ft)[tp+1]._tag(), FlatTerm::FUN_TERM_PTR);
   ASS_EQ((*ft)[tp+2]._tag(), FlatTerm::FUN_RIGHT_OFS);
 
@@ -950,7 +950,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
   TermList iterm(op->_data<Term>());
   ASS(iterm.isApplication());
 
-  ASS_REP((*ft)[tp].isFun() || (*ft)[tp].isVar(), (*ft)[tp]);
+  ASS((*ft)[tp].isFun() || (*ft)[tp].isVar());
   ASS_EQ((*ft)[tp+1]._tag(), FlatTerm::FUN_TERM_PTR);
   ASS_EQ((*ft)[tp+2]._tag(), FlatTerm::FUN_RIGHT_OFS);
 
