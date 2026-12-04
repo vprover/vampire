@@ -91,10 +91,10 @@ TermList FormulaTransformer::apply(TermList ts) {
     return ts;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
 
   if (term->isSpecial()) {
-    Term::SpecialTermData *sd = ts.term()->getSpecialData();
+    auto sd = ts.term()->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::ITE:
         return TermList(Term::createITE(apply(sd->getITECondition()),

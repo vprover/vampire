@@ -318,7 +318,7 @@ TermList NewCNF::findITEs(TermList ts, Stack<unsigned> &variables, Stack<Formula
     return ts;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
   if (!term->isSpecial()) {
     Stack<TermList> arguments;
 
@@ -341,7 +341,7 @@ TermList NewCNF::findITEs(TermList ts, Stack<unsigned> &variables, Stack<Formula
 
   TermList sort;
 
-  Term::SpecialTermData* sd = term->getSpecialData();
+  auto sd = term->getSpecialData();
   switch (sd->specialFunctor()) {
     case SpecialFunctor::FORMULA: {
       sort = AtomicSort::boolSort();
@@ -624,7 +624,7 @@ void NewCNF::processITE(Formula* condition, Formula* thenBranch, Formula* elseBr
   }
 }
 
-void NewCNF::processMatch(Term::SpecialTermData *sd, Term *term, Occurrences &occurrences)
+void NewCNF::processMatch(const Term::SpecialTermData *sd, const Term *term, Occurrences &occurrences)
 {
   auto matched = *term->nthArgument(0);
 
@@ -649,7 +649,7 @@ void NewCNF::processMatch(Term::SpecialTermData *sd, Term *term, Occurrences &oc
   }
 }
 
-TermList NewCNF::eliminateLet(Term* term)
+TermList NewCNF::eliminateLet(const Term* term)
 {
   ASS(term->isSpecial());
   auto sd = term->getSpecialData();
@@ -753,7 +753,7 @@ TermList NewCNF::eliminateLet(Term* term)
   return processedBody;
 }
 
-void NewCNF::processLet(Term* term, Occurrences &occurrences)
+void NewCNF::processLet(const Term* term, Occurrences &occurrences)
 {
   // should be read "de-let-ed contents"
   Formula* deletedContentsFormula = BoolTermFormula::create(eliminateLet(term));
@@ -1158,7 +1158,7 @@ void NewCNF::processBoolterm(TermList ts, Occurrences &occurrences)
     return;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
   if (!term->isSpecial()) {
     auto f = new AtomicFormula(Literal::createEquality(true, ts, TermList(Term::foolTrue()), AtomicSort::boolSort()));
     enqueue(f, occurrences);
@@ -1168,7 +1168,7 @@ void NewCNF::processBoolterm(TermList ts, Occurrences &occurrences)
 
   ASS_REP(term->isSpecial(), term->toString());
 
-  Term::SpecialTermData* sd = term->getSpecialData();
+  auto sd = term->getSpecialData();
   switch (sd->specialFunctor()) {
     case SpecialFunctor::FORMULA:
       process(sd->getFormula(), occurrences);

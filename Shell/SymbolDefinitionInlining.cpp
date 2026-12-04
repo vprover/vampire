@@ -78,10 +78,10 @@ TermList SymbolDefinitionInlining::process(TermList ts)
     return ts;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
 
   if (term->isSpecial()) {
-    Term::SpecialTermData *sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::FORMULA: {
         Formula* formula = process(sd->getFormula());

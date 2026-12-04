@@ -122,7 +122,7 @@ FunctionDefinitionDemodulation::FunctionDefinitionDemodulation(SaturationAlgorit
 
 bool FunctionDefinitionDemodulation::perform(Clause* cl, Clause*& replacement, ClauseIterator& premises)
 {
-  static DHSet<Term*, FnvHash, PtrIdentityHash> attempted;
+  static DHSet<const Term*, FnvHash, PtrIdentityHash> attempted;
   attempted.reset();
 
   unsigned cLen = cl->length();

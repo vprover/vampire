@@ -230,7 +230,7 @@ TermList NNF::ennf(TermList ts, bool polarity)
     return ts;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
 
   if (env.signature->isFoolConstantSymbol(true, term->functor())) {
     return polarity ? ts : TermList(Term::foolFalse());
@@ -245,7 +245,7 @@ TermList NNF::ennf(TermList ts, bool polarity)
   }
 
   if (term->isSpecial()) {
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::FORMULA: {
         Formula* f = sd->getFormula();

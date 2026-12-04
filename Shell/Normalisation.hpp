@@ -42,7 +42,7 @@ public:
   bool lessThan(Unit*, Unit*);
 private:
   void normalise(Unit*);
-  Comparison compare(Term*, Term*);
+  Comparison compare(const Term*, const Term*);
   Comparison compare(Formula*, Formula*);
   Comparison compare(const Literal*, const Literal*);
   bool lessThan(Formula*, Formula*);

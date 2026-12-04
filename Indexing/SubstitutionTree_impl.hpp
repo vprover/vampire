@@ -337,16 +337,16 @@ void SubstitutionTree<LeafData_>::remove(BindingMap& svBindings, LeafData ld)
     }
 
     ASS(! s->isVar());
-    TermList* ss = s->term()->args();
+    auto ss = s->term()->args();
     ASS(!ss->isEmpty());
 
     // computing the disagreement set of the two terms
-    Stack<TermList*> subterms(120);
+    Stack<const TermList*> subterms(120);
 
     subterms.push(ss);
     subterms.push(t.term()->args());
     while (! subterms.isEmpty()) {
-      TermList* tt = subterms.pop();
+      auto tt = subterms.pop();
       ss = subterms.pop();
       if (tt->next()->isEmpty()) {
 	ASS(ss->next()->isEmpty());
@@ -432,16 +432,16 @@ typename SubstitutionTree<LeafData_>::Leaf* SubstitutionTree<LeafData_>::findLea
     }
 
     ASS(! s.isVar());
-    TermList* ss = s.term()->args();
+    auto ss = s.term()->args();
     ASS(!ss->isEmpty());
 
     // computing the disagreement set of the two terms
-    Stack<TermList*> subterms(120);
+    Stack<const TermList*> subterms(120);
 
     subterms.push(ss);
     subterms.push(t.term()->args());
     while (! subterms.isEmpty()) {
-      TermList* tt = subterms.pop();
+    auto tt = subterms.pop();
       ss = subterms.pop();
       if (tt->next()->isEmpty()) {
 	ASS(ss->next()->isEmpty());
@@ -477,7 +477,8 @@ template<class LeafData_>
 SubstitutionTree<LeafData_>::Node::~Node()
 {
   if(term().isTerm()) {
-    term().term()->destroyNonShared();
+    // TODO bad
+    const_cast<Term*>(term().term())->destroyNonShared();
   }
 }
 

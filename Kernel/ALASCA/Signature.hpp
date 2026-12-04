@@ -161,7 +161,7 @@ struct AlascaSignature : public NumTraits {
 
   static bool isOne(unsigned f) { return AlascaSignature::one().term()->functor() == f; }
   static bool isOne(TermList t) { return AlascaSignature::one() == t; }
-  static bool isOne(Term* t) { return AlascaSignature::one() == TermList(t); }
+  static bool isOne(const Term* t) { return AlascaSignature::one() == TermList(t); }
 
   template<class T, class F>
   static auto ifOne(T term, F fun) { return someIf(AlascaSignature::isOne(term), std::move(fun)); }

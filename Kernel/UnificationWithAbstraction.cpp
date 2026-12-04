@@ -1073,7 +1073,7 @@ struct FloorUwaState {
     }
     auto positive() const { return summands().filter([](auto& x) { return x.second > 0; }); }
     auto negative() const { return summands().filter([](auto& x) { return x.second < 0; }); }
-    static unsigned hash(Term* t) {
+    static unsigned hash(const Term* t) {
       return ASig::ifLinMul(t, [](auto& k, auto t) { return hash(t.term()); })
           || ASig::ifFloor(t, [](auto t) { return 2 * hash(t.term()) + 1; })
           || ASig::ifAdd(t, [](auto l, auto r) { return hash(l.term()) + hash(r.term()); })

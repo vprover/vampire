@@ -102,7 +102,7 @@ private:
 
     auto trm = t.term();
     if constexpr (mightBeLiteral) {
-      e[pos] = Entry(FUN_UNEXPANDED, trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor());
+      e[pos] = Entry(FUN_UNEXPANDED, trm->isLiteral() ? static_cast<const Literal*>(trm)->header() : trm->functor());
     } else {
       ASS(!trm->isLiteral());
       e[pos] = Entry(FUN_UNEXPANDED, trm->functor());

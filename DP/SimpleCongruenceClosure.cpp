@@ -270,7 +270,7 @@ unsigned SimpleCongruenceClosure::convertFO(TermList trm)
         }
         else {
           ASS(t.isTerm());
-          Term *trm = t.term();
+          auto trm = t.term();
           SignatureKind sk = trm->isSort() ? SignatureKind::TYPECON : SignatureKind::FUNCTION;
           res = getSignatureConst(trm->functor(), sk);
           for(size_t i = 0; i < trm->arity(); i++) {
@@ -836,7 +836,7 @@ void SimpleCongruenceClosure::computeConstsNormalForm(unsigned c, NFMap& normalF
 {
   ConstInfo& cInfo = _cInfos[c];
   if (!cInfo.term.isEmpty() && cInfo.normalForm.isEmpty()) {
-    Term* t = cInfo.term.term();
+    auto t = cInfo.term.term();
     unsigned idx = t->arity();
     unsigned d = c;
     
@@ -851,7 +851,7 @@ void SimpleCongruenceClosure::computeConstsNormalForm(unsigned c, NFMap& normalF
     }
     ASS_EQ(_cInfos[d].sigSymbol,t->functor());
     if(t->isSort()){
-      cInfo.normalForm = TermList(AtomicSort::create(static_cast<AtomicSort*>(t),args.array()));
+      cInfo.normalForm = TermList(AtomicSort::create(static_cast<const AtomicSort*>(t),args.array()));
     } else {
       cInfo.normalForm = TermList(Term::create(t,args.array()));
     }

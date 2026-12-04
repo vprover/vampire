@@ -138,7 +138,7 @@ std::ostream& Pretty<Literal>::prettyPrint(std::ostream& out) const
 }
 
 
-bool TestUtils::isAC(Term* t) 
+bool TestUtils::isAC(const Term* t) 
 {
   auto f = t->functor();
   if (t->isLiteral()) {
@@ -176,7 +176,7 @@ bool TestUtils::eqModAC(const Kernel::Literal* lhs, const Kernel::Literal* rhs)
       && TestUtils::eqModAC(TermList(lhs), TermList(rhs)); }
 
 
-void __collect(unsigned functor, Term* t, Stack<TermList>& out) {
+void __collect(unsigned functor, const Term* t, Stack<TermList>& out) {
   ASS_EQ(t->functor(), functor);
   for (unsigned i = 0; i < t->arity(); i++) {
     auto trm = t->nthArgument(i);
@@ -194,7 +194,7 @@ void __collect(unsigned functor, Term* t, Stack<TermList>& out) {
   }
 }
 
-Stack<TermList> collect(unsigned functor, Term* t) {
+Stack<TermList> collect(unsigned functor, const Term* t) {
   Stack<TermList> out;
   __collect(functor, t, out);
   return out;

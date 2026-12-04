@@ -637,9 +637,9 @@ private:
   void processConstant(bool constant, Occurrences &occurrences);
   void processBoolVar(SIGN sign, unsigned var, Occurrences &occurrences);
   void processITE(Formula* condition, Formula* thenBranch, Formula* elseBranch, Occurrences &occurrences);
-  void processMatch(Term::SpecialTermData* sd, Term* term, Occurrences &occurrences);
-  void processLet(Term* term, Occurrences &occurrences);
-  TermList eliminateLet(Term* term);
+  void processMatch(const Term::SpecialTermData* sd, const Term* term, Occurrences &occurrences);
+  void processLet(const Term* term, Occurrences &occurrences);
+  TermList eliminateLet(const Term* term);
 
   TermList nameLetBinding(const Term* lhs, TermList rhs, TermList body, VSList* boundVars);
   TermList inlineLetBinding(const Term* lhs, TermList rhs, TermList body);

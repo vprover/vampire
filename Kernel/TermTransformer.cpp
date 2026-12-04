@@ -107,7 +107,7 @@ const Term* TermTransformer::transform(const Term* term)
   }
 
   Stack<const TermList*> toDo(8);
-  Stack<Term*> terms(8);
+  Stack<const Term*> terms(8);
   Stack<bool> modified(8);
   Stack<TermList> args(8);
 
@@ -124,7 +124,7 @@ const Term* TermTransformer::transform(const Term* term)
         ASS(toDo.isEmpty());
         break;
       }
-      Term* orig = terms.pop();
+      auto orig = terms.pop();
 
       onTermExit(orig);
 
@@ -145,7 +145,7 @@ const Term* TermTransformer::transform(const Term* term)
         //For most applications we probably dont want to transform sorts.
         //However, we don't enforce that here, inheriting classes can decide
         //for themselves
-        newTrm=AtomicSort::create(static_cast<AtomicSort*>(orig), argLst);
+        newTrm=AtomicSort::create(static_cast<const AtomicSort*>(orig), argLst);
       } else {
         newTrm=Term::create(orig,argLst);
       }
@@ -184,7 +184,7 @@ const Term* TermTransformer::transform(const Term* term)
     }
 
     ASS(dest.isTerm())
-    Term* t = dest.term();
+    auto t = dest.term();
 
     onTermEntry(t);
 
@@ -259,7 +259,7 @@ const Term* BottomUpTermTransformer::transform(const Term* term)
   }
 
   Stack<const TermList*> toDo(8);
-  Stack<Term*> terms(8);
+  Stack<const Term*> terms(8);
   Stack<TermList> args(8);
 
   auto pushTodo = [this,&toDo,&args](const Term* t) {
@@ -290,7 +290,7 @@ const Term* BottomUpTermTransformer::transform(const Term* term)
         ASS(toDo.isEmpty());
         break;
       }
-      Term* orig=terms.pop();
+      auto orig=terms.pop();
 
       // cout << "term popped " << orig->toString() << endl;
 
@@ -319,7 +319,7 @@ const Term* BottomUpTermTransformer::transform(const Term* term)
         //however, we don't enforce that here, inheriting classes can decide
         //for themselves
         args.push(transformSubterm(unchanged ? TermList(orig)
-                                             : TermList(AtomicSort::create(static_cast<AtomicSort*>(orig),argLst))));
+                                             : TermList(AtomicSort::create(static_cast<const AtomicSort*>(orig),argLst))));
       } else {
         args.push(transformSubterm(unchanged ? TermList(orig)
                                              : TermList(Term::create(orig,argLst))));
@@ -347,7 +347,7 @@ const Term* BottomUpTermTransformer::transform(const Term* term)
     }
 
     ASS(tl.isTerm());
-    Term* t=tl.term();
+    auto t=tl.term();
     if (alreadyTransformed(t)) {
       args.push(tl);
       continue;

@@ -89,9 +89,9 @@ void Term::destroyNonShared()
   }
   TermList selfRef;
   selfRef.setTerm(this);
-  TermList* ts=&selfRef;
-  static Stack<TermList*> stack(4);
-  static Stack<Term*> deletingStack(8);
+  const TermList* ts=&selfRef;
+  static Stack<const TermList*> stack(4);
+  static Stack<const Term*> deletingStack(8);
 
   for(;;) {
     if (ts->tag()==REF && !ts->term()->shared()) {
@@ -107,7 +107,7 @@ void Term::destroyNonShared()
     }
   }
   while (!deletingStack.isEmpty()) {
-    deletingStack.pop()->destroy();
+    const_cast<Term*>(deletingStack.pop())->destroy();
   }
 }
 
@@ -269,15 +269,15 @@ bool TermList::sameTopFunctor(TermList ss, TermList tt)
  */
 bool TermList::equals(TermList t1, TermList t2)
 {
-  static Stack<TermList*> stack(8);
+  static Stack<const TermList*> stack(8);
   ASS(stack.isEmpty());
 
-  TermList* ss=&t1;
-  TermList* tt=&t2;
+  const TermList* ss=&t1;
+  const TermList* tt=&t2;
   for(;;) {
     if (ss->isTerm() && tt->isTerm() && (!ss->term()->shared() || !tt->term()->shared())) {
-      Term* s=ss->term();
-      Term* t=tt->term();
+      auto s=ss->term();
+      auto t=tt->term();
       if (s->functor()!=t->functor()) {
         stack.reset();
         return false;
@@ -530,7 +530,7 @@ std::string Term::variableToString(TermList var)
 std::string Term::prefixToString(bool mightNeedParens) const
 {
   if (isSpecial()) {
-    const Term::SpecialTermData* sd = getSpecialData();
+    auto sd = getSpecialData();
 
     switch(specialFunctor()) {
       case SpecialFunctor::FORMULA: {

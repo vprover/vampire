@@ -424,7 +424,7 @@ unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const DHMap<unsigned,
     return subst.get(tl.var());
   }
 
-  Term* term = tl.term();
+  auto term = tl.term();
   unsigned f = term->functor();
   unsigned arity = env.signature->functionArity(f);
   DArray<unsigned> args(arity);

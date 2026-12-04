@@ -91,7 +91,7 @@ void GoalGuessing::collectFunctors(Unit* u)
 
   auto collect = [this](TermList ts) {
     if(ts.isTerm()) {
-      Term* t = ts.term();
+      auto t = ts.term();
       if(!t->isSpecial() && !t->isSort()) {
         _functorsInUnit.insert(t->functor());
       }

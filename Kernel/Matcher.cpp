@@ -163,8 +163,8 @@ bool MatchingUtils::matchTerms(TermList base, TermList instance)
   return false;
     }
 
-    Term* bt=base.term();
-    Term* it=instance.term();
+    auto bt=base.term();
+    auto it=instance.term();
     if(bt->functor()!=it->functor()) {
       return false;
     }

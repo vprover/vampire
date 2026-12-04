@@ -77,7 +77,7 @@ private:
   static bool occurs (unsigned function, const Term&);
   static void reverse(Def*);
 
-  bool isDefined(Term* t);
+  bool isDefined(const Term* t);
 
   const Term* applyDefinitions(const Literal* t, Stack<Def*>* usedDefs);
   Clause* applyDefinitions(Clause* cl);

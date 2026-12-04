@@ -289,10 +289,10 @@ void Shuffling::shuffleIter(Shufflable sh) {
       tl_updated:
 
       if (tl.isTerm()) {
-        Term* t = tl.term();
+        auto t = tl.term();
         if (!t->shared()) {
           if (t->isSpecial()) {
-            Term::SpecialTermData* sd = t->getSpecialData();
+            auto sd = t->getSpecialData();
             switch (sd->specialFunctor()) {
               case SpecialFunctor::ITE:
                 todo.push(Shufflable(sd->getITECondition()));

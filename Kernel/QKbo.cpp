@@ -135,7 +135,7 @@ QKbo::Result QKbo::compare(const Literal* l1, const Literal* l2) const
   }
 }
 
-bool interpretedFun(Term* t) {
+bool interpretedFun(const Term* t) {
   auto f = t->functor();
   return forAnyNumTraits([&](auto numTraits) -> bool {
       return f == numTraits.addF()
@@ -144,7 +144,7 @@ bool interpretedFun(Term* t) {
   });
 }
 
-bool uninterpretedFun(Term* t) 
+bool uninterpretedFun(const Term* t) 
 { return !interpretedFun(t); }
 
 

@@ -754,7 +754,7 @@ protected:
       case Theory::ARRAY_STORE
 
 
-  bool isInterpretedByTranslation(Term* t)
+  bool isInterpretedByTranslation(const Term* t)
   {
     if (theory->isInterpretedFunction(t)) {
       switch (theory->interpretFunction(t)) {
@@ -773,7 +773,7 @@ protected:
 
     if (t->isSpecial()) {
       auto f = t->specialFunctor();
-      const Term::SpecialTermData* sd = t->getSpecialData();
+      auto sd = t->getSpecialData();
       switch(f) {
         case SpecialFunctor::FORMULA: outputFormula(out, sd->getFormula()); return;
         case SpecialFunctor::LET: {

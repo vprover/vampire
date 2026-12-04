@@ -297,7 +297,7 @@ bool SortHelper::tryGetVariableSort(unsigned var, const Formula* f, TermList& re
         return true;
       }
       if(stt.isTerm()){
-        Term* st = stt.term();
+        auto st = stt.term();
         if(tryGetVariableSortTerm(varTerm,st,res, false)){
           return true;
         } 
@@ -347,7 +347,7 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
         TermList ts = task.ts;
 
         if (ts.isTerm()) {
-          Term* term = ts.term();
+          auto term = ts.term();
 
           CollectTask newTask(term->isSpecial() ? COLLECT_SPECIALTERM : COLLECT_TERM);
           newTask.t = term;
@@ -674,7 +674,7 @@ bool SortHelper::tryGetVariableSortTerm(TermList var, const Term* t0, TermList& 
 
   NonVariableIterator sit(t0,true);
   while (sit.hasNext()) {
-    Term* t = sit.next().term();
+    auto t = sit.next().term();
     if(t->isLet()){
       if (recurseToSubformulas) {
         Formula* binding = t->getSpecialData()->getLetBinding();
@@ -741,7 +741,7 @@ bool SortHelper::tryGetVariableSortTerm(TermList var, const Term* t0, TermList& 
       continue;
     }
     int idx = 0;
-    TermList* args = t->args();
+    auto args = t->args();
     while (!args->isEmpty()) {
 //      cout << "The arg is " + args->toString() << endl;
 //      cout << "the var is " + var.toString() << endl;
@@ -772,7 +772,7 @@ bool SortHelper::areImmediateSortsValidPoly(const Term* t)
     for (unsigned i=0; i<2; i++) {
       TermList arg = *t->nthArgument(i);
       if (!arg.isTerm()) { continue; }
-      Term* ta = arg.term();
+      auto ta = arg.term();
       TermList argSort = getResultSort(ta);
       if (eqSrt != argSort) {
         return false;
@@ -787,7 +787,7 @@ bool SortHelper::areImmediateSortsValidPoly(const Term* t)
   for (unsigned i = 0; i < arity; i++) {
     TermList arg = *t->nthArgument(i);
     if (!arg.isTerm()) { continue; }
-    Term* ta = arg.term();
+    auto ta = arg.term();
     TermList argSort = getResultSort(ta);
     if (instantiate(type->arg(i), t, typeArity) != argSort) {
       return false;
@@ -813,7 +813,7 @@ bool SortHelper::areImmediateSortsValidMono(const Term* t)
     for (unsigned i=0; i<2; i++) {
       TermList arg = *t->nthArgument(i);
       if (!arg.isTerm()) { continue; }
-      Term* ta = arg.term();
+      auto ta = arg.term();
       TermList argSort = getResultSortMono(ta);
       if (eqSrt != argSort) {
         return false;
@@ -827,7 +827,7 @@ bool SortHelper::areImmediateSortsValidMono(const Term* t)
   for (unsigned i=0; i<arity; i++) {
     TermList arg = *t->nthArgument(i);
     if (!arg.isTerm()) { continue; }
-    Term* ta = arg.term();
+    auto ta = arg.term();
     TermList argSort = getResultSortMono(ta);
     if (type->arg(i) != argSort) {
       //cout << "error with expected " << type.arg(i) << " and actual " << argSort << " when functor is " << t->functor() << " and arg is " << arg << endl;
@@ -898,9 +898,9 @@ bool SortHelper::areSortsValid(const Term* t0, DHMap<unsigned,TermList, FnvHash,
 {
   NonVariableIterator sit(t0,true);
   while (sit.hasNext()) {
-    Term* t = sit.next().term();
+    auto t = sit.next().term();
     int idx = 0;
-    TermList* args = t->args();
+    auto args = t->args();
     while (!args->isEmpty()) {
       TermList argSrt = getArgSort(t,idx);
       TermList arg = *args;

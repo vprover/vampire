@@ -289,7 +289,7 @@ private:
   Map<FuncOrPredId,  z3::func_decl, StlHash> _toZ3;
   Set<SortId, TermListHash> _createdTermAlgebras;
 
-  z3::func_decl const& findConstructor(Term* t);
+  z3::func_decl const& findConstructor(const Term* t);
   void createTermAlgebra(TermList sort);
 
   z3::sort getz3sort(SortId s);

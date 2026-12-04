@@ -463,7 +463,7 @@ Formula* FOOLElimination::processAsFormula(TermList terms) {
  * term. That way, every definition that is put into _defs doesn't have FOOL
  * subterms and we don't have to further process it.
  */
-void FOOLElimination::process(Term* term, Context context, TermList& termResult, Formula*& formulaResult) {
+void FOOLElimination::process(const Term* term, Context context, TermList& termResult, Formula*& formulaResult) {
   // collect free variables of the term and their sorts
   // WARNING, this list is leaked in all cases. Sometimes,
   // it becomes the quantified variables of a formula,
@@ -497,7 +497,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 
     TermList processedTerm;
     if(term->isSort()){
-      processedTerm = TermList(AtomicSort::create(static_cast<AtomicSort*>(term), arguments.begin()));
+      processedTerm = TermList(AtomicSort::create(static_cast<const AtomicSort*>(term), arguments.begin()));
     } else {
       processedTerm = TermList(Term::create(term, arguments.begin()));
     }
@@ -526,7 +526,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
      * defined symbol in it are replaced with the fresh one.
      */
 
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
 
     switch (term->specialFunctor()) {
       case SpecialFunctor::ITE: {
@@ -689,7 +689,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
           TermList letBody = term->termArg(0); // deliberately unprocessed here
 
           TermStack componentBindings; // the right hand sides for c1,...,cn
-          Term* tupleName = nullptr;   // the fresh g, in the second case below
+          const Term* tupleName = nullptr;   // the fresh g, in the second case below
 
           if (bindingRhs.isTerm() && Theory::isTupleConstructor(bindingRhs.term())) {
             ASS_EQ(bindingRhs.term()->numTermArguments(), tupleArity);
@@ -1068,7 +1068,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 /**
  * A shortcut of process(Term*, context) for TERM_CONTEXT.
  */
-TermList FOOLElimination::process(Term* term) {
+TermList FOOLElimination::process(const Term* term) {
   TermList termList;
   Formula* dummy;
 
@@ -1080,7 +1080,7 @@ TermList FOOLElimination::process(Term* term) {
 /**
  * A shortcut of process(Term*, context) for FORMULA_CONTEXT.
  */
-Formula* FOOLElimination::processAsFormula(Term* term) {
+Formula* FOOLElimination::processAsFormula(const Term* term) {
   Formula* formula = nullptr;
   TermList dummy;
 

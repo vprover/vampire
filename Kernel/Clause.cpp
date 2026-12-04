@@ -626,7 +626,7 @@ unsigned Clause::foLikeWeight() const
         result += 1;
         continue;
       }
-      Term *trm = t.term();
+      auto trm = t.term();
       if (trm->isSpecial()) {
         ASS(false) // not expected after clausification; fall back to the ordinary weight
         result += trm->weight();
@@ -642,7 +642,7 @@ unsigned Clause::foLikeWeight() const
       unsigned spineLength = 0;
       TermList head = t;
       while (head.isTerm() && head.term()->isApplication()) {
-        Term *node = head.term();
+        auto node = head.term();
         result += typeArgsWeight(node);
         todo->push(node->termArg(1));
         spineLength++;

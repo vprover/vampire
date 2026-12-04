@@ -40,7 +40,7 @@ class InterpretedNormalizer::FunctionTranslator
 public:
   virtual ~FunctionTranslator() {}
 
-  virtual TermList translate(Term* trm) = 0;
+  virtual TermList translate(const Term* trm) = 0;
 };
 
 /**
@@ -57,7 +57,7 @@ public:
 
   }
 
-  TermList translate(Term* trm) override
+  TermList translate(const Term* trm) override
   {
     ASS_EQ(trm->functor(), _origFun);
 
@@ -91,7 +91,7 @@ public:
     _one = TermList(theory->representConstant(IntegerConstantType(1)));
   }
 
-  TermList translate(Term* trm) override
+  TermList translate(const Term* trm) override
   {
     ASS_EQ(trm->functor(), _succFun);
 
@@ -122,7 +122,7 @@ public:
     _uMinusFun = env.signature->getInterpretingSymbol(uMinus);
   }
 
-  TermList translate(Term* trm) override
+  TermList translate(const Term* trm) override
   {
     ASS_EQ(trm->functor(), _bMinusFun);
 
@@ -257,18 +257,18 @@ protected:
     if(theory->isInterpretedFunction(trm)) {
       Interpretation itp = theory->interpretFunction(trm);
       if(isTrivialInterpretation(itp)) {
-	Term* t = trm.term();
-	ASS_EQ(t->arity(),1);
-	return t->termArg(0);
+        auto t = trm.term();
+        ASS_EQ(t->arity(),1);
+        return t->termArg(0);
       }
     }
     if(trm.isTerm()) {
-      Term* t = trm.term();
+      auto t = trm.term();
       unsigned func = t->functor();
       FunctionTranslator* transl = getFnTranslator(func);
       if(transl) {
-	trm = transl->translate(t);
-	goto start;
+        trm = transl->translate(t);
+        goto start;
       }
     }
     return trm;

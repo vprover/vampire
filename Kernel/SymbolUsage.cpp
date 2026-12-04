@@ -98,7 +98,7 @@ void SymbolCounts::countIn(ClauseIterator clauses)
         if (!ts.isTerm()) {
           continue;
         }
-        Term* t = ts.term();
+        auto t = ts.term();
         // SubtermIterator only follows args(), so it would silently skip whatever hides
         // in the special data of a special term. Clause literals must not contain one:
         // a term with a special subterm cannot be shared.

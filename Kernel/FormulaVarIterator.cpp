@@ -143,7 +143,7 @@ bool FormulaVarIterator::hasNext()
       }
 
       case FVI_TERM: {
-        const Term* t = _terms.pop();
+        auto t = _terms.pop();
 
         // TODO: is there a better iterator over arguments of const Term*?
         Term::Iterator ts(t);
@@ -153,7 +153,7 @@ bool FormulaVarIterator::hasNext()
         }
 
         if (t->isSpecial()) {
-          const Term::SpecialTermData* sd = t->getSpecialData();
+          auto sd = t->getSpecialData();
           switch (t->specialFunctor()) {
             case SpecialFunctor::ITE:
               _instructions.push(FVI_FORMULA);

@@ -77,7 +77,7 @@ class Abstraction
     };
 
     struct TermEntry {
-      Term* current;
+      const Term* current;
       unsigned idx;
       bool underFloor;
       bool shielded;

@@ -91,11 +91,11 @@ public:
   static bool matchTerms(TermList base, TermList instance, Binder& binder)
   {
     if(base.isTerm()) {
-      Term* bt=base.term();
+      auto bt=base.term();
       if(!instance.isTerm() || base.term()->functor()!=instance.term()->functor()) {
         return false;
       }
-      Term* it=instance.term();
+      auto it=instance.term();
       if(bt->shared() && it->shared()) {
         if(bt->ground()) {
           return bt==it;

@@ -93,9 +93,9 @@ public:
       _stack.push(&_aux[1]);
     }
     else {
-      Term* term=t.term();
+      auto term=t.term();
       if(!term->shared() || !term->ground()) {
-	_stack.push(term->args());
+        _stack.push(term->args());
       }
     }
   }
@@ -126,9 +126,9 @@ public:
       _stack.push(&_aux[1]);
     }
     else {
-      Term* term=t.term();
+      auto term=t.term();
       if(!term->shared() || !term->ground()) {
-	_stack.push(term->args());
+        _stack.push(term->args());
       }
     }
   }

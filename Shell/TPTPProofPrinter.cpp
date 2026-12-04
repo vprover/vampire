@@ -211,9 +211,9 @@ std::ostream& InferenceStore::TPTPProofPrinter::printSkolemizeSymbol(std::ostrea
 
     auto h = head.term();
     if (h->isLiteral()) {
-      out << static_cast<Literal*>(h)->predicateName();
+      out << static_cast<const Literal*>(h)->predicateName();
     } else if (h->isSort()) {
-      out << static_cast<AtomicSort*>(h)->typeConName();
+      out << static_cast<const AtomicSort*>(h)->typeConName();
     } else {
       out << h->functionName();
     }

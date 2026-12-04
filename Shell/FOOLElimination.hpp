@@ -71,15 +71,15 @@ private:
   // Processing of TermList and Term* returns a TermList or a Formula*,
   // depending on the context
   void process(TermList ts, Context context, TermList& termResult, Formula*& formulaResult);
-  void process(Term* term,  Context context, TermList& termResult, Formula*& formulaResult);
+  void process(const Term* term,  Context context, TermList& termResult, Formula*& formulaResult);
 
   // Shortcuts for process(TermList)
   TermList process(TermList terms);
   Formula* processAsFormula(TermList terms);
 
   // Shortcuts for process(Term*)
-  TermList process(Term* term);
-  Formula* processAsFormula(Term* term);
+  TermList process(const Term* term);
+  Formula* processAsFormula(const Term* term);
 
   // Depending on the context, build an equivalence or an equality
   // between pairs of arguments

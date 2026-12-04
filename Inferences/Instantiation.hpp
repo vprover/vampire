@@ -41,15 +41,15 @@ public:
   void registerClause(Clause* cl);
 
 private:
-  VirtualIterator<Term*> getCandidateTerms(Clause* cl, unsigned var,TermList sort);
+  VirtualIterator<const Term*> getCandidateTerms(Clause* cl, unsigned var,TermList sort);
   class AllSubstitutionsIterator;
   struct ResultFn;
 
   void tryMakeLiteralFalse(const Literal*, Stack<Substitution>& subs);
   const Term* tryGetDifferentValue(const Term* t);
 
-  DHMap<TermList,Lib::Set<Term*, FnvHash>*, TermListHash, TermListHash2> sorted_candidates_check;
-  DHMap<TermList,Lib::Stack<Term*>*, TermListHash, TermListHash2> sorted_candidates;
+  DHMap<TermList,Lib::Set<const Term*, FnvHash>*, TermListHash, TermListHash2> sorted_candidates_check;
+  DHMap<TermList,Lib::Stack<const Term*>*, TermListHash, TermListHash2> sorted_candidates;
 
 };
 

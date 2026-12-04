@@ -1416,7 +1416,7 @@ void Z3Interfacing::createTermAlgebra(TermList sort)
   }
 }
 
-z3::func_decl const& Z3Interfacing::findConstructor(Term* t)
+z3::func_decl const& Z3Interfacing::findConstructor(const Term* t)
 {
   auto id = FuncOrPredId::monomorphicFunction(t->functor());
   auto f = _toZ3.tryGet(id);

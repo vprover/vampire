@@ -50,7 +50,7 @@ static const Term *lgg(const Term *left, const Term *right) {
     TermList right = right_subterms.next();
     // if we have f(...) ~ f(...), descend into subterms
     if(left.isTerm() && right.isTerm() && left.term()->functor() == right.term()->functor()) {
-      Term *leftt = left.term();
+      auto leftt = left.term();
       unsigned functor = leftt->functor();
       unsigned arity = leftt->arity();
       unsigned remaining = arity;

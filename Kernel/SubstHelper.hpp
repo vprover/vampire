@@ -329,7 +329,7 @@ const Term* SubstHelper::applyImpl(const Term* trm, Applicator& applicator)
     ASSERTION_VIOLATION;
   }
 
-  Scratch<std::tuple<Stack<const TermList*>, Stack<Term*>, Stack<bool>, Stack<TermList>>> stacks;
+  Scratch<std::tuple<Stack<const TermList*>, Stack<const Term*>, Stack<bool>, Stack<TermList>>> stacks;
   auto& [toDo, terms, modified, args] = *stacks;
 
   modified.push(false);
@@ -344,7 +344,7 @@ const Term* SubstHelper::applyImpl(const Term* trm, Applicator& applicator)
         ASS(toDo.isEmpty());
         break;
       }
-      Term* orig=terms.pop();
+      auto orig=terms.pop();
       if(!modified.pop()) {
         args.truncate(args.length() - orig->arity());
         args.push(TermList(orig));
@@ -391,7 +391,7 @@ const Term* SubstHelper::applyImpl(const Term* trm, Applicator& applicator)
       args.push(tl);
       continue;
     }
-    Term* t = tl.term();
+    auto t = tl.term();
     if(t->isSpecial()) {
       //we handle specal terms at the top level of this function
       args.push(TermList(applyImpl<ProcessSpecVars>(t, applicator)));

@@ -98,7 +98,7 @@ void SineSymbolExtractor::addSymIds(const Term* term, DHSet<SymId, FnvHash, Iden
 
     NonVariableIterator nvi(term);
     while (nvi.hasNext()) {
-      Term* t = nvi.next().term();
+      auto t = nvi.next().term();
       if(t->isSort()){
         ids.insert(t->functor() * 3 + 2);
       } else {
@@ -126,7 +126,7 @@ void SineSymbolExtractor::addSymIds(const Literal* lit,DHSet<SymId, FnvHash, Ide
   } else {
     NonVariableIterator nvi(lit);
     while (nvi.hasNext()) {
-      Term *t = nvi.next().term();
+      auto t = nvi.next().term();
       if(t->isSort()){
         ids.insert(t->functor() * 3 + 2);
       } else {

@@ -141,7 +141,7 @@ namespace HOL::convert {
 TermList toNameless(TermList term);
 TermList toNameless(Formula* formula);
 
-inline TermList toNameless(Term* term) {
+inline TermList toNameless(const Term* term) {
   return toNameless(TermList(term));
 }
 

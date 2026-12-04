@@ -263,7 +263,7 @@ const Term* Rectify::rectify (const Term* t)
   } else {
     return Term::create(t, args->begin());
   }
-} // Rectify::rectify (Term*)
+} // Rectify::rectify (const Term*)
 
 const Literal* Rectify::rectifyShared(const Literal* lit)
 {
@@ -339,7 +339,7 @@ bool Rectify::rectify(From from, To to, unsigned cnt)
       }
     }
     else { // from is not a variable
-      Term* f = from(i).term();
+      auto f = from(i).term();
       auto t = rectify(f);
       to(i) = TermList(t);
       if (f != t) {

@@ -1153,7 +1153,7 @@ bool SMTLIB2::ParseResult::asFormula(Formula*& resFrm)
   if (sort == AtomicSort::boolSort()) {
     // can we unwrap instead of wrapping back and forth?
     if (trm.isTerm()) {
-      Term* t = trm.term();
+      auto t = trm.term();
       if (t->isFormula()) {
         resFrm = attachLabelToFormula(t->getSpecialData()->getFormula());
 

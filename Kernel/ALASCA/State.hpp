@@ -256,7 +256,7 @@ namespace Kernel {
     bool interpretedFunction(TermList t) const
     { return t.isTerm() && interpretedFunction(t.term()); }
 
-    bool interpretedFunction(Term* t) const
+    bool interpretedFunction(const Term* t) const
     { return forAnyNumTraits([&](auto numTraits) -> bool {
             return theory->isInterpretedFunction(t, numTraits.addI)
                 || theory->isInterpretedFunction(t, numTraits.minusI)

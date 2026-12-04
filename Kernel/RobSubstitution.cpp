@@ -382,13 +382,13 @@ bool RobSubstitution::match(TermSpec base, TermSpec instance)
   BacktrackData localBD;
   bdRecord(localBD);
 
-  static Stack<TermList*> subterms(64);
+  static Stack<const TermList*> subterms(64);
   ASS(subterms.isEmpty());
 
   auto obase     = base;
   auto oinstance = instance;
-  TermList* bt=&obase.term;
-  TermList* it=&oinstance.term;
+  const TermList* bt=&obase.term;
+  const TermList* it=&oinstance.term;
 
   TermSpec binding1;
   TermSpec binding2;
@@ -398,8 +398,8 @@ bool RobSubstitution::match(TermSpec base, TermSpec instance)
     TermSpec its(*it,instance.index);
 
     if (!bts.sameTermContent(its) && TermList::sameTopFunctor(bts.term,its.term)) {
-      Term* s = bts.term.term();
-      Term* t = its.term.term();
+      auto s = bts.term.term();
+      auto t = its.term.term();
       ASS(s->arity() > 0);
 
       bt = s->args();

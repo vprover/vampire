@@ -795,8 +795,8 @@ Ordering::Result KBO::compare(AppliedTerm tl1, AppliedTerm tl2) const
   ASS(tl1.term.isTerm());
   ASS(tl2.term.isTerm());
 
-  Term* t1=tl1.term.term();
-  Term* t2=tl2.term.term();
+  auto t1=tl1.term.term();
+  auto t2=tl2.term.term();
 
   ASS(_state);
   State* state = _state.get();
@@ -833,8 +833,8 @@ Ordering::Result KBO::compareUnidirectional(AppliedTerm tl1, AppliedTerm tl2) co
   ASS(tl1.term.isTerm());
   ASS(tl2.term.isTerm());
 
-  Term* t1=tl1.term.term();
-  Term* t2=tl2.term.term();
+  auto t1=tl1.term.term();
+  auto t2=tl2.term.term();
 
   auto w1 = computeWeight(tl1);
   auto w2 = computeWeight(tl2);

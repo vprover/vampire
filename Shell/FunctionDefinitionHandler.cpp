@@ -28,7 +28,7 @@ using namespace std;
 
 namespace Shell {
 
-bool canBeUsedForRewriting(Term* lhs, Clause* cl)
+bool canBeUsedForRewriting(const Term* lhs, Clause* cl)
 {
   // TODO: we are using a codetree to get the generalizations
   // for rewriting and it cannot handle unbound variables on

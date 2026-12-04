@@ -100,7 +100,7 @@ private:
 
   /** returns whether the function f is associative and commutative */
   static bool isAC(Kernel::Theory::Interpretation f);
-  static bool isAC(Kernel::Term* f);
+  static bool isAC(const Kernel::Term* f);
 
 };
 

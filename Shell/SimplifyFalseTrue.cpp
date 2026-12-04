@@ -325,14 +325,14 @@ TermList SimplifyFalseTrue::simplify(TermList ts)
     return ts;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
 
   if (term->shared()) {
     return ts;
   }
 
   if (term->isSpecial()) {
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::FORMULA: {
         Formula* simplifiedFormula = simplify(sd->getFormula());

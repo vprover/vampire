@@ -155,7 +155,7 @@ namespace Shell {
        -tac is set to "axiom"*/
     std::string getSubtermPredicateName();
     unsigned getSubtermPredicate();
-    void getTypeSub(Kernel::Term* t, Kernel::Substitution& subst);
+    void getTypeSub(const Kernel::Term* t, Kernel::Substitution& subst);
 
     /**
      * These three induction templates correspond to the schemas presented in the CADE 2019 paper.

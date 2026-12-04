@@ -99,7 +99,7 @@ public:
   static FuncId fromInterpretation(Theory::Interpretation i)
   { return FuncId(env.signature->getInterpretingSymbol(i), nullptr); }
 
-  static FuncId symbolOf(Term* term);
+  static FuncId symbolOf(const Term* term);
   unsigned numTermArguments() const;
   unsigned numTypeArguments() const;
   TermList typeArg(unsigned i) const;

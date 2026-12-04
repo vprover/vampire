@@ -868,10 +868,10 @@ class Signature
 
   //TODO make all these names protected
 
-  void incrementFormulaCount(Term* t);
-  void decrementFormulaCount(Term* t);
-  void formulaNamed(Term* t);
-  unsigned formulaCount(Term* t);
+  void incrementFormulaCount(const Term* t);
+  void decrementFormulaCount(const Term* t);
+  void formulaNamed(const Term* t);
+  unsigned formulaCount(const Term* t);
 
 
   bool isTermAlgebraSort(TermList sort) const { return sort.isTerm() && _termAlgebras.find(sort.term()->functor()); }
@@ -897,7 +897,7 @@ private:
   }
 
   Stack<TermList> _dividesNvalues;
-  DHMap<Term*, int, FnvHash, PtrIdentityHash> _formulaCounts;
+  DHMap<const Term*, int, FnvHash, PtrIdentityHash> _formulaCounts;
 
   bool _foolConstantsDefined;
   unsigned _foolTrue;

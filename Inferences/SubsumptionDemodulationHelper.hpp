@@ -372,8 +372,6 @@ bool termContainsAllVariablesOfOtherUnderSubst(TermList term, TermList other, Ap
           TermList termS = SubstHelper::apply(term, applicator);
           TermList otherS = SubstHelper::apply(other, applicator);
           ASS(!termS.containsAllVariablesOf(otherS));
-          if (termS.isTerm()) { termS.term()->destroyNonShared(); }
-          if (otherS.isTerm()) { otherS.term()->destroyNonShared(); }
         }
 #endif
         return false;
@@ -386,8 +384,6 @@ bool termContainsAllVariablesOfOtherUnderSubst(TermList term, TermList other, Ap
       TermList termS = SubstHelper::apply(term, applicator);
       TermList otherS = SubstHelper::apply(other, applicator);
       ASS(termS.containsAllVariablesOf(otherS));
-      if (termS.isTerm()) { termS.term()->destroyNonShared(); }
-      if (otherS.isTerm()) { otherS.term()->destroyNonShared(); }
   }
 #endif
   return true;

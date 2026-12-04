@@ -104,11 +104,11 @@ void Instantiation::registerClause(Clause* cl)
         TermList sort;
         if(SortHelper::tryGetResultSort(t,sort)){
           if(sort==AtomicSort::defaultSort()) continue;
-          Set<Term*, FnvHash>* cans_check=0;
-          Stack<Term*>* cans=0;
+          Set<const Term*, FnvHash>* cans_check=0;
+          Stack<const Term*>* cans=0;
           if(sorted_candidates.isEmpty() || !sorted_candidates.find(sort,cans)){
-            cans_check = new Set<Term*, FnvHash>();
-            cans = new Stack<Term*>();
+            cans_check = new Set<const Term*, FnvHash>();
+            cans = new Stack<const Term*>();
             sorted_candidates.insert(sort,cans);
             sorted_candidates_check.insert(sort,cans_check);
           }
@@ -196,14 +196,14 @@ const Term* Instantiation::tryGetDifferentValue(const Term* t)
   return 0;
 }
 
-VirtualIterator<Term*> Instantiation::getCandidateTerms(Clause* cl, unsigned var,TermList sort)
+VirtualIterator<const Term*> Instantiation::getCandidateTerms(Clause* cl, unsigned var,TermList sort)
 {
-  Stack<Term*>* cans=0;
-  VirtualIterator<Term*> res = VirtualIterator<Term*>::getEmpty();
+  Stack<const Term*>* cans=0;
+  auto res = VirtualIterator<const Term*>::getEmpty();
   if(sorted_candidates.find(sort,cans) && cans->size()){
-    res = pvi(Stack<Term*>::Iterator(*cans));
+    res = pvi(Stack<const Term*>::Iterator(*cans));
   }
-  return res; 
+  return res;
 }
 
 class Instantiation::AllSubstitutionsIterator{
@@ -217,7 +217,7 @@ public:
 
     while(it.hasNext()){
        auto item = it.next();
-       DArray<Term*>* array = new DArray<Term*>();
+       auto array = new DArray<const Term*>();
        array->initFromIterator(ins->getCandidateTerms(cl,item.first,item.second));
        candidates.insert(item.first,array);
        current.insert(item.first,0);
@@ -235,7 +235,7 @@ public:
     VirtualIterator<unsigned> vs = candidates.domain(); 
     while(vs.hasNext()){
       unsigned v = vs.next();
-      DArray<Term*>* cans;
+      DArray<const Term*>* cans;
       if(candidates.find(v,cans) && cans->size()!=0){
         unsigned at = current.get(v);
         sub.bindUnbound(v,(* cans)[at]);
@@ -257,7 +257,7 @@ public:
   }
 
 private:
-  DHMap<unsigned,DArray<Term*>*, FnvHash, IdentityHash> candidates;
+  DHMap<unsigned,DArray<const Term*>*, FnvHash, IdentityHash> candidates;
   DHMap<unsigned,unsigned, FnvHash, IdentityHash> current;
   VirtualIterator<unsigned> variables;
   unsigned currently;

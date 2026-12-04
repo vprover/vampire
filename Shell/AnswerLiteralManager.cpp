@@ -742,7 +742,7 @@ TermList SynthesisALManager::ConjectureSkolemReplacement::transformSubterm(TermL
     if (res) {
       return *res;
     }
-    Term* t = trm.term();
+    auto t = trm.term();
     unsigned functor = t->functor();
     if (static_cast<SynthesisALManager*>(SynthesisALManager::getInstance())->isRecTerm(t)) {
       // Construct a new recursive function corresponding to 'trm'.
@@ -783,7 +783,7 @@ TermList SynthesisALManager::ConjectureSkolemReplacement::transformSubterm(TermL
       TermList sort = env.signature->getFunction(functor)->type()->arg(1);
       if (t->functor() == static_cast<SynthesisALManager*>(SynthesisALManager::getInstance())->getITEFunctionSymbol(sort)) {
         // Build condition
-        Term* tcond = t->nthArgument(0)->term();
+        auto tcond = t->nthArgument(0)->term();
         std::string condName = tcond->functionName();
         unsigned pred = _condFnToPred.get(tcond->functor());
         const Literal* newCond;

@@ -327,7 +327,7 @@ static std::ostream &operator<<(std::ostream &out, Inhabit) { return out << "inh
 template<typename Prefix = Blank>
 struct SortName {
   SortName(unsigned functor) : functor(functor) {}
-  SortName(AtomicSort *s) : functor(s->functor()) {}
+  SortName(const AtomicSort *s) : functor(s->functor()) {}
   unsigned functor;
 };
 
@@ -370,7 +370,7 @@ static std::ostream &operator<<(std::ostream &out, Args args)
       if (args.conclSorts.findPtr(var))
         out << "v" << var;
       else
-        out << SortName<Inhabit>(static_cast<AtomicSort *>(args.otherSorts.get(var).term()));
+        out << SortName<Inhabit>(static_cast<const AtomicSort *>(args.otherSorts.get(var).term()));
       current = current->next();
     }
     else if (current->isTerm()) {
@@ -507,7 +507,7 @@ struct Sort {
 };
 
 static std::ostream &operator<<(std::ostream &out, Sort print) {
-  AtomicSort *sort = static_cast<AtomicSort *>(print.sort.term());
+  auto sort = static_cast<const AtomicSort *>(print.sort.term());
   // don't support type constructors yet
   ASS_EQ(sort->arity(), 0)
   return out << SortName(sort);

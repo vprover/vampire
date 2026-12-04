@@ -66,29 +66,29 @@ protected:
   bool balance(const Literal* lit,const Literal*& res);
   
   // take AplusB, A and C and let result=C-B, AplusB might actually be BplusA
-  bool balancePlus(Interpretation plus, Interpretation unaryMinus, Term* AplusB, TermList A, TermList C, TermList& result);
+  bool balancePlus(Interpretation plus, Interpretation unaryMinus, const Term* AplusB, TermList A, TermList C, TermList& result);
 
   // take AmultiplyB, A and C and let result=C/B if B!=0, AmultiplyB might actually be BmultiplyA
   // rat and real versions only
   // note when using this we might need to add a side condition that B is positive if this is under lesseq, or B is negative if we switch the polarity
   template<typename ConstantType>
   bool balanceMultiply(Interpretation divide,ConstantType zero,
-                       Term* AmultiplyB, TermList A, TermList C, TermList& result,
+                       const Term* AmultiplyB, TermList A, TermList C, TermList& result,
                        bool& swap);
 
-  bool balanceIntegerMultiply(Term* AmultiplyB, TermList A, TermList C, TermList& result, bool& swap);
+  bool balanceIntegerMultiply(const Term* AmultiplyB, TermList A, TermList C, TermList& result, bool& swap);
 
   // take AoverB, A and C and let result=C*B, AoverB must be that way round
   // ignore the case of BoverA for now
   // rat and real versions only
   // like above, need to consider polairty of B
-  bool balanceDivide(Interpretation multiply, Term* AmultiplyB, TermList A, TermList C, TermList& result, bool& swap);
+  bool balanceDivide(Interpretation multiply, const Term* AmultiplyB, TermList A, TermList C, TermList& result, bool& swap);
   
 private:
   template<class Fn>
   Evaluator* getEvaluator(unsigned func, DArray<Evaluator*>& evaluators, Fn canEval);
   /** records in the terms themselves that we have nothing to do on them, @see the constructor */
-  void rememberEvalNormalForm(Term* t);
+  void rememberEvalNormalForm(const Term* t);
   const bool _normalize;
   const bool _cacheNormalForms;
 };

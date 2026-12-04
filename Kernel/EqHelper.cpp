@@ -98,7 +98,7 @@ const Term* EqHelper::replace(const Term* trm0, TermList tSrc, TermList tDest)
 
 
   static Stack<const TermList*> toDo(8);
-  static Stack<Term*> terms(8);
+  static Stack<const Term*> terms(8);
   static Stack<bool> modified(8);
   static Stack<TermList> args(8);
   ASS(toDo.isEmpty());
@@ -121,7 +121,7 @@ const Term* EqHelper::replace(const Term* trm0, TermList tSrc, TermList tDest)
         ASS(toDo.isEmpty());
         break;
       }
-      Term* orig=terms.pop();
+      auto orig=terms.pop();
       if (!modified.pop()) {
         args.truncate(args.length() - orig->arity());
         args.push(TermList(orig));
@@ -150,7 +150,7 @@ const Term* EqHelper::replace(const Term* trm0, TermList tSrc, TermList tDest)
       continue;
     }
     ASS(tl.isTerm());
-    Term* t=tl.term();
+    auto t=tl.term();
     if (t->weight() <= srcWeight || (tSrc.isVar() && t->ground())) {
       args.push(tl);
       continue;

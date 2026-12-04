@@ -109,7 +109,7 @@ ClauseIterator Injectivity::generateClauses(Clause* premise)
 }
 
 TermList Injectivity::createNewLhs(TermList oldhead, TermStack& termArgs, unsigned index){
-  TermList* typeArg = oldhead.term()->args();
+  auto typeArg = oldhead.term()->args();
   TermStack typeArgs;
   while(!typeArg->isEmpty()){
     typeArgs.push(*typeArg);

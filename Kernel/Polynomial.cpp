@@ -40,7 +40,7 @@ unsigned Variable::id() const
 
 FuncId::FuncId(unsigned num, const TermList* typeArgs) : _num(num), _typeArgs(typeArgs) {}
 
-FuncId FuncId::symbolOf(Term* term) 
+FuncId FuncId::symbolOf(const Term* term) 
 { return FuncId(term->functor(), term->typeArgs()); }
 
 unsigned FuncId::numTermArguments() const

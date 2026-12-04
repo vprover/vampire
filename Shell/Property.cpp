@@ -634,7 +634,7 @@ void Property::scan(TermList ts)
   }
 
   ASS(ts.isTerm());
-  Term* t = ts.term();
+  auto t = ts.term();
 
   if (t->isSpecial()) {
     switch(t->specialFunctor()) {

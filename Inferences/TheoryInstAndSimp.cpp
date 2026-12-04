@@ -420,7 +420,7 @@ void TheoryInstAndSimp::filterUninterpretedPartialFunctionDeep(LiteralStack& the
     while(sit.hasNext() && keep_lit){
       auto ts = sit.next();
       if(ts.isTerm()){
-        Term* t = ts.term();
+        auto t = ts.term();
         if( theory->isPartiallyInterpretedFunction(t)
          && theory->partiallyDefinedFunctionUndefinedForArgs(t)
             ){

@@ -55,7 +55,7 @@ LeibnizEqualityRecord getLiteralInfo(const Literal* lit)
   auto [lhs, rhs] = lit->eqArgs();
   TermList nonBooleanSide = HOL::isBool(rhs) ? lhs : rhs;
   ASS(nonBooleanSide.isTerm());
-  Term* term = nonBooleanSide.term();
+  auto term = nonBooleanSide.term();
 
   LeibnizEqualityRecord ler;
   ler.var = term->nthArgument(2)->var();

@@ -198,7 +198,7 @@ void SymCounter::count(const Literal* l,int polarity,int add)
   } else {
     NonVariableIterator nvi(l);
     while (nvi.hasNext()) {
-      Term *t = nvi.next().term();
+      auto t = nvi.next().term();
       int fun = t->functor();
       if(!t->isSort()){
         ASS_REP(_noOfFuns > fun, t->toString());
@@ -273,7 +273,7 @@ void SymCounter::count(const Term* term, int polarity, int add)
 
     NonVariableIterator nvi(term);
     while (nvi.hasNext()) {
-      Term *t = nvi.next().term();
+      auto t = nvi.next().term();
       int fun = t->functor();
       if(!t->isSort()){      
         ASS_REP(_noOfFuns > fun, t->toString());

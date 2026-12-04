@@ -197,7 +197,7 @@ Option<PolyNf> trySimplify(Theory::Interpretation i, PolyNf* evalArgs)
 Option<PolyNf> PolynomialEvaluation::evaluate(TermList term, SortId sort) const 
 { return evaluate(TypedTermList(term, sort)); }
 
-Option<PolyNf> PolynomialEvaluation::evaluate(Term* term) const 
+Option<PolyNf> PolynomialEvaluation::evaluate(const Term* term) const 
 { return evaluate(TypedTermList(term)); }
 
 Option<PolyNf> PolynomialEvaluation::evaluate(TypedTermList term) const 
@@ -404,7 +404,7 @@ Monom<Number> simplifyMonom(Monom<Number> const& in, PolyNf* simplifiedArgs, boo
 }
 
 
-TermList PolynomialEvaluation::evaluateToTerm(Term* in) const
+TermList PolynomialEvaluation::evaluateToTerm(const Term* in) const
 {
   auto norm = PolyNf::normalize(in);
   auto eval = evaluate(in) || norm;

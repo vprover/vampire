@@ -498,9 +498,9 @@ Formula* BoolTermFormula::create(TermList ts)
     return new BoolTermFormula(ts);
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
   if (term->isSpecial()) {
-    Term::SpecialTermData *sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::FORMULA:
         return sd->getFormula();

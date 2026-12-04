@@ -501,16 +501,16 @@ void FunctionDefinition::assignArgOccursData(Def* updDef)
   }
 
   TermList t=TermList(updDef->rhs);
-  static Stack<TermList*> stack(4);
+  static Stack<const TermList*> stack(4);
   static Stack<Def*> defArgStack(4);
-  static Stack<Term*> termArgStack(4);
+  static Stack<const Term*> termArgStack(4);
   for(;;) {
     Def* d;
     if(t.isEmpty()) {
       defArgStack.pop();
       termArgStack.pop();
     } else if(t.isTerm()) {
-      Term* trm=t.term();
+      auto trm=t.term();
       if(trm->arity()) {
         if(trm->isSort() || !_defs.find(trm->functor(), d) || d->mark==Def::BLOCKED) {
           d=0;
@@ -527,11 +527,11 @@ void FunctionDefinition::assignArgOccursData(Def* updDef)
     if(stack.isEmpty()) {
       break;
     }
-    TermList* ts=stack.pop();
+    auto ts=stack.pop();
     if(!ts->isEmpty()) {
       Def* argDef=defArgStack.top();
       if(argDef) {
-        Term* parentTerm=termArgStack.top();
+        auto parentTerm=termArgStack.top();
         while(ts->isNonEmpty() && !argDef->argOccurs[parentTerm->getArgumentIndex(ts)]) {
           ts=ts->next();
         }
