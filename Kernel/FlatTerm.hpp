@@ -36,6 +36,13 @@ public:
 
   using Entry = TermList;
   static void expand(Entry* e);
+  static inline size_t getNextPosition(const Entry* e) {
+    if (e[0].isOrdinaryVar()) {
+      return 1;
+    }
+    ASS(e[2].isSpecialVar());
+    return e[2].var()>>1;
+  }
 
   static constexpr size_t FUNCTION_ENTRY_COUNT=3;
 

@@ -39,8 +39,6 @@
 #define RED    ""
 #endif
 
-#define GROUND_TERM_CHECK 0
-
 #undef RSTAT_COLLECTION
 #define RSTAT_COLLECTION 0
 
@@ -87,10 +85,6 @@ CodeTree::LitInfo CodeTree::LitInfo::getOpposite(const LitInfo& li)
 {
   FlatTerm* ft=FlatTerm::copy(li.ft);
   ft->changeLiteralPolarity();
-#if GROUND_TERM_CHECK
-  ASS_EQ((*ft)[1]._tag(), FlatTerm::FUN_TERM_PTR);
-  (*ft)[1]._setTerm(Literal::complementaryLiteral(static_cast<Literal*>((*ft)[1]._term())));
-#endif
 
   LitInfo res=li;
   res.ft=ft;
@@ -500,9 +494,7 @@ CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftP
     return static_cast<FnSearchStruct*>(this)->targetOp<false>(ftPos[1].fun());
 #if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
-    ftPos++;
-    ASS_EQ(ftPos->_tag(), FlatTerm::FUN_TERM_PTR);
-    return static_cast<GroundTermSearchStruct*>(this)->targetOp<false>(ftPos->_term());
+    return static_cast<GroundTermSearchStruct*>(this)->targetOp<false>(ftPos[0].term());
 #endif
   default:
     ASSERTION_VIOLATION;
@@ -741,12 +733,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
     }
   }
   bindings[var]=fte[0];
-  if (fte[0].isOrdinaryVar()) {
-    tp++;
-  } else {
-    ASS(fte[2].isSpecialVar());
-    tp+=fte[2].var()>>1;
-  }
+  tp+=FlatTerm::getNextPosition(fte);
   return true;
 }
 
@@ -768,12 +755,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
   if(bindings[var]!=fte[0]) {
     return false;
   }
-  if (fte[0].isOrdinaryVar()) {
-    tp++;
-  } else {
-    ASS(fte[2].isSpecialVar());
-    tp+=fte[2].var()>>1;
-  }
+  tp+=FlatTerm::getNextPosition(fte);
   return true;
 }
 
@@ -798,21 +780,13 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
   ASS_EQ(op->_instruction(), CHECK_GROUND_TERM);
 
   const auto* fte=&(*ft)[tp];
-  if(!fte->isFun()) {
-    return false;
-  }
-
   auto trm=op->getTargetTerm();
 
-  fte++;
-  ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
-  ASS(fte->_term());
-  if(trm!=fte->_term()) {
+  ASS(fte[0].isTerm());
+  if(trm!=fte[0].term()) {
     return false;
   }
-  fte++;
-  ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
-  tp+=fte->_number();
+  tp+=FlatTerm::getNextPosition(fte);
   return true;
 }
 #endif

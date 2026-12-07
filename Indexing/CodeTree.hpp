@@ -32,6 +32,8 @@
 //#define LOG_OP(x) std::cout<<x<<std::endl
 //#define LOG_OP(x) if(TimeCounter::isBeingMeasured(TC_FORWARD_SUBSUMPTION)) { std::cout<<x<<std::endl; }
 
+#define GROUND_TERM_CHECK 0
+
 namespace Indexing {
 
 using namespace Lib;
@@ -292,7 +294,7 @@ public:
   {
     SearchStructImpl(size_t length);
 
-    using T = typename std::conditional<k==SearchStruct::FN_STRUCT,unsigned,Term*>::type;
+    using T = typename std::conditional<k==SearchStruct::FN_STRUCT,unsigned,const Term*>::type;
 
     /**
      * Tries to find the code op in @b targets at position where @b val is in @b values.
