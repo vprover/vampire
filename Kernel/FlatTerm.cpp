@@ -67,7 +67,7 @@ size_t FlatTerm::getEntryCount(TermList t)
     if (t.isTerm() && t.term()->isLiteral() && static_cast<Literal*>(t.term())->isEquality()) {
       // the weight is corrected to be conservative in the
       // monomorphic case, we uncorrect it by adding 1
-      return (t.weight()+1);
+      return t.weight()+1;
     }
   } else {
     ASS(t.isVar() || !t.term()->isLiteral());
