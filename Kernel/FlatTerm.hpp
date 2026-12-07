@@ -34,57 +34,17 @@ public:
 
   static FlatTerm* copy(const FlatTerm* ft);
 
+  using Entry = TermList;
+  static void expand(Entry* e);
+
   static constexpr size_t FUNCTION_ENTRY_COUNT=3;
-
-  enum EntryTag {
-    FUN_TERM_PTR = 0,
-    FUN = 1,
-    VAR = 2,
-    /**
-     * If tag is set to this, @b number() gives offset that needs to be
-     * added to the position of the corresponding @b FUN Entry in order
-     * to get behind the function
-     */
-    FUN_RIGHT_OFS = 3,
-    FUN_UNEXPANDED = 4,
-  };
-  static const unsigned ENTRY_TAG_BITS = 3;
-  static_assert(FUN_UNEXPANDED < 1 << ENTRY_TAG_BITS, "EntryTag should fit within ENTRY_TAG_BITS");
-
-  struct Entry
-  {
-    Entry() = default;
-    Entry(EntryTag tag, unsigned num) { _setTag(tag); _setNumber(num); }
-    Entry(Term* term) { _setTerm(term); ASS_EQ(_tag(), FUN_TERM_PTR); }
-
-    inline bool isVar() const { return _tag()==VAR; }
-    inline bool isVar(unsigned num) const { return isVar() && _number()==num; }
-    inline bool isFun() const { return _tag()==FUN || _tag()==FUN_UNEXPANDED; }
-    inline bool isFun(unsigned num) const { return isFun() && _number()==num; }
-    /**
-     * Should be called when @b isFun() is true.
-     * If @b tag()==FUN_UNEXPANDED, it fills out entries for the functions
-     * arguments with FUN_UNEXPANDED values. Otherwise does nothing.
-     */
-    void expand();
-
-    uint64_t _content;
-    BITFIELD(64,
-      BITFIELD_MEMBER(unsigned, _number, _setNumber, CHAR_BIT * sizeof(uint64_t) - ENTRY_TAG_BITS,
-      BITFIELD_MEMBER(unsigned, _tag, _setTag, ENTRY_TAG_BITS,
-      END_BITFIELD
-    )))
-    BITFIELD_PTR_GET(Term, _term, 0)
-    BITFIELD_PTR_SET(Term, _setTerm, 0)
-    static_assert(sizeof(void *) <= sizeof(uint64_t), "must be able to fit a pointer into a 64-bit integer");
-  };
 
   inline Entry& operator[](size_t i) { ASS_L(i,_length); return _data[i]; }
   inline const Entry& operator[](size_t i) const { ASS_L(i,_length); return _data[i]; }
 
   void swapCommutativePredicateArguments();
   void changeLiteralPolarity()
-  { _data[0]._setNumber(_data[0]._number()^1); _data[1]._setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[1]._term()))); }
+  { _data[1].makeFun(_data[1].fun()^1); _data[0].setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[0].term()))); }
 
 private:
   template<bool mightBeLiteral>
@@ -94,22 +54,31 @@ private:
   template<bool mightBeLiteral>
   static inline void pushTerm(Entry* e, size_t& pos, TermList t)
   {
+    // first entry is the term itself
+    e[pos] = t;
     if (t.isVar()) {
       ASS(t.isOrdinaryVar());
-      e[pos++] = Entry(VAR, t.var());
+      pos++;
       return;
     }
 
     auto trm = t.term();
+    unsigned f;
     if constexpr (mightBeLiteral) {
-      e[pos] = Entry(FUN_UNEXPANDED, trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor());
+      f = trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor();
     } else {
       ASS(!trm->isLiteral());
-      e[pos] = Entry(FUN_UNEXPANDED, trm->functor());
+      f = trm->functor();
     }
-    e[pos+1] = Entry(trm);
-    e[pos+2] = Entry(FUN_RIGHT_OFS, getEntryCount<mightBeLiteral>(trm));
-    pos += e[pos+2]._number();
+    // second entry is the functor
+    e[pos+1] = TermList();
+    e[pos+1].makeFun(f);
+    // third entry is a special variable containing
+    // number of entries to skip this term and whether
+    // the term is expanded.
+    size_t n = getEntryCount<mightBeLiteral>(trm);
+    e[pos+2] = TermList::var(n << 1, true);
+    pos += n;
   }
 
   FlatTerm(size_t length) : _length(length) {}

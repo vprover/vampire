@@ -188,17 +188,21 @@ public:
   inline bool isOrdinaryVar() const { return tag() == ORD_VAR; }
   /** the term contains a special variable as its head */
   inline bool isSpecialVar() const { return tag() == SPEC_VAR; }
+  /** the term contains a functor as its head */
+  inline bool isFun() const { return tag() == FUN; }
+  /** the term contains reference to Term class */
+  inline bool isTerm() const { return tag() == REF; }
 
   /** return the variable number */
   inline unsigned var() const
   { ASS(isVar()); return _content / 4; }
-  /** the term contains reference to Term class */
-  inline bool isTerm() const
-  { return tag() == REF; }
   inline const Term* term() const
   { ASS(isTerm()); return _term(); }
   inline Term* term()
   { ASS(isTerm()); return _term(); }
+  /** return the functor */
+  inline unsigned fun() const
+  { ASS(isFun()); return _content / 4; }
   /** True of the terms have the same content. Useful for comparing
    * arguments of shared terms. */
   inline bool sameContent(const TermList* t) const
@@ -219,6 +223,9 @@ public:
   /** make the term into a special variable with a given number */
   inline void makeSpecialVar(unsigned vnumber)
   { _content = vnumber * 4 + SPEC_VAR; }
+  /** make the term into a functor with a given number */
+  inline void makeFun(unsigned vnumber)
+  { _content = vnumber * 4 + FUN; }
   /** create an term empty (so that isEmpty() returns true)
    *  (can just be the default constructor now)
    */

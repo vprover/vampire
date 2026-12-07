@@ -493,10 +493,11 @@ template bool CodeTree::SearchStruct::getTargetOpPtr<false>(const CodeOp&, CodeO
 
 CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftPos)
 {
-  if(!ftPos->isFun()) { return 0; }
+  ASS(ftPos[0].isOrdinaryVar() || ftPos[0].isTerm());
+  if(!ftPos[0].isTerm()) { return 0; }
   switch(kind) {
   case FN_STRUCT:
-    return static_cast<FnSearchStruct*>(this)->targetOp<false>(ftPos->_number());
+    return static_cast<FnSearchStruct*>(this)->targetOp<false>(ftPos[1].fun());
 #if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
     ftPos++;
@@ -719,36 +720,32 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
 
   unsigned var=op->_arg();
   const auto* fte=&(*ft)[tp];
-  if(fte->isVar()) {
-    if constexpr (checkRange) {
-      if (!RemovingBase::range.insert(fte->_number())) {
-        return false;
-      }
-    }
-    bindings[var]=TermList::var(fte->_number());
-    tp++;
-  }
-  else {
-    // in the removing case we are looking for variants
-    // and they match only other variables into variables
-    if constexpr (removing) {
+  ASS(fte[0].isOrdinaryVar() || fte[0].isTerm());
+  // in the removing case we are looking for variants
+  // and they match only other variables into variables
+  if constexpr (removing) {
+    if (fte[0].isTerm()) {
       return false;
     }
-    ASS(fte->isFun());
-    fte++;
-    ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
-    ASS(fte->_term());
-    if (env.higherOrder()) {
-      // When dealing with HOL we want to avoid binding to
-      // any terms that contain loose DB indices.
-      if (TermList(fte->_term()).containsLooseDBIndex()) {
-        return false;
-      }
+  }
+  if constexpr (checkRange) {
+    if (fte[0].isOrdinaryVar() && !RemovingBase::range.insert(fte[0].var())) {
+      return false;
     }
-    bindings[var]=TermList(fte->_term());
-    fte++;
-    ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
-    tp+=fte->_number();
+  }
+  if (env.higherOrder()) {
+    // When dealing with HOL we want to avoid binding to
+    // any terms that contain loose DB indices.
+    if (fte[0].containsLooseDBIndex()) {
+      return false;
+    }
+  }
+  bindings[var]=fte[0];
+  if (fte[0].isOrdinaryVar()) {
+    tp++;
+  } else {
+    ASS(fte[2].isSpecialVar());
+    tp+=fte[2].var()>>1;
   }
   return true;
 }
@@ -760,27 +757,22 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
 
   unsigned var=op->_arg();
   const auto* fte=&(*ft)[tp];
-  if (fte->isVar()) {
-    if(bindings[var]!=TermList::var(fte->_number())) {
+  ASS(fte[0].isOrdinaryVar() || fte[0].isTerm());
+  // in the removing case we are looking for variants
+  // and they match only other variables into variables
+  if constexpr (removing) {
+    if (fte[0].isTerm()) {
       return false;
     }
-    tp++;
   }
-  else {
-    // in the removing case we are looking for variants
-    // and they match only other variables into variables
-    if constexpr (removing) {
-      return false;
-    }
-    ASS(fte->isFun());
-    fte++;
-    ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
-    if(bindings[var]!=TermList(fte->_term())) {
-      return false;
-    }
-    fte++;
-    ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
-    tp+=fte->_number();
+  if(bindings[var]!=fte[0]) {
+    return false;
+  }
+  if (fte[0].isOrdinaryVar()) {
+    tp++;
+  } else {
+    ASS(fte[2].isSpecialVar());
+    tp+=fte[2].var()>>1;
   }
   return true;
 }
@@ -790,11 +782,11 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
 {
   ASS_EQ(op->_instruction(), CHECK_FUN);
 
-  auto& fte=(*ft)[tp];
-  if(!fte.isFun(op->_arg())) {
+  auto* fte=&(*ft)[tp];
+  if(!fte[0].isTerm() || fte[1].fun()!=op->_arg()) {
     return false;
   }
-  fte.expand();
+  FlatTerm::expand(fte);
   tp+=FlatTerm::FUNCTION_ENTRY_COUNT;
   return true;
 }

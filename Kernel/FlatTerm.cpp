@@ -126,23 +126,21 @@ FlatTerm* FlatTerm::copy(const FlatTerm* ft)
 void FlatTerm::swapCommutativePredicateArguments()
 {
   // expand the top-level to get rid of unknown arguments
-  (*this)[0].expand();
+  expand(&(*this)[0]);
 
-  ASS_EQ((*this)[0]._tag(), FUN);
-  ASS_EQ((*this)[0]._number()|1, 1); //as for now, the only commutative predicate is equality
-
-  ASS((*this)[1]._term()->isLiteral());
   DEBUG_CODE(
-    auto lit = static_cast<Literal*>((*this)[1]._term());
-  )
-  ASS(lit->isEquality());
+  auto t = (*this)[0];
+  ASS(t.term()->isLiteral());
+  auto lit = static_cast<Literal*>(t.term());
+  ASS(lit->isEquality())
+  );
 
   auto getLen = [this](size_t start) -> unsigned {
-    if ((*this)[start]._tag() == FUN || (*this)[start]._tag() == FUN_UNEXPANDED) {
-      ASS_EQ((*this)[start+2]._tag(), FUN_RIGHT_OFS);
-      return (*this)[start+2]._number();
+    if ((*this)[start].isTerm()) {
+      ASS((*this)[start+2].isSpecialVar());
+      return (*this)[start+2].var() / 2;
     }
-    ASS_EQ((*this)[start]._tag(), VAR);
+    ASS((*this)[start].isOrdinaryVar());
     return 1;
   };
 
@@ -173,30 +171,31 @@ void FlatTerm::swapCommutativePredicateArguments()
   ASS_EQ(secStart+secLen,_length);
 }
 
-void FlatTerm::Entry::expand()
+void FlatTerm::expand(Entry* e)
 {
-  if (_tag()==FUN) {
+  ASS(e[0].isTerm());
+  ASS(e[1].isFun());
+  ASS(e[2].isSpecialVar());
+  // last bit denotes whether expanded
+  if (e[2].var()%2) {
     return;
   }
-  ASS_EQ(_tag(), FUN_UNEXPANDED);
-  ASS_EQ(this[1]._tag(), FUN_TERM_PTR);
-  ASS_EQ(this[2]._tag(), FUN_RIGHT_OFS);
-  Term* t = this[1]._term();
+  auto t = e[0].term();
   size_t pos = FlatTerm::FUNCTION_ENTRY_COUNT;
 
   for (unsigned i = 0; i < t->arity(); i++) {
-    pushTerm</*mightBeLiteral=*/false>(this, pos, *t->nthArgument(i));
+    pushTerm</*mightBeLiteral=*/false>(e, pos, *t->nthArgument(i));
   }
 
   // If literal is equality, we add a type argument
   // to properly match with two variable equalities.
   // This has to be done also in the code tree.
   if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-    pushTerm</*mightBeLiteral=*/false>(this, pos, SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t)));
+    pushTerm</*mightBeLiteral=*/false>(e, pos, SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t)));
   }
 
-  ASS_EQ(pos,this[2]._number());
-  _setTag(FUN);
+  ASS_EQ(pos,e[2].var()/2);
+  e[2].makeSpecialVar(e[2].var() + 1);
 }
 
 };
