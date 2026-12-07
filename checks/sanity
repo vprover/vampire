@@ -467,6 +467,8 @@ check_szs_status Theorem hol/hol-bool-ext.p
 # syntactic unification inside lambda bodies, as -uwa off needs it
 check_szs_status Theorem -fde none -uwa off hol/hol-uwa-off-lambda.p
 check_szs_status Theorem -uwa off hol/hol-uwa-off-lambda-poly.p
+# lambda-definitions (c = ^[X]: t) expanded to quantified equations, as in the first-order export
+check_szs_status Theorem -sa otter -hfd on -al 6 hol/hol-fo-definitions.p
 check_rejected 'distinct objects are not supported in higher-order problems' \
 	--input_syntax tptp hol/hol-distinct-object.p
 
