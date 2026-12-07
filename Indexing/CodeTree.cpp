@@ -710,7 +710,6 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
 {
   ASS_EQ(op->_instruction(), ASSIGN_VAR);
 
-  unsigned var=op->_arg();
   const auto* fte=&(*ft)[tp];
   ASS(fte[0].isOrdinaryVar() || fte[0].isTerm());
   // in the removing case we are looking for variants
@@ -725,16 +724,11 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
       return false;
     }
   }
-  if (env.higherOrder()) {
-    // When dealing with HOL we want to avoid binding to
-    // any terms that contain loose DB indices.
-    if (fte[0].containsLooseDBIndex()) {
-      return false;
-    }
-  }
-  bindings[var]=fte[0];
+  bindings[op->_arg()]=fte[0];
   tp+=FlatTerm::getNextPosition(fte);
-  return true;
+  // When dealing with HOL we want to avoid binding to
+  // any terms that contain loose DB indices.
+  return !env.higherOrder() || !fte[0].containsLooseDBIndex();
 }
 
 template<bool removing, bool checkRange>
@@ -742,7 +736,6 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
 {
   ASS_EQ(op->_instruction(), CHECK_VAR);
 
-  unsigned var=op->_arg();
   const auto* fte=&(*ft)[tp];
   ASS(fte[0].isOrdinaryVar() || fte[0].isTerm());
   // in the removing case we are looking for variants
@@ -752,11 +745,8 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
       return false;
     }
   }
-  if(bindings[var]!=fte[0]) {
-    return false;
-  }
   tp+=FlatTerm::getNextPosition(fte);
-  return true;
+  return bindings[op->_arg()]==fte[0];
 }
 
 template<bool removing, bool checkRange>
@@ -765,12 +755,9 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
   ASS_EQ(op->_instruction(), CHECK_FUN);
 
   auto* fte=&(*ft)[tp];
-  if(!fte[0].isTerm() || fte[1].fun()!=op->_arg()) {
-    return false;
-  }
   FlatTerm::expand(fte);
-  tp+=FlatTerm::FUNCTION_ENTRY_COUNT;
-  return true;
+  tp+=FlatTerm::SUBENTRY_COUNT;
+  return fte[1].fun()==op->_arg();
 }
 
 #if GROUND_TERM_CHECK
@@ -780,14 +767,8 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
   ASS_EQ(op->_instruction(), CHECK_GROUND_TERM);
 
   const auto* fte=&(*ft)[tp];
-  auto trm=op->getTargetTerm();
-
-  ASS(fte[0].isTerm());
-  if(trm!=fte[0].term()) {
-    return false;
-  }
   tp+=FlatTerm::getNextPosition(fte);
-  return true;
+  return op->getTargetTerm()==fte[0].term();
 }
 #endif
 
@@ -797,15 +778,11 @@ inline bool CodeTree::Matcher<removing, checkRange>::doSearchStruct()
   ASS_EQ(op->_instruction(), SEARCH_STRUCT);
 
   const auto* fte=&(*ft)[tp];
-  auto target=op->getSearchStruct()->getTargetOp(fte);
-  if(!target) {
-    return false;
-  }
-  op=target;
+  op=op->getSearchStruct()->getTargetOp(fte);
   if constexpr (removing) {
     RemovingBase::firstsInBlocks->push(op);
   }
-  return true;
+  return op;
 }
 
 template struct CodeTree::Matcher<true, false>;

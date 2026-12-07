@@ -61,33 +61,24 @@ void FlatTerm::destroy()
 }
 
 template<bool mightBeLiteral>
-size_t FlatTerm::getEntryCount(Term* t)
+size_t FlatTerm::getEntryCount(TermList t)
 {
   if constexpr (mightBeLiteral) {
-    //FUNCTION_ENTRY_COUNT entries per function and one per variable
-    if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-      // we add the type to the flat term for equalities as an extra,
-      // which requires some additional calculation
-      auto sort = SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t));
-      unsigned numVarOccs = t->numVarOccs();
-      if (!t->isTwoVarEquality()) {
-        // in case of non-two-var equalities, the variables in
-        // the type are not counted by Term::numVarOccs
-        numVarOccs += sort.isVar() ? 1 : sort.term()->numVarOccs();
-      }
+    //SUBENTRY_COUNT entries per symbol
+    if (t.isTerm() && t.term()->isLiteral() && static_cast<Literal*>(t.term())->isEquality()) {
       // the weight is corrected to be conservative in the
       // monomorphic case, we uncorrect it by adding 1
-      return (t->weight()+1)*FUNCTION_ENTRY_COUNT-(FUNCTION_ENTRY_COUNT-1)*numVarOccs;
+      return (t.weight()+1)*SUBENTRY_COUNT;
     }
   } else {
-    ASS(!t->isLiteral());
+    ASS(t.isVar() || !t.term()->isLiteral());
   }
-  return t->weight()*FUNCTION_ENTRY_COUNT-(FUNCTION_ENTRY_COUNT-1)*t->numVarOccs();
+  return t.weight()*SUBENTRY_COUNT;
 }
 
 FlatTerm* FlatTerm::create(TermList t)
 {
-  size_t entries = t.isVar() ? 1 : getEntryCount</*mightBeLiteral=*/true>(t.term());
+  size_t entries = getEntryCount</*mightBeLiteral=*/true>(t);
   auto res = new(entries) FlatTerm(entries);
 
   size_t pos = 0;
@@ -101,7 +92,7 @@ FlatTerm* FlatTerm::create(TermStack ts)
 {
   size_t entries=0;
   for (auto& tl : ts) {
-    entries += tl.isVar() ? 1 : getEntryCount</*mightBeLiteral=*/true>(tl.term());
+    entries += getEntryCount</*mightBeLiteral=*/true>(tl);
   }
 
   FlatTerm* res=new(entries) FlatTerm(entries);
@@ -126,29 +117,20 @@ FlatTerm* FlatTerm::copy(const FlatTerm* ft)
 void FlatTerm::swapCommutativePredicateArguments()
 {
   // expand the top-level to get rid of unknown arguments
-  expand(&(*this)[0]);
+  expand(_data);
 
   DEBUG_CODE(
-  auto t = (*this)[0];
+  auto t = _data[0];
   ASS(t.term()->isLiteral());
   auto lit = static_cast<Literal*>(t.term());
   ASS(lit->isEquality())
   );
 
-  auto getLen = [this](size_t start) -> unsigned {
-    if ((*this)[start].isTerm()) {
-      ASS((*this)[start+2].isSpecialVar());
-      return (*this)[start+2].var() / 2;
-    }
-    ASS((*this)[start].isOrdinaryVar());
-    return 1;
-  };
-
   size_t firstStart = 3;
-  size_t firstLen = getLen(firstStart);
+  size_t firstLen = getNextPosition(_data + firstStart);
 
   size_t secStart = firstStart+firstLen;
-  size_t secLen = getLen(secStart);
+  size_t secLen = getNextPosition(_data + secStart);
 
   static DArray<Entry> buf;
   if(firstLen>secLen) {
@@ -166,14 +148,13 @@ void FlatTerm::swapCommutativePredicateArguments()
 
   DEBUG_CODE(
     auto sort = SortHelper::getEqualityArgumentSort(lit);
-    secLen += sort.isVar() ? 1 : getEntryCount</*mightBeLiteral=*/false>(sort.term());
+    secLen += getEntryCount</*mightBeLiteral=*/false>(sort);
   )
   ASS_EQ(secStart+secLen,_length);
 }
 
 void FlatTerm::expand(Entry* e)
 {
-  ASS(e[0].isTerm());
   ASS(e[1].isFun());
   ASS(e[2].isSpecialVar());
   // last bit denotes whether expanded
@@ -181,7 +162,7 @@ void FlatTerm::expand(Entry* e)
     return;
   }
   auto t = e[0].term();
-  size_t pos = FlatTerm::FUNCTION_ENTRY_COUNT;
+  size_t pos = FlatTerm::SUBENTRY_COUNT;
 
   for (unsigned i = 0; i < t->arity(); i++) {
     pushTerm</*mightBeLiteral=*/false>(e, pos, *t->nthArgument(i));
@@ -194,6 +175,7 @@ void FlatTerm::expand(Entry* e)
     pushTerm</*mightBeLiteral=*/false>(e, pos, SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t)));
   }
 
+  // mark expanded bit
   ASS_EQ(pos,e[2].var()/2);
   e[2].makeSpecialVar(e[2].var() + 1);
 }

@@ -37,14 +37,11 @@ public:
   using Entry = TermList;
   static void expand(Entry* e);
   static inline size_t getNextPosition(const Entry* e) {
-    if (e[0].isOrdinaryVar()) {
-      return 1;
-    }
     ASS(e[2].isSpecialVar());
     return e[2].var()>>1;
   }
 
-  static constexpr size_t FUNCTION_ENTRY_COUNT=3;
+  static constexpr size_t SUBENTRY_COUNT=3;
 
   inline Entry& operator[](size_t i) { ASS_L(i,_length); return _data[i]; }
   inline const Entry& operator[](size_t i) const { ASS_L(i,_length); return _data[i]; }
@@ -55,7 +52,7 @@ public:
 
 private:
   template<bool mightBeLiteral>
-  static size_t getEntryCount(Term* t);
+  static size_t getEntryCount(TermList t);
 
   // pushes a term (as unexpanded if proper term) and adds its entry size to pos
   template<bool mightBeLiteral>
@@ -63,28 +60,27 @@ private:
   {
     // first entry is the term itself
     e[pos] = t;
-    if (t.isVar()) {
-      ASS(t.isOrdinaryVar());
-      pos++;
-      return;
-    }
 
-    auto trm = t.term();
-    unsigned f;
-    if constexpr (mightBeLiteral) {
-      f = trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor();
+    uint64_t f;
+    if (t.isVar()) {
+      f = std::numeric_limits<uint64_t>::max();
     } else {
-      ASS(!trm->isLiteral());
-      f = trm->functor();
+      auto trm = t.term();
+      if constexpr (mightBeLiteral) {
+        f = trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor();
+      } else {
+        ASS(!trm->isLiteral());
+        f = trm->functor();
+      }
     }
     // second entry is the functor
     e[pos+1] = TermList();
     e[pos+1].makeFun(f);
     // third entry is a special variable containing
     // number of entries to skip this term and whether
-    // the term is expanded.
-    size_t n = getEntryCount<mightBeLiteral>(trm);
-    e[pos+2] = TermList::var(n << 1, true);
+    // the term is expanded. Vars are always expanded.
+    size_t n = getEntryCount<mightBeLiteral>(t);
+    e[pos+2] = TermList::var((n << 1) + t.isVar(), true);
     pos += n;
   }
 
