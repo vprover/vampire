@@ -64,16 +64,15 @@ template<bool mightBeLiteral>
 size_t FlatTerm::getEntryCount(TermList t)
 {
   if constexpr (mightBeLiteral) {
-    //SUBENTRY_COUNT entries per symbol
     if (t.isTerm() && t.term()->isLiteral() && static_cast<Literal*>(t.term())->isEquality()) {
       // the weight is corrected to be conservative in the
       // monomorphic case, we uncorrect it by adding 1
-      return (t.weight()+1)*SUBENTRY_COUNT;
+      return (t.weight()+1);
     }
   } else {
     ASS(t.isVar() || !t.term()->isLiteral());
   }
-  return t.weight()*SUBENTRY_COUNT;
+  return t.weight();
 }
 
 FlatTerm* FlatTerm::create(TermList t)
@@ -120,17 +119,17 @@ void FlatTerm::swapCommutativePredicateArguments()
   expand(_data);
 
   DEBUG_CODE(
-  auto t = _data[0];
-  ASS(t.term()->isLiteral());
-  auto lit = static_cast<Literal*>(t.term());
+  auto e = _data[0];
+  ASS(e.t.term()->isLiteral());
+  auto lit = static_cast<Literal*>(e.t.term());
   ASS(lit->isEquality())
   );
 
-  size_t firstStart = 3;
-  size_t firstLen = getNextPosition(_data + firstStart);
+  size_t firstStart = 1;
+  size_t firstLen = _data[firstStart].cnt;
 
   size_t secStart = firstStart+firstLen;
-  size_t secLen = getNextPosition(_data + secStart);
+  size_t secLen = _data[secStart].cnt;
 
   static DArray<Entry> buf;
   if(firstLen>secLen) {
@@ -155,14 +154,12 @@ void FlatTerm::swapCommutativePredicateArguments()
 
 void FlatTerm::expand(Entry* e)
 {
-  ASS(e[1].isFun());
-  ASS(e[2].isSpecialVar());
   // last bit denotes whether expanded
-  if (e[2].var()%2) {
+  if (e[0].expanded) {
     return;
   }
-  auto t = e[0].term();
-  size_t pos = FlatTerm::SUBENTRY_COUNT;
+  auto t = e[0].t.term();
+  size_t pos = 1;
 
   for (unsigned i = 0; i < t->arity(); i++) {
     pushTerm</*mightBeLiteral=*/false>(e, pos, *t->nthArgument(i));
@@ -176,8 +173,7 @@ void FlatTerm::expand(Entry* e)
   }
 
   // mark expanded bit
-  ASS_EQ(pos,e[2].var()/2);
-  e[2].makeSpecialVar(e[2].var() + 1);
+  e[0].expanded = true;
 }
 
 };

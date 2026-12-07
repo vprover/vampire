@@ -34,21 +34,20 @@ public:
 
   static FlatTerm* copy(const FlatTerm* ft);
 
-  using Entry = TermList;
+  struct Entry {
+    TermList t;
+    unsigned f;
+    size_t cnt;
+    bool expanded;
+  };
   static void expand(Entry* e);
-  static inline size_t getNextPosition(const Entry* e) {
-    ASS(e[2].isSpecialVar());
-    return e[2].var()>>1;
-  }
-
-  static constexpr size_t SUBENTRY_COUNT=3;
 
   inline Entry& operator[](size_t i) { ASS_L(i,_length); return _data[i]; }
   inline const Entry& operator[](size_t i) const { ASS_L(i,_length); return _data[i]; }
 
   void swapCommutativePredicateArguments();
   void changeLiteralPolarity()
-  { _data[1].makeFun(_data[1].fun()^1); _data[0].setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[0].term()))); }
+  { _data[0].f = _data[0].f^1; _data[0].t.setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[0].t.term()))); }
 
 private:
   template<bool mightBeLiteral>
@@ -58,12 +57,10 @@ private:
   template<bool mightBeLiteral>
   static inline void pushTerm(Entry* e, size_t& pos, TermList t)
   {
-    // first entry is the term itself
-    e[pos] = t;
-
-    uint64_t f;
+    unsigned f;
     if (t.isVar()) {
-      f = std::numeric_limits<uint64_t>::max();
+      // for variables set something that doesn't match any function
+      f = std::numeric_limits<unsigned>::max();
     } else {
       auto trm = t.term();
       if constexpr (mightBeLiteral) {
@@ -73,15 +70,13 @@ private:
         f = trm->functor();
       }
     }
-    // second entry is the functor
-    e[pos+1] = TermList();
-    e[pos+1].makeFun(f);
-    // third entry is a special variable containing
-    // number of entries to skip this term and whether
-    // the term is expanded. Vars are always expanded.
-    size_t n = getEntryCount<mightBeLiteral>(t);
-    e[pos+2] = TermList::var((n << 1) + t.isVar(), true);
-    pos += n;
+    e[pos] = {
+      .t = t,
+      .f = f,
+      .cnt = getEntryCount<mightBeLiteral>(t),
+      .expanded = t.isVar()
+    };
+    pos += e[pos].cnt;
   }
 
   FlatTerm(size_t length) : _length(length) {}

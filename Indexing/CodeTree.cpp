@@ -485,16 +485,15 @@ bool CodeTree::SearchStruct::getTargetOpPtr(const CodeOp& insertedOp, CodeOp**& 
 // expose for ClauseCodeTree.cpp
 template bool CodeTree::SearchStruct::getTargetOpPtr<false>(const CodeOp&, CodeOp**&);
 
-CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftPos)
+CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry& fte)
 {
-  ASS(ftPos[0].isOrdinaryVar() || ftPos[0].isTerm());
-  if(!ftPos[0].isTerm()) { return 0; }
   switch(kind) {
   case FN_STRUCT:
-    return static_cast<FnSearchStruct*>(this)->targetOp<false>(ftPos[1].fun());
+    return static_cast<FnSearchStruct*>(this)->targetOp<false>(fte.f);
 #if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
-    return static_cast<GroundTermSearchStruct*>(this)->targetOp<false>(ftPos[0].term());
+    if(fte.t.isVar()) { return 0; }
+    return static_cast<GroundTermSearchStruct*>(this)->targetOp<false>(fte.t.term());
 #endif
   default:
     ASSERTION_VIOLATION;
@@ -710,25 +709,24 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
 {
   ASS_EQ(op->_instruction(), ASSIGN_VAR);
 
-  const auto* fte=&(*ft)[tp];
-  ASS(fte[0].isOrdinaryVar() || fte[0].isTerm());
+  const auto& fte=(*ft)[tp];
   // in the removing case we are looking for variants
   // and they match only other variables into variables
   if constexpr (removing) {
-    if (fte[0].isTerm()) {
+    if (fte.t.isTerm()) {
       return false;
     }
   }
   if constexpr (checkRange) {
-    if (fte[0].isOrdinaryVar() && !RemovingBase::range.insert(fte[0].var())) {
+    if (fte.t.isVar() && !RemovingBase::range.insert(fte.t.var())) {
       return false;
     }
   }
-  bindings[op->_arg()]=fte[0];
-  tp+=FlatTerm::getNextPosition(fte);
+  bindings[op->_arg()]=fte.t;
+  tp += fte.cnt;
   // When dealing with HOL we want to avoid binding to
   // any terms that contain loose DB indices.
-  return !env.higherOrder() || !fte[0].containsLooseDBIndex();
+  return !env.higherOrder() || !fte.t.containsLooseDBIndex();
 }
 
 template<bool removing, bool checkRange>
@@ -736,17 +734,16 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
 {
   ASS_EQ(op->_instruction(), CHECK_VAR);
 
-  const auto* fte=&(*ft)[tp];
-  ASS(fte[0].isOrdinaryVar() || fte[0].isTerm());
+  const auto& fte=(*ft)[tp];
   // in the removing case we are looking for variants
   // and they match only other variables into variables
   if constexpr (removing) {
-    if (fte[0].isTerm()) {
+    if (fte.t.isTerm()) {
       return false;
     }
   }
-  tp+=FlatTerm::getNextPosition(fte);
-  return bindings[op->_arg()]==fte[0];
+  tp += fte.cnt;
+  return bindings[op->_arg()]==fte.t;
 }
 
 template<bool removing, bool checkRange>
@@ -755,9 +752,12 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
   ASS_EQ(op->_instruction(), CHECK_FUN);
 
   auto* fte=&(*ft)[tp];
+  if (fte->f!=op->_arg()) {
+    return false;
+  }
   FlatTerm::expand(fte);
-  tp+=FlatTerm::SUBENTRY_COUNT;
-  return fte[1].fun()==op->_arg();
+  tp++;
+  return true;
 }
 
 #if GROUND_TERM_CHECK
@@ -766,9 +766,9 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
 {
   ASS_EQ(op->_instruction(), CHECK_GROUND_TERM);
 
-  const auto* fte=&(*ft)[tp];
-  tp+=FlatTerm::getNextPosition(fte);
-  return op->getTargetTerm()==fte[0].term();
+  const auto& fte=(*ft)[tp];
+  tp += fte.cnt;
+  return TermList(op->getTargetTerm())==fte.t;
 }
 #endif
 
@@ -777,7 +777,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doSearchStruct()
 {
   ASS_EQ(op->_instruction(), SEARCH_STRUCT);
 
-  const auto* fte=&(*ft)[tp];
+  const auto& fte=(*ft)[tp];
   op=op->getSearchStruct()->getTargetOp(fte);
   if constexpr (removing) {
     RemovingBase::firstsInBlocks->push(op);
