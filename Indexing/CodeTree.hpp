@@ -384,12 +384,6 @@ public:
 
   struct NonRemovingBase {};
 
-  struct Config {
-    const bool removing = false;
-    const bool checkRange = false;
-    const bool hasPartialApp = false;
-  };
-
   /**
    * Context for finding matches of literals
    *
@@ -401,13 +395,13 @@ public:
    * this one. After use, the @b deinit function should be called (if
    * present). This allows for reuse of a single object.
    */
-  template<Config conf>
+  template<bool removing, bool checkRange>
   struct Matcher
-    : public std::conditional<conf.removing, RemovingBase, NonRemovingBase>::type
+    : public std::conditional<removing, RemovingBase, NonRemovingBase>::type
   {
     // we only want to enable checkRange if
     // removing, which works on variables
-    static_assert(conf.removing || !conf.checkRange);
+    static_assert(removing || !checkRange);
 
     /**
      * Backtracking point for the interpretation of the code tree.
@@ -450,7 +444,7 @@ public:
 
     bool keepRecycled() const
     {
-      if constexpr (conf.removing) {
+      if constexpr (removing) {
         return bindings.keepRecycled() || btStack.keepRecycled()
           || (RemovingBase::firstsInBlocks && RemovingBase::firstsInBlocks->keepRecycled());
       } else {
@@ -494,7 +488,7 @@ public:
     bool _matched;
 
     /** Stack containing backtracking points */
-    Stack<std::conditional_t<conf.removing,BTPointRemoving,BTPoint>> btStack;
+    Stack<std::conditional_t<removing,BTPointRemoving,BTPoint>> btStack;
 
     CodeOp* entry;
     CodeTree const* tree;
