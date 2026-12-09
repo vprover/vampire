@@ -453,6 +453,16 @@ std::ostream& operator<<(std::ostream& out, const CodeTree::CodeOp& op)
           }
           break;
         }
+        case CodeTree::SearchStruct::FN_TABLE: {
+          //  Sparse: print the live partitions only, keyed by symbol number.
+          out << "root table, " << ss->live << " live of " << ss->length();
+          for (size_t i = 0; i < ss->length(); i++) {
+            if (ss->targets[i]) {
+              out << " " << i << " " << *ss->targets[i];
+            }
+          }
+          break;
+        }
       }
       break;
   }
@@ -477,6 +487,9 @@ void CodeTree::SearchStruct::destroy()
   case GROUND_TERM_STRUCT:
     delete static_cast<GroundTermSearchStruct*>(this);
     break;
+  case FN_TABLE:
+    delete static_cast<FnTableStruct*>(this);
+    break;
   }
 }
 
@@ -492,6 +505,24 @@ bool CodeTree::SearchStruct::getTargetOpPtr(const CodeOp& insertedOp, CodeOp**& 
     if(!insertedOp.isCheckGroundTerm()) { return false; }
     tgt=&static_cast<GroundTermSearchStruct*>(this)->targetOp<doInsert>(insertedOp.getTargetTerm());
     return true;
+  case FN_TABLE: {
+    if(!insertedOp.isCheckFun()) { return false; }
+    unsigned f=insertedOp._arg();
+    if constexpr (doInsert) {
+      tgt=&static_cast<FnTableStruct*>(this)->slot(f);
+      return true;
+    } else {
+      //  A symbol past the end of the table has no partition. The searched
+      //  kinds answer "true, and here is some slot" for an absent key and
+      //  leave the caller to find *tgt null or mismatching; there is no slot
+      //  to hand out here, so say false. Both callers of the non-inserting
+      //  form accept that: matchCode tests the result, and removal only asks
+      //  about a symbol it has just walked through.
+      if(f>=targets.size()) { return false; }
+      tgt=&targets[f];
+      return true;
+    }
+  }
   default:
     ASSERTION_VIOLATION;
   }
@@ -502,6 +533,23 @@ template bool CodeTree::SearchStruct::getTargetOpPtr<false>(const CodeOp&, CodeO
 
 CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftPos)
 {
+  //  FN_STRUCT and GROUND_TERM_STRUCT only, and this body is the committed
+  //  one, character for character in the code. FN_TABLE is NOT handled here,
+  //  on purpose:
+  //
+  //  This is the JIT's lookup for every searched SearchStruct (through
+  //  ssLookupHelper), and on GEO288+1 it is 3.4% of all instructions. A third
+  //  kind in this switch cost one instruction per call in the first revision
+  //  (GCC tested GROUND_TERM_STRUCT first); an if-chain written to fix that
+  //  cost two, through a different register assignment. Both are code-
+  //  generation outcomes, not something the source can pin down. Keeping the
+  //  function textually identical to the committed one is the only version
+  //  that reliably compiles to the committed code.
+  //
+  //  So the root table is looked up by its two callers instead: the JIT
+  //  always through the root dispatch stub (emitSearchStruct guarantees a
+  //  root landing stub can never fall back to the generic stub), and the
+  //  interpreter in doSearchStruct. Debug asserts if one ever arrives here.
   if(!ftPos->isFun()) { return 0; }
   switch(kind) {
   case FN_STRUCT:
@@ -513,6 +561,52 @@ CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftP
   default:
     ASSERTION_VIOLATION;
   }
+}
+
+//  Is the partitioned root in use? Decided once per process, and consulted
+//  only when a tree receives its first entry, so it is nowhere near a hot
+//  path. An environment switch rather than a define so that the two root
+//  forms can be compared from ONE binary with identical code layout.
+static bool rootTableEnabled()
+{
+  static const bool on = std::getenv("JIT_NO_ROOT_TABLE") == nullptr;
+  return on;
+}
+
+CodeTree::FnTableStruct::FnTableStruct()
+: SearchStruct(FN_TABLE, INIT_LEN)
+{
+  targets.resize(INIT_LEN, nullptr);
+  tabData=targets.data();
+  tabLen=targets.size();
+}
+
+/**
+ * Slot for symbol @b f, growing the table to cover it.
+ *
+ * Growth doubles, so a signature that is discovered in increasing symbol
+ * order costs amortised O(1) per new symbol rather than a reallocation each.
+ * The table is 8 bytes per symbol number up to the largest one inserted:
+ * 800 kB for a 100,000-symbol problem, per tree.
+ *
+ * Growing moves the storage, which invalidates any CodeOp** previously taken
+ * from it. That is safe because the only such pointer is the one returned
+ * here, and incorporate() stores through it before anything else can grow the
+ * table. The mirror fields are refreshed before returning, so machine code
+ * that loads them afterwards sees the new storage; no compiled code holds the
+ * old address, because the dispatch stub re-reads tabData on every lookup.
+ */
+CodeTree::CodeOp*& CodeTree::FnTableStruct::slot(unsigned f)
+{
+  if(f>=targets.size()) {
+    size_t newLen=targets.size()*2;
+    if(newLen<=f) { newLen=static_cast<size_t>(f)+1; }
+    targets.resize(newLen, nullptr);
+    tabData=targets.data();
+    tabLen=targets.size();
+    CopyPatchJit::recordRootGrow(tabLen);
+  }
+  return targets[f];
 }
 
 template<CodeTree::SearchStruct::Kind k>
@@ -728,7 +822,10 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
       CopyPatchJit::recordEntryNotHead();
       return execute();
     }
-    tree->jitBlock(CodeTree::firstOpToCodeBlock(entry));
+    //  lazyCompileBlock, not jitBlock: with a partitioned root the entry is
+    //  the table's landingOp, which is not in a CodeBlock and compiles to a
+    //  landing stub instead. It handles both forms.
+    tree->lazyCompileBlock(entry);
   }
   if (!_jitBtBuf) {
     _jitBtBuf = static_cast<BTPoint*>(malloc(JIT_BT_INIT_CAP * sizeof(BTPoint)));
@@ -995,7 +1092,11 @@ inline bool CodeTree::Matcher<removing, checkRange, higherOrder>::doSearchStruct
   ASS_EQ(op->_instruction(), SEARCH_STRUCT);
 
   const FlatTerm::Entry* fte=&(*ft)[tp];
-  CodeOp* target=op->getSearchStruct()->getTargetOp(fte);
+  SearchStruct* ss=op->getSearchStruct();
+  //  The root table is looked up here, not in getTargetOp - see there. The
+  //  extra test is paid only by interpreted SearchStruct lookups (removal,
+  //  and retrievals past the soft code budget).
+  CodeOp* target = (ss->kind==SearchStruct::FN_TABLE) ? ss->tableLookup(fte) : ss->getTargetOp(fte);
   if(!target) {
     return false;
   }
@@ -1015,7 +1116,7 @@ template struct CodeTree::Matcher<false, false, true>;
 //////////////// auxiliary ////////////////////
 
 CodeTree::CodeTree()
-: _onCodeOpDestroying(0), _curTimeStamp(0), _maxVarCnt(1), _entryPoint(0), _cpJit(new CopyPatchJit())
+: _onCodeOpDestroying(0), _curTimeStamp(0), _maxVarCnt(1), _entryPoint(0), _root(0), _entryOp(0), _cpJit(new CopyPatchJit())
 {
   // Cap emitted code at a quarter of Vampire's memory limit (-m, in MB).
   // JIT slabs come straight from mmap and are invisible to the allocator's
@@ -1049,7 +1150,10 @@ CodeTree::~CodeTree()
   // but it cannot be both since SearchStructs don't occur inside blocks
   top_ops.reset();
 
-  if(!isEmpty()) { top_ops.push(getEntryPoint()); }
+  //  structureEntry(), NOT getEntryPoint(): a partitioned root outlives its
+  //  last entry, so a tree that is logically empty still owns the table and
+  //  must free it here.
+  if (CodeOp* top = structureEntry()) { top_ops.push(top); }
 
   while(top_ops.isNonEmpty()) {
     CodeOp* top_op = top_ops.pop();
@@ -1082,6 +1186,12 @@ CodeTree::~CodeTree()
       cb->deallocate();
     }
   }
+
+  //  The loop above destroyed the root table along with every other
+  //  SearchStruct it reached.
+  _root = nullptr;
+  _entryPoint = nullptr;
+  _entryOp = nullptr;
 
   // Release JIT engine and all its executable memory.
   delete _cpJit;
@@ -1300,12 +1410,23 @@ CodeTree::CodeBlock* CodeTree::buildBlock(CodeStack& code, size_t cnt, ILStruct*
  */
 void CodeTree::incorporate(CodeStack& code)
 {
+  EntryOpRefresh refreshOnExit(*this);
   ASS(code.top().isSuccess());
 
-  if(isEmpty()) {
-    _entryPoint=buildBlock(code, code.length(), 0);
-    code.reset();
-    return;
+  //  First entry ever: choose the root form. Tested on the two pointers, NOT
+  //  on isEmpty() - a partitioned root that has drained is empty but must be
+  //  reused, never replaced by a legacy block.
+  if(!_root && !_entryPoint) {
+    if(rootTableEnabled()) {
+      _root=new FnTableStruct();
+      CopyPatchJit::recordRootTable();
+      //  Fall through. The walk below starts on the table's landingOp and
+      //  files this code under its head symbol like any later insertion.
+    } else {
+      _entryPoint=buildBlock(code, code.length(), 0);
+      code.reset();
+      return;
+    }
   }
 
   #ifdef NO_SEARCH_STRUCTS
@@ -1325,7 +1446,9 @@ void CodeTree::incorporate(CodeStack& code)
   // SearchStruct* modifiedSearchStruct = nullptr;  // Bug 6: track SearchStruct modified by insertion
 
   {
-    CodeOp* treeOp = getEntryPoint();
+    //  structureEntry(), not getEntryPoint(): a drained partitioned root is
+    //  empty, and insertion must still start on its table.
+    CodeOp* treeOp = structureEntry();
 
     for (size_t i = 0; i < clen; i++) {
       CodeOp* chainStart = treeOp;
@@ -1433,6 +1556,17 @@ matching_done:
 
   ASS(tailOwner);
   setReferrer(newFirst, tailOwner);
+
+  //  A previously empty slot of the root table just became a partition.
+  //  Nothing compiled needs to hear about it: the root dispatch stub and the
+  //  interpreter both read the slot on every lookup.
+  if (!tailIsAlternative && tailOwner->isSearchStruct()) {
+    SearchStruct* tss = tailOwner->getSearchStruct();
+    if (tss->kind == SearchStruct::FN_TABLE) {
+      tss->live++;
+      CopyPatchJit::recordRootLive(tss->live);
+    }
+  }
 
   // if (modifiedSearchStruct && modifiedSearchStruct->landingOp._mcode) {
   //   // SearchStruct was already compiled but its target list changed, meaning we
@@ -1554,6 +1688,7 @@ static bool backptrEnabled()
 
 void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp* removedOp)
 {
+  EntryOpRefresh refreshOnExit(*this);
   ASS(removedOp->isFail());
   LOG_OP("Code tree removal memory optimization");
   LOG_OP("firstsInBlocks->size()="<<firstsInBlocks->size());
@@ -1651,8 +1786,29 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
       if (alt) setReferrer(alt, &ss->landingOp);
       if(alt) {
 	      ASS( (ss->kind==SearchStruct::FN_STRUCT && alt->isCheckFun()) ||
+	      (ss->kind==SearchStruct::FN_TABLE && alt->isCheckFun()) ||
 	      (ss->kind==SearchStruct::GROUND_TERM_STRUCT && alt->isCheckGroundTerm()) );
         // if (ss->landingOp._mcode) { jitSearchStruct(ss); }  // Re-emit: target pointer changed
+        return;
+      }
+      if(ss->kind==SearchStruct::FN_TABLE) {
+        //  ROOT TABLE: a partition just emptied and its slot is null again.
+        //
+        //  Two differences from the searched kinds below. The table is never
+        //  destroyed when it runs dry - it is the root, there is nothing above
+        //  it to splice an alternative into, and a tree that drains and
+        //  refills should not rebuild it - so this always returns. And "is
+        //  anything left" is the live count, not a scan: the table is as long
+        //  as the largest symbol number ever inserted, and walking it on
+        //  every emptied partition would cost more than the removal itself.
+        //
+        //  refreshEntryOp() reads the same count on the way out, so the tree
+        //  reports empty exactly when the last partition goes and no untyped
+        //  alternative remains.
+        ASS_EQ(ss,_root);
+        ASS(firstsInBlocks->isEmpty());
+        ASS_G(ss->live,0);
+        ss->live--;
         return;
       }
       for(size_t i=0; i<ss->length(); i++) {

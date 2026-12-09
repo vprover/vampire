@@ -292,10 +292,29 @@ public:
     CodeOp* getTargetOp(const FlatTerm::Entry* ftPos);
     inline size_t length() const { return targets.size(); }
 
+    /**
+     * FN_TABLE only: the partition for the symbol at @b ftPos, or 0. No
+     * search - one bounds check and one indexed load. Unlike the FN_STRUCT
+     * binary search this is EXACT: a non-null result is the block whose first
+     * op is CHECK_FUN for precisely this symbol, never a neighbouring slot.
+     *
+     * Reads the mirror fields rather than @b targets so that the C++ fast
+     * path and the machine-code stub execute the same loads.
+     */
+    inline CodeOp* tableLookup(const FlatTerm::Entry* ftPos) const
+    {
+      if (!ftPos->isFun()) { return nullptr; }
+      size_t f = ftPos->_number();
+      return f < tabLen ? tabData[f] : nullptr;
+    }
+
     enum Kind
     {
       FN_STRUCT,
-      GROUND_TERM_STRUCT
+      GROUND_TERM_STRUCT,
+      /** Direct-indexed by function symbol / literal header. Root only;
+       *  see CodeTree::_root. */
+      FN_TABLE
     };
 
     /**
@@ -305,10 +324,43 @@ public:
      */
     CodeOp landingOp;
     Kind kind;
+
+    /**
+     * FN_TABLE only. Mirror of targets.data() / targets.size(), refreshed on
+     * every growth. They exist because the root dispatch stub addresses them
+     * at fixed offsets from &landingOp, and std::vector's layout is not ours
+     * to rely on. Unused (null / 0) for the two searched kinds.
+     */
+    CodeOp** tabData = nullptr;
+    size_t tabLen = 0;
+    /**
+     * FN_TABLE only: number of non-null slots. Lets removal and refreshEntryOp()
+     * answer "is anything left" without scanning a table that is as long as
+     * the largest symbol number ever inserted.
+     */
+    size_t live = 0;
+
     std::vector<CodeOp*> targets;
 
   protected:
     SearchStruct(Kind kind, size_t length);
+  };
+
+  /**
+   * The root partition table: targets[f] is the head of the one block chain
+   * holding everything whose first op is CHECK_FUN f. See CodeTree::_root.
+   */
+  struct FnTableStruct
+  : public SearchStruct
+  {
+    FnTableStruct();
+
+    /** Initial slot count. Small: most trees see few distinct head symbols,
+     *  and growth is by doubling. */
+    static constexpr size_t INIT_LEN = 64;
+
+    /** Slot for symbol @b f, growing the table to cover it. */
+    CodeOp*& slot(unsigned f);
   };
 
   template<SearchStruct::Kind k>
@@ -502,8 +554,99 @@ public:
 
   //////// auxiliary methods //////////
 
-  inline bool isEmpty() const { return !_entryPoint; }
-  inline CodeOp* getEntryPoint() const { ASS(!isEmpty()); return &(*_entryPoint)[0]; }
+  /**
+   * True iff the tree stores nothing.
+   *
+   * ONE LOAD, in both root forms. This and getEntryPoint() run on every
+   * retrieval - executeMachineCode, TermMatcher::init, the index wrappers'
+   * emptiness tests - and executeMachineCode alone is entered ~10M times on
+   * LCL365-1, so each extra instruction here is ~0.17% of that run. They read
+   * _entryOp, which incorporate() and optimizeMemoryAfterRemoval() recompute
+   * on every exit (see refreshEntryOp). The debug build checks the cache
+   * against the full computation on every call.
+   */
+  inline bool isEmpty() const
+  {
+    ASS_EQ(_entryOp, computeEntryOp());
+    return !_entryOp;
+  }
+  /**
+   * The op every retrieval and removal starts from. Requires !isEmpty(),
+   * exactly as the legacy root always did.
+   *
+   * Partitioned root: the table's landingOp, a SEARCH_STRUCT op. Everything
+   * that walks the tree already handles SEARCH_STRUCT ops generically, so
+   * callers need not know which form the root has.
+   *
+   * A partitioned root that has drained is EMPTY here, so this asserts. Code
+   * that must reach the table even then - insertion, the destructor - uses
+   * structureEntry() instead.
+   */
+  inline CodeOp* getEntryPoint() const
+  {
+    ASS_EQ(_entryOp, computeEntryOp());
+    ASS(_entryOp);
+    return _entryOp;
+  }
+  /**
+   * The root op whether or not the tree stores anything: the table's
+   * landingOp for a partitioned root - which lives as long as the tree - and
+   * the first block's head, or null, for the legacy one. Not on any retrieval
+   * path.
+   */
+  inline CodeOp* structureEntry() const
+  {
+    if (_root) { return &_root->landingOp; }
+    return _entryPoint ? &(*_entryPoint)[0] : nullptr;
+  }
+  /**
+   * What _entryOp must equal: structureEntry(), except null when the tree is
+   * logically empty. A partitioned root is empty when it has no live
+   * partition and no untyped root alternative.
+   */
+  inline CodeOp* computeEntryOp() const
+  {
+    if (_root && !_root->live && !_root->landingOp.alternative()) { return nullptr; }
+    return structureEntry();
+  }
+  /**
+   * Re-derive _entryOp from the root state. Called on EVERY exit of the two
+   * functions that change what isEmpty() or getEntryPoint() would answer -
+   * incorporate() and optimizeMemoryAfterRemoval() - through a scope guard, so
+   * an early return or an exception cannot leave it stale.
+   */
+  inline void refreshEntryOp() { _entryOp = computeEntryOp(); }
+  /** The scope guard that calls refreshEntryOp(). Declared as the FIRST
+   *  statement of incorporate() and optimizeMemoryAfterRemoval(). */
+  struct EntryOpRefresh
+  {
+    explicit EntryOpRefresh(CodeTree& t) : _t(t) {}
+    ~EntryOpRefresh() { _t.refreshEntryOp(); }
+    EntryOpRefresh(const EntryOpRefresh&) = delete;
+    EntryOpRefresh& operator=(const EntryOpRefresh&) = delete;
+  private:
+    CodeTree& _t;
+  };
+  /**
+   * Can ANY stored entry match a query whose head symbol is @b f?
+   *
+   * @b f is a function symbol for a TermCodeTree and a literal header for a
+   * ClauseCodeTree. False means certainly not, so a caller may skip building
+   * the query altogether - the flat term, the matcher, the iterator. True
+   * means only "possibly".
+   *
+   * Partitioned root: exact for the root level - there is a partition for
+   * @b f, or an untyped root alternative that could match anything. Legacy
+   * root: cannot tell without walking the chain, so it answers true whenever
+   * the tree is non-empty. Either way a false is never wrong, which is what
+   * makes it safe to use as a pre-filter regardless of the root form.
+   */
+  inline bool rootMayMatch(unsigned f) const
+  {
+    if (!_root) { return _entryPoint != nullptr; }
+    if (_root->landingOp.alternative()) { return true; }
+    return f < _root->tabLen && _root->tabData[f] != nullptr;
+  }
   static CodeBlock* firstOpToCodeBlock(CodeOp* op);
 
   template<class Visitor>
@@ -577,7 +720,58 @@ public:
   /** maximal number of local variables in a stored term/literal (always at least 1) */
   unsigned _maxVarCnt;
 
+  /** Legacy root: the first block. Null whenever @b _root is set. */
   CodeBlock* _entryPoint;
+
+  /**
+   * PARTITIONED ROOT. One sub-tree per head symbol, selected by direct index.
+   *
+   * WHAT. Instead of a root block whose alternatives chain (and, past five of
+   * them, a binary-searched SearchStruct) has to be walked to find the block
+   * for the query's head symbol, the root IS a table: _root->targets[f] is the
+   * head of the block chain for everything whose first op is CHECK_FUN f. f is
+   * the function symbol for a TermCodeTree and the literal header (predicate
+   * and polarity) for a ClauseCodeTree. Root ops that are not CHECK_FUN - a
+   * variable-rooted term, the empty clause's SUCCESS - hang off
+   * _root->landingOp.alternative() exactly as they would off any SearchStruct.
+   *
+   * WHY IT IS A SearchStruct KIND AND NOT A NEW MECHANISM. The root is then an
+   * ordinary SEARCH_STRUCT op, and every walker in the tree - the interpreter,
+   * the removing matcher and its firstsInBlocks stack, incorporate(),
+   * optimizeMemoryAfterRemoval(), the destructor, ClauseCodeTree::matchCode -
+   * already handles those through getTargetOp/getTargetOpPtr. The only things
+   * that had to learn about FN_TABLE are getTargetOpPtr (insertion and
+   * removal), the interpreter's doSearchStruct (retrieval - getTargetOp itself
+   * is kept as committed, see there), the "is this SearchStruct now empty"
+   * test in removal, and the JIT's choice of dispatch stub.
+   *
+   * WHAT IT DOES NOT CHANGE. Each partition is the same block chain the
+   * legacy tree would have built for that symbol, in the same insertion
+   * order, so retrieval yields the same results in the same order. The one
+   * exception is a tree holding BOTH a variable-rooted entry and function-
+   * rooted ones: the legacy chain interleaves them in insertion order, the
+   * table always tries the function partition first. Demodulation left-hand
+   * sides and clause literals are never variables, so neither index can
+   * observe it - but it is the reason this is not claimed order-preserving
+   * unconditionally.
+   *
+   * LIFETIME. Created by the first incorporate() and destroyed with the tree;
+   * never freed on becoming empty, so a tree that drains and refills does not
+   * churn the table. Set JIT_NO_ROOT_TABLE in the environment to keep the
+   * legacy root - same binary, for A/B runs.
+   */
+  SearchStruct* _root;
+
+  /**
+   * Cache of computeEntryOp(): the op retrieval starts from, NULL IFF THE TREE
+   * IS EMPTY. Read by isEmpty() and getEntryPoint() as a single load.
+   *
+   * Written only by refreshEntryOp() and the destructor. Valid between
+   * mutations, which is the only time anything reads it: nothing inside
+   * incorporate() or optimizeMemoryAfterRemoval() calls isEmpty() or
+   * getEntryPoint() (insertion walks from structureEntry()).
+   */
+  CodeOp* _entryOp;
 
   /** Incoming edge for every reachable block head and SearchStruct landingOp.
    *

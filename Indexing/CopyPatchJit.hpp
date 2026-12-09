@@ -191,6 +191,14 @@ public:
   static void recordBackptrMismatch();
   static void recordEmptyTree();
 
+  //  Partitioned root (CodeTree::_root). Structural and always on: they fire
+  //  on insertion, never per retrieval. The per-retrieval root counters
+  //  (root_stub_lookups/hits) are counted inside the dispatch stub itself,
+  //  behind JIT_RATE_COUNTERS.
+  static void recordRootTable();              // a tree built a root table
+  static void recordRootGrow(size_t len);     // the table was reallocated to len slots
+  static void recordRootLive(size_t live);    // a partition was added; live is the new count
+
     //  Re-emission of a block whose op acquired an alternative late (JIT_REEMIT).
   static bool     reemitOn();
   static bool     isNoAltTagged(const CodeTree::CodeOp* op);
@@ -328,6 +336,7 @@ private:
   void compileLazyCompileStub();
   void compileBindJmpAltStub();
   void compileSsDispatchStub();
+  void compileRootDispatchStub();
   void emitSsDispatchTail(void* asm_ptr);
 
   void emitPushAlt(void* assembler_ptr, Stencil& s, size_t baseOffset, bool hasAlt);
@@ -408,6 +417,10 @@ private:
   void* _lazyCompileStub = nullptr;
   void* _bindJmpAltStub = nullptr;
   void* _ssDispatchStub = nullptr;
+  //  Shared body of the root partition table's landing stub: the same job as
+  //  _ssDispatchStub with the C call and the binary search replaced by an
+  //  inline bounds check and indexed load. See compileRootDispatchStub.
+  void* _rootDispatchStub = nullptr;
   void* _exitHandler = nullptr;   // trampoline's epilogue, target of the above
   void* _bailoutHandler = nullptr;
 

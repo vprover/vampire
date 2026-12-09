@@ -84,6 +84,23 @@ struct JitStats {
   size_t ssLookups = 0, ssFound = 0;
   size_t ssDirectStubs = 0;    // landing stubs using the direct jmp rel32 form
   size_t ssIndirectStubs = 0;  // landing stubs left on jmp [rbp + ssDispatchStub]
+
+  //  Partitioned root (CodeTree::_root).
+  size_t rootTables = 0;       // trees that built a root table
+  size_t rootGrows = 0;        // table reallocations, all trees
+  size_t rootLenPeak = 0;      // longest table any tree reached, in slots (8 bytes each)
+  size_t rootLivePeak = 0;     // most live partitions any ONE tree held at once
+  size_t rootLandIndirect = 0; // root landing stubs that could NOT reach the root
+                               //   dispatch stub with a rel32 (or JIT_NO_SS_DIRECT
+                               //   was set) and jump to it through rax instead.
+                               //   Still correct, one movabs dearer. Expected 0:
+                               //   everything lives in one 1 GiB region.
+  //  Inside the root dispatch stub; JIT_RATE_COUNTERS only. Counts every pass:
+  //  one per JIT retrieval that starts at the root, plus one per LATER query
+  //  literal of a clause retrieval (the trampoline's total-fail handler
+  //  restarts at the root).
+  size_t rootStubLookups = 0;
+  size_t rootStubHits = 0;
   size_t frees = 0;
   size_t patchAltCalls = 0, patchAltStores = 0;
   size_t lazyCompiles = 0;
@@ -437,6 +454,13 @@ void CopyPatchJit::printJitStats(std::ostream& out)
 
   out << " ss_direct_stubs=" << s.ssDirectStubs
       << " ss_indirect_stubs=" << s.ssIndirectStubs;
+  out << " root_tables=" << s.rootTables
+      << " root_grows=" << s.rootGrows
+      << " root_len_peak=" << s.rootLenPeak
+      << " root_live_peak=" << s.rootLivePeak
+      << " root_land_indirect=" << s.rootLandIndirect
+      << " root_stub_lookups=" << s.rootStubLookups
+      << " root_stub_hits=" << s.rootStubHits;
   out << " ss_len_hist=";
   for (unsigned i = 0; i < 7; i++) out << (i ? "," : "") << s.ssLenHist[i];
 
@@ -547,6 +571,25 @@ void CopyPatchJit::recordBackptrCheck()    { g_jitStats.backptrChecks++; }
 void CopyPatchJit::recordBackptrMismatch() { g_jitStats.backptrMismatch++; }
 void CopyPatchJit::recordBackptrSet() { g_jitStats.backptrSets++; }
 void CopyPatchJit::recordEmptyTree()  { g_jitStats.treeEmpty++; }
+
+void CopyPatchJit::recordRootTable()
+{
+  g_jitStats.rootTables++;
+  //  A table that never grows never reaches recordRootGrow, so seed the peak
+  //  with the length every table starts at.
+  if (g_jitStats.rootLenPeak < CodeTree::FnTableStruct::INIT_LEN) {
+    g_jitStats.rootLenPeak = CodeTree::FnTableStruct::INIT_LEN;
+  }
+}
+void CopyPatchJit::recordRootGrow(size_t len)
+{
+  g_jitStats.rootGrows++;
+  if (len > g_jitStats.rootLenPeak) { g_jitStats.rootLenPeak = len; }
+}
+void CopyPatchJit::recordRootLive(size_t live)
+{
+  if (live > g_jitStats.rootLivePeak) { g_jitStats.rootLivePeak = live; }
+}
 
 void CopyPatchJit::setCodeBudget(size_t bytes)
 {
@@ -1252,6 +1295,7 @@ void CopyPatchJit::releaseAll() {
   _lazyCompileStub = nullptr;
   _bindJmpAltStub = nullptr;
   _ssDispatchStub = nullptr;
+  _rootDispatchStub = nullptr;
   _exitHandler = nullptr;
   _bailoutHandler = nullptr;
   //  JitBudget::emittedTotal is deliberately NOT reset: it is the process-wide budget
@@ -1274,6 +1318,11 @@ void CopyPatchJit::initialize() {
   compileLazyCompileStub();
   compileBindJmpAltStub();
   compileSsDispatchStub();
+  //  NOT compileRootDispatchStub(): that is compiled by the first root landing
+  //  stub (emitSearchStruct), so a tree on the legacy root never builds it.
+  //  It is ~30K instructions of assembler work per tree, which is noise on a
+  //  long run but most of the measured legacy-vs-committed difference on a
+  //  short one, and the legacy root is the control for every root comparison.
 
   //  Two variants of every stencil: [0] for ops with no alternative, [1] for
   //  ops that have one. The no-alt variant omits the pushAlt block entirely
@@ -1777,6 +1826,145 @@ void CopyPatchJit::compileSsDispatchStub() {
   flushICache(dest, bytes.size());
   _ssDispatchStub = dest;
   perfMapAdd(dest, bytes.size(), "jit_ss_dispatch_stub");
+}
+
+/*
+ * compileRootDispatchStub: the shared body of the ROOT PARTITION TABLE
+ * (CodeTree::_root, SearchStruct::FN_TABLE), compiled once. Entered by 'jmp'
+ * from the table's 16-byte landing stub with rdi = &root->landingOp, exactly
+ * as compileSsDispatchStub is.
+ *
+ * It is that stub with the lookup replaced. A searched SearchStruct calls out
+ * to ssLookupHelper - two pushes, a C call, getTargetOp, a binary search over
+ * a std::vector, two pops - because its values[] must be searched. The root
+ * table is direct-indexed by symbol number, so the whole lookup is inline:
+ *
+ *     mov   eax, [r12 + r13*8]        ; low 32 bits of ft[tp]
+ *     shr   eax, 3                    ; Entry::_number - the symbol
+ *     cmp   rax, [rdi + tabLen]       ; bounds
+ *     jae   .miss                     ; out of line, after the tail
+ *     mov   rdx, [rdi + tabData]
+ *     mov   rax, [rdx + rax*8]        ; partition head, or 0
+ *                                     ; falls through into the tail
+ *
+ * Six instructions on a hit, no call, no stack traffic, no loop. Everything
+ * after the lookup - pushing the untyped root alternative, resolving and
+ * lazily compiling the target, the miss path - is emitSsDispatchTail,
+ * unchanged and shared.
+ *
+ * LAYOUT ASSUMPTIONS, the same ones the fused CHECK_FUN compare rests on
+ * (see compileStencilCheckFun): Entry::_tag is bits 0..ENTRY_TAG_BITS-1 and
+ * Entry::_number the rest of the low 32 bits, _content sits at offset 0 of an
+ * 8-byte Entry, and the machine is little-endian. Bits 32-63 are not read,
+ * which matches Entry::_number() and so matches SearchStruct::tableLookup.
+ *
+ * THERE IS NO TAG TEST, deliberately. The stub indexes by the number bits
+ * whatever the tag, so a variable entry whose number happens to be a live
+ * symbol is sent into that symbol's partition. That is safe because every
+ * partition head is CHECK_FUN for its own slot's symbol (getTargetOpPtr files
+ * nothing else there, and removal asserts it), and CHECK_FUN compares the
+ * WHOLE tagged dword - (f<<3)|FUN, then (f<<3)|FUN_UNEXPANDED - so a
+ * non-function entry fails there exactly as it would have failed a tag test
+ * here. The result set and its order are unchanged: the untyped root
+ * alternative, if any, is pushed by the tail before the partition is entered
+ * and popped by the head's mismatch, which is where the miss path would have
+ * sent it. What a spurious dispatch can change is code size - it may compile
+ * a partition nothing else touched - and root_stub_hits, which counts it.
+ *
+ * The test cost 4 instructions on an expanded entry and 6 on an unexpanded
+ * one, on every root dispatch: 504,850 dispatches and 181,602 unexpanded
+ * entries on LCL365-1 (2 partitions), where the table's whole margin against
+ * the legacy two-alternative chain was +8.3 instructions per dispatch. The
+ * interpreter's SearchStruct::tableLookup (called from doSearchStruct) keeps
+ * its isFun() test: a SearchStruct lookup has always answered 0 for a
+ * non-function entry, and one bt is a small share of an interpreted dispatch.
+ *
+ * The entry is NOT expanded here. The partition's first op is CHECK_FUN for
+ * this very symbol; it expands an unexpanded entry and advances tp, as it
+ * would after any other dispatch.
+ *
+ * WHEN THIS RUNS. On every JIT retrieval that starts at the root: the
+ * trampoline enters at the root's landing stub, which jumps here. Also on the
+ * SECOND and later query literals of a clause retrieval, which the
+ * trampoline's total-fail handler restarts at ctx->entryMcode. A miss (empty
+ * slot, no untyped root alternative) fails like any CHECK_FUN mismatch, and
+ * the first touch of a partition compiles it through lazyCompileStub, so the
+ * hard-budget check and bailout protocol guard it like every other compile.
+ *
+ * There is deliberately no C++ dispatch in front of this. One was tried: it
+ * answered misses without entering the trampoline, but it cost ~15
+ * instructions on EVERY fresh retrieval, which lost on narrow roots (a 2-3
+ * symbol chain costs 3-8 instructions compiled) and gained only 0.2-0.8
+ * points on high-miss problems. Misses are cheaper filtered by the CALLER,
+ * before the query is even built - see CodeTree::rootMayMatch.
+ *
+ * tabData and tabLen are re-read on every pass, so growing the table (which
+ * moves its storage) needs no patching and leaves no stale address anywhere.
+ */
+void CopyPatchJit::compileRootDispatchStub() {
+  auto& rt = sharedRuntime();
+  CodeHolder code;
+  code.init(rt.environment(), rt.cpu_features());
+  Assembler a(&code);
+
+  using SS = CodeTree::SearchStruct;
+  //  Both relative to &landingOp, which is what rdi holds.
+  const int32_t dData = static_cast<int32_t>(offsetof(SS, tabData))
+                      - static_cast<int32_t>(offsetof(SS, landingOp));
+  const int32_t dLen  = static_cast<int32_t>(offsetof(SS, tabLen))
+                      - static_cast<int32_t>(offsetof(SS, landingOp));
+  static_assert(sizeof(FlatTerm::Entry) == 8, "root dispatch indexes ft[] with scale 8");
+  static_assert(sizeof(CodeTree::CodeOp*) == 8, "root table slots are 8 bytes");
+  static_assert(sizeof(size_t) == 8, "tabLen is compared as a qword");
+
+  Label miss = a.new_label();
+  Label tail = a.new_label();
+
+#ifdef JIT_RATE_COUNTERS
+  emitMovAbsRax(a, reinterpret_cast<uint64_t>(&g_jitStats.rootStubLookups));
+  a.inc(qword_ptr(rax));
+#endif
+
+  a.mov(eax, dword_ptr(r12, r13, 3));
+  //  rax now holds the zero-extended symbol number: the 32-bit mov and shr
+  //  both clear bits 32-63, so the qword compare and the scaled index are
+  //  sound. No tag test - see the comment above this function.
+  a.shr(eax, static_cast<uint32_t>(FlatTerm::ENTRY_TAG_BITS));
+  a.cmp(rax, qword_ptr(rdi, dLen));
+  //  Not short_(): miss is bound after the tail, which is longer than rel8
+  //  can be relied on to reach. Taken only on an out-of-range symbol.
+  a.jae(miss);
+  a.mov(rdx, qword_ptr(rdi, dData));
+  a.mov(rax, qword_ptr(rdx, rax, 3));
+#ifdef JIT_RATE_COUNTERS
+  {
+    //  rcx is free here and the tail loads it itself before use. test/jz
+    //  re-derives the flags the tail starts with.
+    Label noHit = a.new_label();
+    a.test(rax, rax);
+    a.short_().jz(noHit);
+    emitMovAbsRcx(a, reinterpret_cast<uint64_t>(&g_jitStats.rootStubHits));
+    a.inc(qword_ptr(rcx));
+    a.bind(noHit);
+  }
+#endif
+  //  A hit falls straight into the tail - no jmp. The out-of-range miss pays
+  //  for that with one jump back, below.
+  a.bind(tail);
+  //  rdi = &landingOp, rax = partition head or 0: the tail's entry contract.
+  emitSsDispatchTail(&a);
+
+  //  Every path through the tail ends in a jump, so nothing falls into this.
+  a.bind(miss);
+  a.xor_(eax, eax);
+  a.jmp(tail);
+
+  auto bytes = extractCode(code);
+  void* dest = allocExec(bytes.size());
+  memcpy(dest, bytes.data(), bytes.size());
+  flushICache(dest, bytes.size());
+  _rootDispatchStub = dest;
+  perfMapAdd(dest, bytes.size(), "jit_root_dispatch_stub");
 }
 
 /*
@@ -2572,34 +2760,65 @@ void CopyPatchJit::emitSearchStruct(CodeTree::SearchStruct* ss) {
   if (ss->landingOp._mcode) return;   // one-time; mutation needs no re-emission
 
   static constexpr size_t LANDING_STUB_SIZE = 16;
-  uint8_t* dest = static_cast<uint8_t*>(allocExec(LANDING_STUB_SIZE));
+  //  The root's is 24: room for the absolute fallback below.
+  static constexpr size_t ROOT_LANDING_STUB_SIZE = 24;
+  const bool isRoot = (ss->kind == CodeTree::SearchStruct::FN_TABLE);
+  const size_t stubSize = isRoot ? ROOT_LANDING_STUB_SIZE : LANDING_STUB_SIZE;
+  //  Built here, on first use, and not in initialize(): see there. Before the
+  //  landing stub is laid out, because the stub jumps to it.
+  if (isRoot && !_rootDispatchStub) { compileRootDispatchStub(); }
+  uint8_t* dest = static_cast<uint8_t*>(allocExec(stubSize));
   dest[0] = 0x48; dest[1] = 0xBF;                        // movabs rdi, imm64
   uintptr_t lp = reinterpret_cast<uintptr_t>(&ss->landingOp);
   memcpy(dest + 2, &lp, 8);
   //  Jump to the shared dispatch stub DIRECTLY where it is in range: 5 bytes
   //  instead of 6, and resolved at decode rather than through a memory operand.
+  //  WHICH shared body. The root partition table has its own, with the lookup
+  //  inline (compileRootDispatchStub); every searched SearchStruct uses the
+  //  generic one.
+  //
+  //  A ROOT LANDING STUB NEVER FALLS BACK TO THE GENERIC STUB. The generic
+  //  stub's helper goes through SearchStruct::getTargetOp, which deliberately
+  //  does not know FN_TABLE (it is kept identical to the committed function so
+  //  that every FN_STRUCT lookup compiles as it did - see there). So where the
+  //  rel32 cannot reach, or JIT_NO_SS_DIRECT forbids it, the root jumps to its
+  //  own body through rax instead: movabs + jmp rax, 12 bytes. rax is dead at
+  //  this point - the root body overwrites it with its first instruction.
+  //  root_land_indirect counts that form. Expected 0 all the same: everything
+  //  lives in one 1 GiB region.
+  void* const body = isRoot ? _rootDispatchStub : _ssDispatchStub;
   bool direct = false;
-  if (_ssDispatchStub && !std::getenv("JIT_NO_SS_DIRECT")) {
-    int64_t rel = static_cast<int64_t>(reinterpret_cast<uintptr_t>(_ssDispatchStub))
+  if (body && !std::getenv("JIT_NO_SS_DIRECT")) {
+    int64_t rel = static_cast<int64_t>(reinterpret_cast<uintptr_t>(body))
                 - static_cast<int64_t>(reinterpret_cast<uintptr_t>(dest) + 15);
     if (rel >= INT32_MIN && rel <= INT32_MAX) {
       int32_t r32 = static_cast<int32_t>(rel);
       dest[10] = 0xE9;                                   // jmp rel32
       memcpy(dest + 11, &r32, 4);
-      dest[15] = 0x90;                                   // pad to 16
+      memset(dest + 15, 0x90, stubSize - 15);            // pad
       direct = true;
     }
   }
-  if (!direct) {
+  if (!direct && isRoot) {
+    ASS(body);
+    dest[10] = 0x48; dest[11] = 0xB8;                    // movabs rax, imm64
+    uintptr_t bp = reinterpret_cast<uintptr_t>(body);
+    memcpy(dest + 12, &bp, 8);
+    dest[20] = 0xFF; dest[21] = 0xE0;                    // jmp rax
+    memset(dest + 22, 0x90, stubSize - 22);              // pad
+  } else if (!direct) {
     dest[10] = 0xFF; dest[11] = 0xA5;                    // jmp [rbp + disp32]
     uint32_t disp = static_cast<uint32_t>(offsetof(JitExecContext, ssDispatchStub));
     memcpy(dest + 12, &disp, 4);
   }
-  flushICache(dest, LANDING_STUB_SIZE);
+  flushICache(dest, stubSize);
   ss->landingOp._mcode = dest;
-  perfMapAdd(dest, LANDING_STUB_SIZE, "ss_%p_n%zu", (void*)ss, ss->length());
-  g_jitStats.ssEmits++; g_jitStats.ssBytes += LANDING_STUB_SIZE;
+  //  Two calls, not one with a chosen format: perfMapAdd is printf-checked.
+  if (isRoot) { perfMapAdd(dest, stubSize, "root_%p_n%zu", (void*)ss, ss->length()); }
+  else        { perfMapAdd(dest, stubSize, "ss_%p_n%zu", (void*)ss, ss->length()); }
+  g_jitStats.ssEmits++; g_jitStats.ssBytes += stubSize;
   if (direct) g_jitStats.ssDirectStubs++; else g_jitStats.ssIndirectStubs++;
+  if (isRoot && !direct) g_jitStats.rootLandIndirect++;
 }
 
 
