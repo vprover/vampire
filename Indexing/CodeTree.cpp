@@ -879,7 +879,7 @@ inline bool CodeTree::Matcher<conf>::doCheckVarApp()
   auto qterm = (*ft)[tp].t;
 
   // we have a normal (unapplied) variable
-  if (!qterm.term()) {
+  if (qterm.isVar()) {
     return false;
   }
 
