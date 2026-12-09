@@ -97,11 +97,11 @@ public:
 
 public:
   struct RemovingMatcher
-  : public Matcher</*removing=*/true,/*checkRange=*/false>
+  : public Matcher<CodeTree::Config{.removing=true,.hasPartialApp=true}>
   {
   public:
     void init(FlatTerm* ft_, const CodeTree& tree_, Stack<CodeOp*>* firstsInBlocks_) {
-      Matcher</*removing=*/true,/*checkRange=*/false>::init(tree_, tree_.getEntryPoint(), LitInfoOccupation(), /*linfos_=*/0, /*linfoCnt_=*/0, firstsInBlocks_);
+      Matcher<CodeTree::Config{.removing=true,.hasPartialApp=true}>::init(tree_, tree_.getEntryPoint(), LitInfoOccupation(), /*linfos_=*/0, /*linfoCnt_=*/0, firstsInBlocks_);
       firstsInBlocks->push(entry);
       ft=ft_;
       tp=0;
@@ -114,10 +114,10 @@ public:
   };
 
   struct Matcher
-  : public CodeTree::Matcher</*removing*/false,/*checkRange=*/false>
+  : public CodeTree::Matcher<CodeTree::Config{.hasPartialApp=true}>
   {
     void init(const CodeTree& tree, FlatTerm* ft_) {
-      CodeTree::Matcher</*removing*/false,/*checkRange=*/false>::init(tree,tree.getEntryPoint(), LitInfoOccupation(), 0, 0);
+      CodeTree::Matcher<CodeTree::Config{.hasPartialApp=true}>::init(tree,tree.getEntryPoint(), LitInfoOccupation(), 0, 0);
       ft = ft_;
       tp = 0;
       op = entry;

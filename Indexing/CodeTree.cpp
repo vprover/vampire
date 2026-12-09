@@ -568,8 +568,8 @@ CodeTree::CodeOp*& CodeTree::SearchStructImpl<k>::targetOp(const T& val)
 
 //////////////// Matcher ////////////////////
 
-template<bool removing, bool checkRange>
-bool CodeTree::Matcher<removing, checkRange>::execute()
+template<CodeTree::Config conf>
+bool CodeTree::Matcher<conf>::execute()
 {
   if(fresh) {
     fresh=false;
@@ -584,7 +584,7 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
   bool shouldBacktrack=false;
   for(;;) {
     if(op->alternative()) {
-      if constexpr (removing) {
+      if constexpr (conf.removing) {
         btStack.push(BTPointRemoving(tp, op->alternative(), RemovingBase::firstsInBlocks->size()));
       } else {
         btStack.push(BTPoint(tp, op->alternative()));
@@ -592,12 +592,18 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
     }
     switch(op->_instruction()) {
       case SUCCESS_OR_FAIL:
-        if(op->isFail() || (0 < tp && tp < ft->length())) {
+        if(op->isFail()) {
           shouldBacktrack=true;
           break;
         }
-        ASS(tp == 0 || tp == ft->length());
-        if constexpr (removing) {
+        if constexpr (conf.hasPartialApp) {
+          if (tp && tp < ft->length()) {
+            shouldBacktrack = true;
+            break;
+          }
+        }
+        ASS(!tp || tp == ft->length());
+        if constexpr (conf.removing) {
           if (!RemovingBase::matchingClauses) {
             //we are matching terms in a TermCodeTree
             return true;
@@ -613,14 +619,16 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
         shouldBacktrack=true;
         break;
       case LIT_END:
-        if constexpr (removing) {
+        if constexpr (conf.removing) {
           ASS(RemovingBase::matchingClauses);
         }
-        if (0 < tp && tp < ft->length()) {
-          shouldBacktrack = true;
-          break;
+        if constexpr (conf.hasPartialApp) {
+          if (tp && tp < ft->length()) {
+            shouldBacktrack = true;
+            break;
+          }
         }
-        ASS(tp == 0 || tp == ft->length());
+        ASS(!tp || tp == ft->length());
         return true;
       case CHECK_FUN:
         shouldBacktrack=!doCheckFun();
@@ -672,8 +680,8 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
   }
 }
 
-template<bool removing, bool checkRange>
-void CodeTree::Matcher<removing, checkRange>::init(const CodeTree& tree_, CodeOp* entry_, LitInfoOccupation occupied_, LitInfo* linfos_, size_t linfoCnt_, Stack<CodeOp*>* firstsInBlocks_)
+template<CodeTree::Config conf>
+void CodeTree::Matcher<conf>::init(const CodeTree& tree_, CodeOp* entry_, LitInfoOccupation occupied_, LitInfo* linfos_, size_t linfoCnt_, Stack<CodeOp*>* firstsInBlocks_)
 {
   tree=&tree_;
   entry=entry_;
@@ -682,7 +690,7 @@ void CodeTree::Matcher<removing, checkRange>::init(const CodeTree& tree_, CodeOp
   linfos=linfos_;
   linfoCnt=linfoCnt_;
 
-  if constexpr (removing) {
+  if constexpr (conf.removing) {
     RemovingBase::firstsInBlocks=firstsInBlocks_;
     RemovingBase::initFIBDepth=RemovingBase::firstsInBlocks->size();
     RemovingBase::matchingClauses=tree->_clauseCodeTree;
@@ -704,8 +712,8 @@ void CodeTree::Matcher<removing, checkRange>::init(const CodeTree& tree_, CodeOp
  * entry point and starts evaluating new literal info (if there
  * is some left).
  */
-template<bool removing, bool checkRange>
-bool CodeTree::Matcher<removing, checkRange>::backtrack()
+template<CodeTree::Config conf>
+bool CodeTree::Matcher<conf>::backtrack()
 {
   if(btStack.isEmpty()) {
     curLInfo++;
@@ -714,17 +722,17 @@ bool CodeTree::Matcher<removing, checkRange>::backtrack()
   auto bp=btStack.pop();
   tp=bp.tp;
   op=bp.op;
-  if constexpr (removing) {
+  if constexpr (conf.removing) {
     RemovingBase::firstsInBlocks->truncate(bp.fibDepth);
     RemovingBase::firstsInBlocks->push(op);
   }
   return true;
 }
 
-template<bool removing, bool checkRange>
-bool CodeTree::Matcher<removing, checkRange>::prepareLiteral()
+template<CodeTree::Config conf>
+bool CodeTree::Matcher<conf>::prepareLiteral()
 {
-  if constexpr (removing) {
+  if constexpr (conf.removing) {
     RemovingBase::firstsInBlocks->truncate(RemovingBase::initFIBDepth);
   }
   while (curLInfo < linfoCnt && occupied.isOccupied(linfos[curLInfo])) {
@@ -739,24 +747,26 @@ bool CodeTree::Matcher<removing, checkRange>::prepareLiteral()
   return true;
 }
 
-template<bool removing, bool checkRange>
-inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
+template<CodeTree::Config conf>
+inline bool CodeTree::Matcher<conf>::doAssignVar()
 {
   ASS_EQ(op->_instruction(), ASSIGN_VAR);
 
-  if (tp >= ft->length()) {
-    return false;
+  if constexpr (conf.hasPartialApp) {
+    if (tp >= ft->length()) {
+      return false;
+    }
   }
 
   const auto& fte=(*ft)[tp];
   // in the removing case we are looking for variants
   // and they match only other variables into variables
-  if constexpr (removing) {
+  if constexpr (conf.removing) {
     if (fte.t.isTerm()) {
       return false;
     }
   }
-  if constexpr (checkRange) {
+  if constexpr (conf.checkRange) {
     if (fte.t.isVar() && !RemovingBase::range.insert(fte.t.var())) {
       return false;
     }
@@ -768,8 +778,8 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
   return !env.higherOrder() || !fte.t.containsLooseDBIndex();
 }
 
-template<bool removing, bool checkRange>
-inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
+template<CodeTree::Config conf>
+inline bool CodeTree::Matcher<conf>::doCheckVar()
 {
   ASS_EQ(op->_instruction(), CHECK_VAR);
 
@@ -780,7 +790,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
   const auto& fte=(*ft)[tp];
   // in the removing case we are looking for variants
   // and they match only other variables into variables
-  if constexpr (removing) {
+  if constexpr (conf.removing) {
     if (fte.t.isTerm()) {
       return false;
     }
@@ -789,13 +799,15 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
   return bindings[op->_arg()]==fte.t;
 }
 
-template<bool removing, bool checkRange>
-inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
+template<CodeTree::Config conf>
+inline bool CodeTree::Matcher<conf>::doAssignVarApp()
 {
   ASS_EQ(op->_instruction(), ASSIGN_VAR_APP);
 
-  if (tp >= ft->length()) {
-    return false;
+  if constexpr (conf.hasPartialApp) {
+    if (tp >= ft->length()) {
+      return false;
+    }
   }
 
   auto qterm = (*ft)[tp].t;
@@ -853,13 +865,15 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
   return true;
 }
 
-template<bool removing, bool checkRange>
-inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
+template<CodeTree::Config conf>
+inline bool CodeTree::Matcher<conf>::doCheckVarApp()
 {
   ASS_EQ(op->_instruction(), CHECK_VAR_APP);
 
-  if (tp >= ft->length()) {
-    return false;
+  if constexpr (conf.hasPartialApp) {
+    if (tp >= ft->length()) {
+      return false;
+    }
   }
 
   auto qterm = (*ft)[tp].t;
@@ -887,13 +901,15 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
   return true;
 }
 
-template<bool removing, bool checkRange>
-inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
+template<CodeTree::Config conf>
+inline bool CodeTree::Matcher<conf>::doCheckFun()
 {
   ASS_EQ(op->_instruction(), CHECK_FUN);
 
-  if (tp >= ft->length()) {
-    return false;
+  if constexpr (conf.hasPartialApp) {
+    if (tp >= ft->length()) {
+      return false;
+    }
   }
 
   auto* fte=&(*ft)[tp];
@@ -906,13 +922,15 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
 }
 
 #if GROUND_TERM_CHECK
-template<bool removing, bool checkRange>
-inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
+template<CodeTree::Config conf>
+inline bool CodeTree::Matcher<conf>::doCheckGroundTerm()
 {
   ASS_EQ(op->_instruction(), CHECK_GROUND_TERM);
 
-  if (tp >= ft->length()) {
-    return false;
+  if constexpr (conf.hasPartialApp) {
+    if (tp >= ft->length()) {
+      return false;
+    }
   }
 
   const auto& fte=(*ft)[tp];
@@ -921,8 +939,8 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
 }
 #endif
 
-template<bool removing, bool checkRange>
-inline bool CodeTree::Matcher<removing, checkRange>::doSearchStruct()
+template<CodeTree::Config conf>
+inline bool CodeTree::Matcher<conf>::doSearchStruct()
 {
   ASS_EQ(op->_instruction(), SEARCH_STRUCT);
 
@@ -932,15 +950,18 @@ inline bool CodeTree::Matcher<removing, checkRange>::doSearchStruct()
 
   const auto& fte=(*ft)[tp];
   op=op->getSearchStruct()->getTargetOp(fte);
-  if constexpr (removing) {
+  if constexpr (conf.removing) {
     RemovingBase::firstsInBlocks->push(op);
   }
   return op;
 }
 
-template struct CodeTree::Matcher<true, false>;
-template struct CodeTree::Matcher<true, true>;
-template struct CodeTree::Matcher<false, false>;
+template struct CodeTree::Matcher<CodeTree::Config{true, false}>;
+template struct CodeTree::Matcher<CodeTree::Config{true, false, true}>;
+template struct CodeTree::Matcher<CodeTree::Config{true, true}>;
+template struct CodeTree::Matcher<CodeTree::Config{true, true, true}>;
+template struct CodeTree::Matcher<CodeTree::Config{}>;
+template struct CodeTree::Matcher<CodeTree::Config{.hasPartialApp=true}>;
 
 //////////////// auxiliary ////////////////////
 

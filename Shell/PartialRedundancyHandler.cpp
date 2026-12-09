@@ -16,7 +16,7 @@
 #include "Kernel/SubstHelper.hpp"
 #include "Kernel/TermOrderingDiagram.hpp"
 
-#include "Indexing/CodeTreeInterfaces.hpp"
+#include "Indexing/CodeTree.hpp"
 #include "Indexing/ResultSubstitution.hpp"
 
 #include "Statistics.hpp"
@@ -245,7 +245,7 @@ private:
   }
 
   struct SubstMatcher
-  : public Matcher</*removing*/false,/*checkRange=*/false>
+  : public Matcher<CodeTree::Config{.hasPartialApp=true}>
   {
     void init(const CodeTree& tree, const TermStack& ts)
     {
@@ -280,7 +280,7 @@ private:
   };
 
   struct VariantMatcher
-  : public Matcher</*removing*/true,/*checkRange=*/true>
+  : public Matcher<CodeTree::Config{.removing=true,.checkRange=true,.hasPartialApp=true}>
   {
   public:
     void init(FlatTerm* ft_, const CodeTree& tree_, Stack<CodeOp*>* firstsInBlocks_) {
