@@ -1298,6 +1298,7 @@ void CopyPatchJit::releaseAll() {
   _rootDispatchStub = nullptr;
   _exitHandler = nullptr;
   _bailoutHandler = nullptr;
+  _serial = 0;
   //  JitBudget::emittedTotal is deliberately NOT reset: it is the process-wide budget
   //  counter, and space handed back here goes to g_freeSlabs rather than
   //  disappearing. Resetting it would let a run that churns trees emit
@@ -1373,6 +1374,10 @@ void CopyPatchJit::initialize() {
     }
   }
 
+  //  A new serial for every initialisation: any JitExecContext filled from an
+  //  earlier one (or from another instance) is refilled before its next use.
+  static uint64_t lastSerial = 0;
+  _serial = ++lastSerial;
   _initialized = true;
   g_jitStats.jitInstances++;
 }

@@ -256,6 +256,13 @@ public:
 
   void releaseAll();
   bool isInitialized() const { return _initialized; }
+  /** Process-unique id of this instance's current trampoline and stubs, set
+   *  by initialize() (0 while uninitialised). A matcher's JitExecContext
+   *  caches handler addresses; it is valid for a tree exactly while the
+   *  serial it was filled from equals that tree's. Unlike comparing pointers,
+   *  this cannot be fooled by a new instance or trampoline landing at a
+   *  recycled address. */
+  uint64_t serial() const { return _serial; }
 
   //  ---- emitted-code budget --------------------------------------------
   //  JIT slabs are mmap'd directly, so they are invisible to Vampire's own
@@ -403,6 +410,7 @@ private:
   Stencil _stencils[2][2][7];
 
   TrampolineFunc _trampoline = nullptr;
+  uint64_t _serial = 0;   // see serial()
 
   // Handler addresses within the trampoline
   void* _backtrackHandler  = nullptr;

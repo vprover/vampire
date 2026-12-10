@@ -448,6 +448,12 @@ public:
     bool execute();
     bool executeMachineCode();
     void handBacktrackStateToInterpreter();
+    //  The JIT context's lifecycle, all in CodeTree.cpp (JitExecContext is an
+    //  incomplete type here). See _jitCtx.
+    void refreshJitCtx();
+    void createJitCtx();
+    void bindJitCtx();
+    void releaseJitCtx();
 
     /**
      * Pointer to the current operation
@@ -466,13 +472,12 @@ public:
           || (RemovingBase::firstsInBlocks && RemovingBase::firstsInBlocks->keepRecycled());
       } else {
         return bindings.keepRecycled() || btStack.keepRecycled()
-          || _jitBtBuf != nullptr || _jitCtx != nullptr;
+          || _jitCtx != nullptr;
       }
     }
 
     ~Matcher() {
-      if (_jitBtBuf) { free(_jitBtBuf); _jitBtBuf = nullptr; }
-      if (_jitCtx)   { free(_jitCtx);   _jitCtx = nullptr; }
+      if (_jitCtx) { releaseJitCtx(); }
     }
 
   protected:
@@ -509,25 +514,32 @@ public:
     /** Stack containing backtracking points */
     Stack<std::conditional_t<removing,BTPointRemoving,BTPoint>> btStack;
 
-    /**
-     * JIT-unified backtrack buffer.  The JIT pushes/pops directly through
-     * r15 (_jitBtCursor) so there is no per-call transfer overhead.
-     * Allocated lazily on first JIT entry; kept across Recycled reuses.
-     */
-    BTPoint* _jitBtBuf = nullptr;
-    BTPoint* _jitBtCursor = nullptr;  // next free slot (grows upward)
-    BTPoint* _jitBtEnd = nullptr;     // past-the-end of allocation
     static constexpr size_t JIT_BT_INIT_CAP = 4096;
 
     /**
-     * Persistent JIT execution context.  Constant fields (handler pointers,
-     * linfos, bindings, entryMcode) are set once in init(); only the
-     * per-call fields (op, tp, ftData, btCursor, curLInfo, matched) are
-     * updated in executeMachineCode().  Stored as void* because
-     * JitExecContext is an incomplete type in this header.
+     * The JIT's execution context - and the ONLY copy of the JIT's own state.
+     *
+     * Three lifetimes, three places, so that the per-call path writes only
+     * what changes per call:
+     *  - per JIT instance (handler and stub addresses): bindJitCtx, run when
+     *    _jitCtxSerial differs from the tree's CopyPatchJit::serial(), i.e.
+     *    after the matcher moves to another tree or that tree's JIT was
+     *    (re)initialised;
+     *  - per init() (linfos, linfoCnt, codeTree, bindings): refreshJitCtx, on
+     *    the first executeMachineCode after init() sets _jitCtxDirty;
+     *  - per call (ftData, tp, curLInfo, op, entryMcode, matched): inline in
+     *    executeMachineCode.
+     * The backtrack buffer (btBase / btCursor / btEnd) lives in the context
+     * alone: the JIT reads and writes it there, and the C++ side reads it from
+     * there, so nothing is copied in or out on a call. Allocated on first JIT
+     * entry; kept across Recycled reuses; freed by releaseJitCtx.
+     *
+     * void* because JitExecContext is an incomplete type in this header.
      */
     void* _jitCtx = nullptr;
-    void* _jitFn  = nullptr;  // cached trampoline function pointer
+    void* _jitFn  = nullptr;        // trampoline of the instance bound into _jitCtx
+    uint64_t _jitCtxSerial = 0;     // CopyPatchJit::serial() _jitCtx was bound to
+    bool _jitCtxDirty = true;       // init() ran since the last refreshJitCtx
 
     CodeOp* entry;
     CodeTree* tree;

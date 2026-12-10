@@ -757,30 +757,105 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::execute()
 //  the entries are simply never read.
 //
 //  Reached only from the soft-budget path. A retrieval refused entry to JIT
-//  code mid-match still owns live entries in _jitBtBuf, and the interpreter it
-//  falls back to reads btStack.
+//  code mid-match still owns live entries in the JIT buffer (in the
+//  JitExecContext), and the interpreter it falls back to reads btStack.
 template<bool removing, bool checkRange, bool higherOrder>
 void CodeTree::Matcher<removing, checkRange, higherOrder>::handBacktrackStateToInterpreter()
 {
   if constexpr (!removing && !checkRange) {
     static_assert(sizeof(BTPoint) == 16, "JIT backtrack entries must be BTPoints");
-    for (BTPoint* p = _jitBtBuf; p != _jitBtCursor; ++p) {
+    auto* ctx = static_cast<JitExecContext*>(_jitCtx);
+    if (!ctx) { return; }
+    BTPoint* base = static_cast<BTPoint*>(ctx->btBase);
+    BTPoint* cur  = static_cast<BTPoint*>(ctx->btCursor);
+    for (BTPoint* p = base; p != cur; ++p) {
       btStack.push(*p);
     }
-    _jitBtCursor = _jitBtBuf;
+    ctx->btCursor = ctx->btBase;
   }
 }
 
+//  ---- The JIT context's lifecycle (see Matcher::_jitCtx) ------------------
+//
+//  createJitCtx and bindJitCtx are COLD - once per matcher object, and once
+//  per (matcher, JIT instance) pair - so they are kept out of line, away from
+//  executeMachineCode's hot path. refreshJitCtx runs once per init(), which
+//  for a TermMatcher is once per retrieval, so it stays small.
+
+template<bool removing, bool checkRange, bool higherOrder>
+__attribute__((noinline)) void CodeTree::Matcher<removing, checkRange, higherOrder>::createJitCtx()
+{
+  //  calloc: matched, bailout and the counter fields start at 0, and every
+  //  handler slot is null until bindJitCtx fills it.
+  auto* ctx = static_cast<JitExecContext*>(calloc(1, sizeof(JitExecContext)));
+  //  malloc, not new: expandBtBufferHelper grows the buffer with realloc.
+  auto* buf = static_cast<BTPoint*>(malloc(JIT_BT_INIT_CAP * sizeof(BTPoint)));
+  ctx->btBase   = buf;
+  ctx->btCursor = buf;
+  ctx->btEnd    = buf + JIT_BT_INIT_CAP;
+  _jitCtx = ctx;
+  _jitCtxSerial = 0;   // never equal to an initialised instance's serial
+}
+
+template<bool removing, bool checkRange, bool higherOrder>
+__attribute__((noinline)) void CodeTree::Matcher<removing, checkRange, higherOrder>::bindJitCtx()
+{
+  auto* ctx = static_cast<JitExecContext*>(_jitCtx);
+  CopyPatchJit* cj = tree->_cpJit;
+  //  Reached only after the entry op has compiled, which initialises the
+  //  instance; an uninitialised one has no trampoline to bind.
+  ASS(cj->isInitialized());
+  cj->initContext(*ctx);
+  _jitFn = reinterpret_cast<void*>(cj->trampoline());
+  _jitCtxSerial = cj->serial();
+}
+
+template<bool removing, bool checkRange, bool higherOrder>
+inline void CodeTree::Matcher<removing, checkRange, higherOrder>::refreshJitCtx()
+{
+  if (!_jitCtx) { createJitCtx(); }
+  auto* ctx = static_cast<JitExecContext*>(_jitCtx);
+  if (_jitCtxSerial != tree->_cpJit->serial()) { bindJitCtx(); }
+  //  The per-init() fields. bindings can move in init() (bindings.ensure),
+  //  linfos and the tree change with every init().
+  ctx->bindings = bindings.array();
+  ctx->linfos   = static_cast<void*>(linfos);
+  ctx->linfoCnt = linfoCnt;
+  ctx->codeTree = static_cast<void*>(tree);
+  _jitCtxDirty = false;
+}
+
+template<bool removing, bool checkRange, bool higherOrder>
+void CodeTree::Matcher<removing, checkRange, higherOrder>::releaseJitCtx()
+{
+  auto* ctx = static_cast<JitExecContext*>(_jitCtx);
+  free(ctx->btBase);
+  free(ctx);
+  _jitCtx = nullptr;
+  _jitFn = nullptr;
+  _jitCtxSerial = 0;
+}
+
+//  The hard-code-budget exception, out of line and cold. Built inline, the
+//  exception object put a stack temporary into executeMachineCode, and with it
+//  the -fstack-protector canary load and check (Debian's GCC enables
+//  -fstack-protector-strong by default) on EVERY call, not just this one.
+__attribute__((noinline, cold)) static void throwJitHardBudget()
+{
+  MEMORY_LIMIT_EXCEEDED;
+}
+
+//  The wrapper around every JIT retrieval (cost analysis 45.10: ~101
+//  instructions per call before this rewrite). The per-call path below writes
+//  only the context fields that change per call; everything that changes per
+//  init() or per JIT instance is in refreshJitCtx / bindJitCtx, and the
+//  backtrack buffer is never copied in or out (see Matcher::_jitCtx).
 template<bool removing, bool checkRange, bool higherOrder>
 bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
 {
   if constexpr (removing || checkRange) { return execute(); }
   // if (!tree->_clauseCodeTree) { return execute(); }
   if (tree->isEmpty()) { CopyPatchJit::recordEmptyTree(); return false; }
-  // Soft code budget: refuse to enter JIT code once this tree has emitted
-  // enough. Compilation is only ever triggered from inside JIT execution, so
-  // this single check is what bounds the JIT's memory; from here on the tree
-  // runs interpreted and the proof search continues normally.
   switch (CopyPatchJit::JIT_MODE) {
     case CopyPatchJit::JitMode::Off:        return execute();
     case CopyPatchJit::JitMode::ClauseOnly: if (!tree->_clauseCodeTree) { return execute(); } break;
@@ -788,19 +863,23 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
     case CopyPatchJit::JitMode::Both:       break;
   }
   // Soft code budget: refuse to enter JIT code once the process has emitted
+  // its budget. Compilation is only ever triggered from inside JIT execution,
+  // so this single check is what bounds the JIT's memory; from here on the
+  // tree runs interpreted and the proof search continues normally.
   if (CopyPatchJit::outOfBudget()) {
     CopyPatchJit::recordBudgetStop();
     if constexpr (!removing && !checkRange) {
-      if (fresh) {
-        //  A NEW retrieval that is already over budget. Nothing in _jitBtBuf
-        //  belongs to it: the cursor may still carry entries from an earlier
-        //  retrieval that was abandoned mid-way, because the only thing that
-        //  resets it is the `fresh` branch on the JIT path below, which is
-        //  past this point and unreachable once the budget is spent.
-        _jitBtCursor = _jitBtBuf;
-      } else if (_jitBtCursor != _jitBtBuf) {
-        CopyPatchJit::recordBudgetStopLive();
-        if (CopyPatchJit::budgetFixOn()) { handBacktrackStateToInterpreter(); }
+      auto* bctx = static_cast<JitExecContext*>(_jitCtx);
+      if (bctx) {
+        if (fresh) {
+          //  A NEW retrieval that is already over budget. Nothing in the
+          //  JIT buffer belongs to it; init() emptied it, and this keeps the
+          //  invariant explicit.
+          bctx->btCursor = bctx->btBase;
+        } else if (bctx->btCursor != bctx->btBase) {
+          CopyPatchJit::recordBudgetStopLive();
+          if (CopyPatchJit::budgetFixOn()) { handBacktrackStateToInterpreter(); }
+        }
       }
     }
     return execute();
@@ -814,7 +893,10 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
   //
   //  Returning early above leaves the queue intact, which is safe for the same
   //  reason: the interpreter does not need it.
-  tree->drainReemitQueue();
+  //
+  //  The emptiness test is inline: the queue is almost always empty, and
+  //  calling drainReemitQueue just to find that out was a call per retrieval.
+  if (!tree->_reemitQueue.isEmpty()) { tree->drainReemitQueue(); }
 
   // Lazy compilation: compile entry block on first encounter
   if (!entry->_mcode) {
@@ -827,53 +909,38 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
     //  landing stub instead. It handles both forms.
     tree->lazyCompileBlock(entry);
   }
-  if (!_jitBtBuf) {
-    _jitBtBuf = static_cast<BTPoint*>(malloc(JIT_BT_INIT_CAP * sizeof(BTPoint)));
-    _jitBtEnd = _jitBtBuf + JIT_BT_INIT_CAP;
-    _jitBtCursor = _jitBtBuf;
-  }
 
-
-  if (!_jitCtx) {
-    _jitCtx = malloc(sizeof(JitExecContext));
-  }
+  //  Once per init(): allocate / rebind / refill the per-init fields.
+  if (_jitCtxDirty) { refreshJitCtx(); }
   auto* ctx = static_cast<JitExecContext*>(_jitCtx);
 
-  // Refresh context every call (handles the case where the entry block was just compiled or the trampoline wasn't available at init() time)
-  if (!_jitFn) {
-    tree->_cpJit->initContext(*ctx);
-    ctx->linfos     = static_cast<void*>(linfos);
-    ctx->linfoCnt   = linfoCnt;
-    ctx->codeTree   = static_cast<void*>(tree);
-    _jitFn = reinterpret_cast<void*>(tree->_cpJit->trampoline());
-  }
-  ctx->bindings   = bindings.array();
+  //  Per call. entryMcode is refreshed every time because re-emission
+  //  (drainReemitQueue above) can move the entry block.
   ctx->entryMcode = entry->_mcode;
-
   if (fresh) {
     fresh = false;
-    _jitBtCursor = _jitBtBuf;
+    ctx->btCursor = ctx->btBase;
+    ctx->op = op;
   } else {
-    op = nullptr;
+    //  A null op tells the trampoline to resume from the backtrack stack.
+    ctx->op = nullptr;
   }
-
-  auto jitFn = reinterpret_cast<CopyPatchJit::TrampolineFunc>(_jitFn);
-
   ctx->ftData   = &(*ft)[0];
   ctx->tp       = tp;
-  ctx->btCursor = _jitBtCursor;
-  ctx->btBase   = _jitBtBuf;
-  ctx->btEnd    = _jitBtEnd;
   ctx->curLInfo = curLInfo;
-  ctx->op       = op;
   ctx->matched  = 0;
+  #if defined(JIT_RATE_COUNTERS) || defined(JIT_GATE_COUNTERS)
+  //  Only these builds' trampoline and stencils increment the two fields.
   ctx->btPops   = 0;
   ctx->blockOps = 0;
-  ctx->bailout  = 0;
+  #endif
 
-  jitFn(ctx);
+  reinterpret_cast<CopyPatchJit::TrampolineFunc>(_jitFn)(ctx);
+
+  #if defined(JIT_RATE_COUNTERS) || defined(JIT_GATE_COUNTERS)
   CopyPatchJit::recordBtPops(ctx->btPops);
   CopyPatchJit::recordBlockOps(ctx->blockOps);
+  #endif
 
   if (ctx->bailout) {
     // The HARD code budget was hit inside JIT-called code, which cannot throw
@@ -881,16 +948,16 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
     // bailout handler; we are now back in ordinary C++ frames, so throwing
     // here unwinds properly. MainLoop::run turns this into
     // TerminationReason::MEMORY_LIMIT, exactly as an allocator overrun would.
-    MEMORY_LIMIT_EXCEEDED;
+    // Cleared first, so a context that outlives the exception starts clean.
+    ctx->bailout = 0;
+    throwJitHardBudget();
   }
 
-  // Read back JIT-modified state
-  _jitBtBuf    = static_cast<BTPoint*>(ctx->btBase);
-  _jitBtCursor = static_cast<BTPoint*>(ctx->btCursor);
-  _jitBtEnd    = static_cast<BTPoint*>(ctx->btEnd);
-  tp           = ctx->tp;
-  op           = static_cast<CodeOp*>(ctx->op);
-  curLInfo     = ctx->curLInfo;
+  // Read back the matcher-visible state the JIT may have changed. The
+  // backtrack buffer is NOT read back: the context is its only copy.
+  tp       = ctx->tp;
+  op       = static_cast<CodeOp*>(ctx->op);
+  curLInfo = ctx->curLInfo;
 
   //  The trampoline's total-fail handler can advance to the next query
   //  literal inside a single call, recomputing ftData in a register. Refresh
@@ -900,10 +967,8 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
     ft = linfos[curLInfo].ft;
   }
 
-
-  if (ctx->matched) { _matched = true; return true; }
-  _matched = false;
-  return false;
+  _matched = ctx->matched != 0;
+  return _matched;
 }
 template<bool removing, bool checkRange,bool higherOrder>
 void CodeTree::Matcher<removing, checkRange, higherOrder>::init(CodeTree* tree_, CodeOp* entry_, LitInfo* linfos_, size_t linfoCnt_, Stack<CodeOp*>* firstsInBlocks_)
@@ -927,11 +992,17 @@ void CodeTree::Matcher<removing, checkRange, higherOrder>::init(CodeTree* tree_,
   bindings.ensure(tree->_maxVarCnt);
   btStack.reset();
 
-  // Reset the JIT backtrack cursor (buffer is kept for reuse)
   if constexpr (!removing && !checkRange) {
-    _jitBtCursor = _jitBtBuf;
-    // Full JIT context setup is deferred to executeMachineCode() so it picks up freshly-compiled _mcode pointers
-    _jitFn = nullptr;  // force re-init on next executeMachineCode() call
+    //  Empty the JIT backtrack buffer NOW rather than on the next call: the
+    //  soft-budget path in executeMachineCode reads it before anything else
+    //  would reset it. The buffer itself is kept for reuse.
+    if (_jitCtx) {
+      auto* ctx = static_cast<JitExecContext*>(_jitCtx);
+      ctx->btCursor = ctx->btBase;
+    }
+    //  The per-init() context fields (and, if the tree's JIT instance
+    //  changed, the handlers) are refilled on the next executeMachineCode.
+    _jitCtxDirty = true;
   }
 }
 
