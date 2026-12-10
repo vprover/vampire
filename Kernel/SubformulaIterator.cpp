@@ -84,17 +84,6 @@ SubformulaIterator::SubformulaIterator (const Formula* f)
 
 
 /**
- * Build an iterator over of ts.
- * @since 06/01/2004 Manchester
- */
-SubformulaIterator::SubformulaIterator (FormulaList* ts)
-  : _current(0),
-    _reserve(new Element(ts,1,0))
-{
-} // SubformulaIterator::SubformulaIterator
-
-
-/**
  * True if there the next subformula.
  * @since 06/01/2004 Manchester
  * @since 22/08/2004 Torrevieja, a bug fixed causing reserve formulas
