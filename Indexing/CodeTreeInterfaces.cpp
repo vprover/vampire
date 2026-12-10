@@ -29,6 +29,11 @@
 
 #include "CodeTreeInterfaces.hpp"
 
+#include <cstdlib>
+#if VDEBUG
+#include <iostream>
+#endif
+
 namespace Indexing
 {
 
@@ -153,10 +158,53 @@ private:
   Recycled<typename TermCodeTree<higherOrder, Data>::TermMatcher> _matcher;
 };
 
+//  Root pre-filter switch. JIT_NO_PREFILTER set to ANY value (empty included)
+//  turns the pre-filter off, so both forms can be timed from ONE binary with
+//  identical code layout - the JIT_NO_ROOT_TABLE convention. Read once during
+//  static initialisation, so a query pays one load and no init guard.
+static const bool rootPrefilterOn = std::getenv("JIT_NO_PREFILTER") == nullptr;
+
+/**
+ * ROOT PRE-FILTER. True iff @b t certainly has no generalisation in @b ct,
+ * decided from its head symbol alone: the root table has no partition for it
+ * and there is no untyped root alternative (a stored variable). The caller
+ * then answers "nothing" without building the iterator, the matcher, the flat
+ * term or the JIT entry, all of which a skipped query would have built only
+ * for the root dispatch to fail on its first entry.
+ *
+ * Exact, not a heuristic: rootMayMatch makes the test the root dispatch makes
+ * (SearchStruct::tableLookup on the flat term's first entry), on the same
+ * symbol number. With the legacy root (JIT_NO_ROOT_TABLE) it is always true
+ * on a non-empty tree, so nothing is skipped. Debug builds still run the
+ * matcher on every skipped query and assert that it finds nothing.
+ */
+template<bool higherOrder, class Data>
+static inline bool rootPrefilterSkips(TermCodeTree<higherOrder, Data>& ct, TermList t)
+{
+  if(!rootPrefilterOn || !t.isTerm() || ct.rootMayMatch(t.term()->functor())) {
+    return false;
+  }
+#if VDEBUG
+  //  Recycled resets the matcher (destroying its flat term) on scope exit.
+  //  The term goes to std::cerr BEFORE the violation: ASS_REP's own report is
+  //  not flushed before Vampire exits, so it is lost when stdout is a file.
+  Recycled<typename TermCodeTree<higherOrder, Data>::TermMatcher> tm;
+  tm->init(&ct, t);
+  if(tm->next()) {
+    std::cerr << "ROOT PRE-FILTER skipped a query that has a generalisation: " << t << std::endl;
+    ASSERTION_VIOLATION;
+  }
+#endif
+  return true;
+}
+
 template<bool higherOrder, class Data>
 VirtualIterator<QueryRes<ResultSubstitutionSP, Data>> CodeTreeTIS<higherOrder, Data>::getGeneralizations(TypedTermList t, bool retrieveSubstitutions)
 {
   if(_ct.isEmpty()) {
+    return VirtualIterator<QueryRes<ResultSubstitutionSP, Data>>::getEmpty();
+  }
+  if(rootPrefilterSkips(_ct, t)) {
     return VirtualIterator<QueryRes<ResultSubstitutionSP, Data>>::getEmpty();
   }
 
@@ -167,6 +215,9 @@ template<bool higherOrder, class Data>
 bool CodeTreeTIS<higherOrder, Data>::generalizationExists(TermList t)
 {
   if(_ct.isEmpty()) {
+    return false;
+  }
+  if(rootPrefilterSkips(_ct, t)) {
     return false;
   }
 
