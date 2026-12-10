@@ -386,6 +386,7 @@ public:
      */
     struct BTPoint
     {
+      BTPoint() = default;
       BTPoint(size_t tp, CodeOp* op) : tp(tp), op(op) {}
 
       /** Position in the flat term */
@@ -396,6 +397,7 @@ public:
 
     struct BTPointRemoving
     {
+      BTPointRemoving() = default;
       BTPointRemoving(size_t tp, CodeOp* op, size_t fibDepth)
       : tp(tp), op(op), fibDepth(fibDepth) {}
 
@@ -463,8 +465,10 @@ public:
     bool fresh;
     bool _matched;
 
-    /** Stack containing backtracking points */
-    Stack<std::conditional_t<removing,BTPointRemoving,BTPoint>> btStack;
+    /** Array containing backtracking points */
+    DArray<std::conditional_t<removing,BTPointRemoving,BTPoint>> btStack;
+    /** Cursor pointing to the topmost unused position in btStack */
+    unsigned btCursor;
 
     CodeOp* entry;
     CodeTree const* tree;
@@ -561,6 +565,7 @@ public:
 
   /** maximal number of local variables in a stored term/literal (always at least 1) */
   unsigned _maxVarCnt = 1;
+  size_t _maxDepth = 0;
 
   CodeBlock* _entryPoint = nullptr;
 };

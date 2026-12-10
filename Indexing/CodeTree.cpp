@@ -562,10 +562,11 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
   for(;;) {
     if(op->alternative()) {
       if constexpr (removing) {
-        btStack.push(BTPointRemoving(tp, op->alternative(), RemovingBase::firstsInBlocks->size()));
+        btStack[btCursor] = BTPointRemoving(tp, op->alternative(), RemovingBase::firstsInBlocks->size());
       } else {
-        btStack.push(BTPoint(tp, op->alternative()));
+        btStack[btCursor] = BTPoint(tp, op->alternative());
       }
+      btCursor++;
     }
     switch(op->_instruction()) {
       case SUCCESS_OR_FAIL:
@@ -607,9 +608,7 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
           //a new value of @b op is assigned, so restart the loop
           continue;
         }
-        else {
-          shouldBacktrack=true;
-        }
+        shouldBacktrack=true;
         break;
 #if GROUND_TERM_CHECK
       case CHECK_GROUND_TERM:
@@ -659,7 +658,8 @@ void CodeTree::Matcher<removing, checkRange>::init(const CodeTree& tree_, CodeOp
   firstLInfo=0;
 
   bindings.ensure(tree->_maxVarCnt);
-  btStack.reset();
+  btStack.ensure(tree->_maxDepth);
+  btCursor = 0;
 }
 
 /**
@@ -672,11 +672,12 @@ void CodeTree::Matcher<removing, checkRange>::init(const CodeTree& tree_, CodeOp
 template<bool removing, bool checkRange>
 bool CodeTree::Matcher<removing, checkRange>::backtrack()
 {
-  if(btStack.isEmpty()) {
+  if(!btCursor) {
     curLInfo++;
     return prepareLiteral();
   }
-  auto bp=btStack.pop();
+  btCursor--;
+  auto bp=btStack[btCursor];
   tp=bp.tp;
   op=bp.op;
   if constexpr (removing) {
@@ -1066,6 +1067,7 @@ void CodeTree::incorporate(CodeStack& code)
   ASS(code.top().isSuccess());
 
   if(isEmpty()) {
+    _maxDepth = code.size();
     _entryPoint=buildBlock(code, code.length(), 0);
     code.reset();
     return;
@@ -1080,6 +1082,7 @@ void CodeTree::incorporate(CodeStack& code)
   CodeOp** tailTarget;
   size_t matchedCnt;
   ILStruct* lastMatchedILS=0;
+  size_t ssCnt = 0; // counting search structures through the shared path
 
   {
     CodeOp* treeOp = getEntryPoint();
@@ -1092,6 +1095,7 @@ void CodeTree::incorporate(CodeStack& code)
 #endif
       for (;;) {
         if (treeOp->isSearchStruct()) {
+          ssCnt++;
           //handle the SEARCH_STRUCT
           SearchStruct* ss = treeOp->getSearchStruct();
           CodeOp** toPtr;
@@ -1186,6 +1190,8 @@ matching_done:
   CodeBlock* rem=buildBlock(code, clen-matchedCnt, lastMatchedILS);
   *tailTarget=&(*rem)[0];
   LOG_OP(rem->toString()<<" incorporated, mismatch caused by "<<code[matchedCnt].toString());
+
+  _maxDepth = std::max(_maxDepth, code.size()+ssCnt);
 
   //truncate the part that was used and thus does not need disposing
   code.truncate(matchedCnt);

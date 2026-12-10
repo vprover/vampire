@@ -161,7 +161,7 @@ Option<unsigned> TermList::deBruijnIndex() const {
 
 bool TermList::containsLooseDBIndex() const
 {
-  return !freeDBIndices()->isEmpty();
+  return isTerm() && !term()->freeDBIndices()->isEmpty();
 }
 
 const SharedSet<unsigned>* TermList::freeDBIndices() const {
