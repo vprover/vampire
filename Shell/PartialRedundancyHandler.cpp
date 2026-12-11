@@ -16,7 +16,7 @@
 #include "Kernel/SubstHelper.hpp"
 #include "Kernel/TermOrderingDiagram.hpp"
 
-#include "Indexing/CodeTreeInterfaces.hpp"
+#include "Indexing/CodeTree.hpp"
 #include "Indexing/ResultSubstitution.hpp"
 
 #include "Statistics.hpp"
@@ -291,9 +291,9 @@ private:
     }
   };
 
-  void onCodeOpDestroying(CodeOp* op) override {
-    if (op->isSuccess()) {
-      auto es = op->getSuccessResult<EntryContainer>();
+  void onCodeOpDestroying(CodeOp& op) override {
+    if (op.isSuccess()) {
+      auto es = op.getSuccessResult<EntryContainer>();
       iterTraits(decltype(es->entries)::Iterator(es->entries))
         .forEach([](auto e) {
           e->release();

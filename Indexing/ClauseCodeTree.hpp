@@ -32,9 +32,9 @@ using namespace Kernel;
 class ClauseCodeTree : public CodeTree
 {
 protected:
-  void onCodeOpDestroying(CodeOp* op) override;
+  void onCodeOpDestroying(CodeOp& op) override;
   void printSuccess(std::ostream& out, const CodeOp& op) const override;
-  
+
 public:
   ClauseCodeTree();
 

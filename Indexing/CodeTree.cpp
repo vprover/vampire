@@ -580,25 +580,12 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
     }
     switch(op->_instruction()) {
       case SUCCESS_OR_FAIL:
-        if(op->isFail()) {
-          shouldBacktrack=true;
-          break;
-        }
-        if constexpr (removing) {
-          if (!RemovingBase::matchingClauses) {
-            //we are matching terms in a TermCodeTree
-            return true;
-          }
-          //otherwise we can succeed only in certain depth and that will be handled separately
-        } else {
+        if(op->isSuccess()) {
           return true;
         }
         shouldBacktrack=true;
         break;
       case LIT_END:
-        if constexpr (removing) {
-          ASS(RemovingBase::matchingClauses);
-        }
         return true;
       case CHECK_FUN:
         shouldBacktrack=!doCheckFun();
@@ -614,9 +601,7 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
           //a new value of @b op is assigned, so restart the loop
           continue;
         }
-        else {
-          shouldBacktrack=true;
-        }
+        shouldBacktrack=true;
         break;
 #if GROUND_TERM_CHECK
       case CHECK_GROUND_TERM:
@@ -657,7 +642,6 @@ void CodeTree::Matcher<removing, checkRange>::init(const CodeTree& tree_, CodeOp
   if constexpr (removing) {
     RemovingBase::firstsInBlocks=firstsInBlocks_;
     RemovingBase::initFIBDepth=RemovingBase::firstsInBlocks->size();
-    RemovingBase::matchingClauses=tree->_clauseCodeTree;
   }
 
   fresh=true;
@@ -876,7 +860,7 @@ CodeTree::~CodeTree()
       CodeOp* op=&(*cb)[0];
       ASS_EQ(top_op,op);
       for(size_t rem=cb->length(); rem; rem--,op++) {
-        onCodeOpDestroying(op);
+        onCodeOpDestroying(*op);
         if(op->alternative()) {
           top_ops.push(op->alternative());
         }
@@ -1246,9 +1230,7 @@ matching_done:
   code.truncate(matchedCnt);
   //dispose of the unused code
   while(code.isNonEmpty()) {
-    if(code.top().isLitEnd()) {
-      delete code.top().getILS();
-    }
+    onCodeOpDestroying(code.top());
     code.pop();
   }
 }
@@ -1388,15 +1370,9 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     }
 
     CodeOp firstOpCopy= *firstOp;
-
-    if(_clauseCodeTree) {
-      //delete ILStruct objects
-      size_t cbLen=cb->length();
-      for(size_t i=0;i<cbLen;i++) {
-        if((*cb)[i].isLitEnd()) {
-          delete (*cb)[i].getILS();
-        }
-      }
+    size_t cbLen=cb->length();
+    for(size_t i=0;i<cbLen;i++) {
+      onCodeOpDestroying((*cb)[i]);
     }
     cb->deallocate(); //from now on we mustn't dereference firstOp
 

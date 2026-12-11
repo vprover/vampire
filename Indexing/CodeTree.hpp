@@ -52,7 +52,7 @@ protected:
   * allocated memory "owned" by the particular CodeOp
   * (the details are expected to be descendant specific)
   */
-  virtual void onCodeOpDestroying(CodeOp* op) {}
+  virtual void onCodeOpDestroying(CodeOp& op) {}
   virtual void printSuccess(std::ostream& out, const CodeOp& op) const {}
 
 public:
@@ -355,7 +355,6 @@ public:
   struct RemovingBase {
     Stack<CodeOp*>* firstsInBlocks;
     size_t initFIBDepth;
-    bool matchingClauses;
     DHSet<unsigned, FnvHash, IdentityHash> range;
   };
 

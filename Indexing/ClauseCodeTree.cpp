@@ -37,10 +37,10 @@ using namespace std;
 using namespace Lib;
 using namespace Kernel;
 
-void ClauseCodeTree::onCodeOpDestroying(CodeOp* op)
+void ClauseCodeTree::onCodeOpDestroying(CodeOp& op)
 {
-  if (op->isLitEnd()) {
-    delete op->getILS(); 
+  if (op.isLitEnd()) {
+    delete op.getILS();
   }
 }
 
