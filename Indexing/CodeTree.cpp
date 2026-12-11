@@ -231,6 +231,9 @@ bool CodeTree::ILStruct::equalsForOpMatching(const ILStruct& o) const
   if(varCnt!=o.varCnt) {
     return false;
   }
+  if (clause != o.clause) {
+    return false;
+  }
   // avoids passing nullptr to memcmp below,
   // which is technically UB
   if(!varCnt)
@@ -1120,7 +1123,7 @@ CodeTree::CodeBlock* CodeTree::buildBlock(CodeStack& code, size_t cnt, ILStruct*
  */
 void CodeTree::incorporate(CodeStack& code)
 {
-  ASS(code.top().isSuccess());
+  // ASS(code.top().isSuccess());
 
   if(isEmpty()) {
     _entryPoint=buildBlock(code, code.length(), 0);
@@ -1467,7 +1470,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     pointingOp=prevOp;
 
     pointingOp->setAlternative(alt);
-    if(pointingOp->isSuccess()) {
+    if(pointingOp->isLitEnd() && pointingOp->getILS()->clause) {
       return;
     }
 
@@ -1475,7 +1478,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     while(prevOp!=prevAfterLastOp) {
       ASS_NEQ(prevOp->alternative(),firstOp);
 
-      if(prevOp->alternative() || prevOp->isSuccess()) {
+      if(prevOp->alternative() || (prevOp->isLitEnd() && prevOp->getILS()->clause)) {
         //there is an operation after the pointingOp that cannot be lost
         return;
       }

@@ -118,6 +118,7 @@ public:
 
     unsigned depth;
     ILStruct* previous;
+    Clause* clause = nullptr;
 
     unsigned varCnt;
 
