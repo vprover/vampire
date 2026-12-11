@@ -325,9 +325,8 @@ public:
 
     inline void occupy(const LitInfo& linfo)
     {
-      if (linfo.litIndex < CAPACITY) {
-        bitmask |= uint64_t{1} << linfo.litIndex;
-      }
+      ASS_L(linfo.litIndex, CAPACITY);
+      bitmask |= uint64_t{1} << linfo.litIndex;
     }
 
     inline bool isOccupied(const LitInfo& linfo) const

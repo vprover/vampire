@@ -395,7 +395,7 @@ void ClauseCodeTree::LiteralMatcher::init(const CodeTree& tree_, CodeOp* entry_,
 bool ClauseCodeTree::LiteralMatcher::next()
 {
   if(eagerlyMatched()) {
-    _matched=!eagerResults.isEmpty();
+    _matched=eagerResults.isNonEmpty();
     if(!_matched) {
       return false;
     }
@@ -690,10 +690,6 @@ inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op)
 CodeTree::LitInfoOccupation ClauseCodeTree::ClauseMatcher::occupiedPositions()
 {
   LitInfoOccupation occupied;
-  // A truncated domain could falsely appear to contain just one position.
-  if(query->length() > LitInfoOccupation::CAPACITY) {
-    return occupied;
-  }
 
   for(const auto& lm : lms) {
     // A lazy matcher may still discover other positions for this LIT_END.
@@ -702,11 +698,17 @@ CodeTree::LitInfoOccupation ClauseCodeTree::ClauseMatcher::occupiedPositions()
     }
     const ILStruct* ils=lm->getILS();
     LitInfoOccupation domain;
+    bool overflowed = false;
     // Use surviving matches, coalescing equality orientations and polarities.
     for(unsigned i=0; i<ils->matchCnt; i++) {
+      // A truncated domain could falsely appear to contain just one position.
+      if(lInfos[ils->getMatch(i)->liIndex].litIndex >= LitInfoOccupation::CAPACITY) {
+        overflowed = true;
+        break;
+      }
       domain.occupy(lInfos[ils->getMatch(i)->liIndex]);
     }
-    if(domain.isExclusive()) {
+    if(!overflowed && domain.isExclusive()) {
       occupied.occupy(domain);
     }
   }
@@ -761,8 +763,7 @@ void ClauseCodeTree::ClauseMatcher::leaveLiteral()
   lms.pop();
 
   if(lms.isNonEmpty()) {
-    LiteralMatcher* prevLM = &*lms.top();
-    ILStruct* ils=prevLM->op->getILS();
+    ILStruct* ils=lms.top()->op->getILS();
     ASS_EQ(ils->timestamp,tree->_curTimeStamp);
     ASS(ils->visited);
 
