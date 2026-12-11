@@ -591,11 +591,7 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
           }
           //otherwise we can succeed only in certain depth and that will be handled separately
         } else {
-          //yield successes only in the first round (we don't want to yield the
-          //same thing for each query literal)
-          if(curLInfo==firstLInfo) {
-            return true;
-          }
+          return true;
         }
         shouldBacktrack=true;
         break;
@@ -667,7 +663,6 @@ void CodeTree::Matcher<removing, checkRange>::init(const CodeTree& tree_, CodeOp
   fresh=true;
   _matched=false;
   curLInfo=0;
-  firstLInfo=0;
 
   bindings.ensure(tree->_maxVarCnt);
   btStack.reset();
@@ -1470,7 +1465,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     pointingOp=prevOp;
 
     pointingOp->setAlternative(alt);
-    if(pointingOp->isLitEnd() && pointingOp->getILS()->clause) {
+    if(pointingOp->isSuccess() || (pointingOp->isLitEnd() && pointingOp->getILS()->clause)) {
       return;
     }
 
@@ -1478,7 +1473,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     while(prevOp!=prevAfterLastOp) {
       ASS_NEQ(prevOp->alternative(),firstOp);
 
-      if(prevOp->alternative() || (prevOp->isLitEnd() && prevOp->getILS()->clause)) {
+      if(prevOp->alternative() || prevOp->isSuccess() || (prevOp->isLitEnd() && prevOp->getILS()->clause)) {
         //there is an operation after the pointingOp that cannot be lost
         return;
       }

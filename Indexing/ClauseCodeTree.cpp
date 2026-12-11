@@ -313,38 +313,12 @@ void ClauseCodeTree::RemovingLiteralMatcher::init(CodeOp* entry_, LitInfo* linfo
   ALWAYS(prepareLiteral());
 }
 
-/**
- * The first operation of the CodeBlock containing @b op
- * must already be on the @b firstsInBlocks stack.
- */
-bool ClauseCodeTree::removeOneOfAlternatives(CodeOp* op, Clause* cl, Stack<CodeOp*>* firstsInBlocks)
-{
-  unsigned initDepth=firstsInBlocks->size();
-
-  while(!op->isSuccess() || op->getSuccessResult<Clause>()!=cl) {
-    op=op->alternative();
-    if(!op) {
-      firstsInBlocks->truncate(initDepth);
-      return false;
-    }
-    firstsInBlocks->push(op);
-  }
-  op->makeFail();
-  optimizeMemoryAfterRemoval(firstsInBlocks, op);
-  return true;
-}
-
 //////////////// retrieval ////////////////////
 
 ////////// LiteralMatcher
 
-/**
- * If @b seekOnlySuccess if true, we will look only for immediate SUCCESS operations
- *  and fail if there isn't any at the beginning (possibly also among alternatives).
- */
 void ClauseCodeTree::LiteralMatcher::init(const CodeTree& tree_, CodeOp* entry_,
-					  LitInfo* linfos_, size_t linfoCnt_,
-					  bool seekOnlySuccess, LitInfoOccupation occupied)
+  LitInfo* linfos_, size_t linfoCnt_, LitInfoOccupation occupied)
 {
   ASS_G(linfoCnt_,0);
 
@@ -352,31 +326,7 @@ void ClauseCodeTree::LiteralMatcher::init(const CodeTree& tree_, CodeOp* entry_,
 
   _eagerlyMatched=false;
   eagerResults.reset();
-
-  RSTAT_CTR_INC("LiteralMatcher::init");
-
-  // prepareLiteral might fail because all LitInfo's are occupied
-  // in that case, we still want to look for SUCCESS operations
-  if (!seekOnlySuccess && !prepareLiteral()) {
-    seekOnlySuccess = true;
-  }
-  firstLInfo = curLInfo;
-  if(seekOnlySuccess) {
-    RSTAT_CTR_INC("LiteralMatcher::init - seekOnlySuccess");
-    //we are interested only in SUCCESS operations
-    //(and those must be at the entry point or its alternatives)
-
-    _eagerlyMatched=true;
-    fresh=false;
-    CodeOp* sop=entry;
-    while(sop) {
-      if(sop->isSuccess()) {
-        eagerResults.push(sop);
-      }
-      sop=sop->alternative();
-    }
-    return;
-  }
+  ALWAYS(prepareLiteral());
 }
 
 /**
@@ -561,7 +511,7 @@ void ClauseCodeTree::ClauseMatcher::init(ClauseCodeTree* tree_, Clause* query_, 
   }
 
   tree->incTimeStamp();
-  enterLiteral(tree->getEntryPoint(), clen==0);
+  enterLiteral(tree->getEntryPoint(), LitInfoOccupation());
 }
 
 void ClauseCodeTree::ClauseMatcher::reset()
@@ -612,13 +562,12 @@ Clause* ClauseCodeTree::ClauseMatcher::next(int& resolvedQueryLit)
         RSTAT_MCTR_INC("candidates (success)", lms.size());
         return candidate;
       }
-    } else if (canEnterLiteral(lm.op)) {
+      continue;
+    }
+    LitInfoOccupation occupied;
+    if (canEnterLiteral(lm.op, occupied)) {
     
-      ASS_LE(lms.size(), query->length()); //this is due to the seekOnlySuccess part below
-
-      //LIT_END is never the last operation in the CodeBlock,
-      //so we can increase here
-      CodeOp* newLitEntry=lm.op+1;
+      ASS_L(lms.size(), query->length());
 
       //check that we have cleared the sresLiteral value if it is no longer valid
       ASS(!sres || sresLiteral==sresNoLiteral || sresLiteral<lms.size()-1);
@@ -630,16 +579,21 @@ Clause* ClauseCodeTree::ClauseMatcher::next(int& resolvedQueryLit)
         }
       }
 
-      bool seekOnlySuccess=lms.size()==query->length();
-      enterLiteral(newLitEntry, seekOnlySuccess);
+      //LIT_END is never the last operation in the CodeBlock,
+      //if its clause is null, so we can increase here
+      enterLiteral(lm.op+1, occupied);
     }
   }
 }
 
-inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op)
+inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op, LitInfoOccupation& occupied)
 {
   ASS(op->isLitEnd());
   ASS_EQ(lms.top()->op, op);
+
+  if (lms.size() == query->length()) {
+    return false;
+  }
 
   ILStruct* ils=op->getILS();
   if(ils->timestamp==tree->_curTimeStamp && ils->visited) {
@@ -674,7 +628,15 @@ inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op)
     }
   }
 
-  return true;
+  occupied = occupiedPositions();
+  for (const auto& lInfo : lInfos) {
+    if (!occupied.isOccupied(lInfo)) {
+      return true;
+    }
+  }
+
+  // all literals are occupied, fail
+  return false;
 }
 
 CodeTree::LitInfoOccupation ClauseCodeTree::ClauseMatcher::occupiedPositions()
@@ -707,16 +669,9 @@ CodeTree::LitInfoOccupation ClauseCodeTree::ClauseMatcher::occupiedPositions()
  * Enter literal matching starting at @c entry.
  *
  * @param entry the code tree node
- * @param seekOnlySuccess if true, accept only SUCCESS operations
- *   (this is to be used when all literals are matched so we want
- *   to see just clauses that end at this point).
  */
-void ClauseCodeTree::ClauseMatcher::enterLiteral(CodeOp* entry, bool seekOnlySuccess)
+void ClauseCodeTree::ClauseMatcher::enterLiteral(CodeOp* entry, LitInfoOccupation occupied)
 {
-  if(!seekOnlySuccess) {
-    RSTAT_MCTR_INC("enterLiteral levels (non-sos)", lms.size());
-  }
-
   if(lms.isNonEmpty()) {
     Recycled<LiteralMatcher, NoReset>& prevLM = lms.top();
     ILStruct* ils=prevLM->op->getILS();
@@ -739,8 +694,7 @@ void ClauseCodeTree::ClauseMatcher::enterLiteral(CodeOp* entry, bool seekOnlySuc
 
   Recycled<LiteralMatcher, NoReset> lm;
   // Derive occupancy from the active LIT_ENDs
-  LitInfoOccupation occupied=seekOnlySuccess ? LitInfoOccupation() : occupiedPositions();
-  lm->init(*tree, entry, lInfos.array(), linfoCnt, seekOnlySuccess, occupied);
+  lm->init(*tree, entry, lInfos.array(), linfoCnt, occupied);
   lms.push(std::move(lm));
 }
 

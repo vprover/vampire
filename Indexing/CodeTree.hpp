@@ -488,12 +488,6 @@ public:
     size_t curLInfo;
 
     /**
-     * First executed LitInfo object.
-     * We need this value to return only once per SUCCESS CodeOp.
-     */
-    size_t firstLInfo;
-
-    /**
      * Bit-Mask indicating which LitInfo objects are occupied.
      */
     LitInfoOccupation occupied;

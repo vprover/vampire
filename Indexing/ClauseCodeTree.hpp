@@ -53,8 +53,6 @@ private:
 
   //////// removal //////////
 
-  bool removeOneOfAlternatives(CodeOp* op, Clause* cl, Stack<CodeOp*>* firstsInBlocks);
-
   struct RemovingLiteralMatcher
   : public Matcher</*removing*/true,false>
   {
@@ -72,7 +70,7 @@ private:
   struct LiteralMatcher
   : public Matcher</*removing*/false,false>
   {
-    void init(const CodeTree& tree, CodeOp* entry_, LitInfo* linfos_, size_t linfoCnt_, bool seekOnlySuccess, LitInfoOccupation occupied);
+    void init(const CodeTree& tree, CodeOp* entry_, LitInfo* linfos_, size_t linfoCnt_, LitInfoOccupation occupied);
     bool next();
     bool doEagerMatching();
 
@@ -107,9 +105,9 @@ public:
 
   private:
     LitInfoOccupation occupiedPositions();
-    void enterLiteral(CodeOp* entry, bool seekOnlySuccess);
+    void enterLiteral(CodeOp* entry, LitInfoOccupation occupied);
     void leaveLiteral();
-    bool canEnterLiteral(CodeOp* op);
+    bool canEnterLiteral(CodeOp* op, LitInfoOccupation& occupied);
 
     bool checkCandidate(Clause* cl, int& resolvedQueryLit);
     bool matchGlobalVars(int& resolvedQueryLit);
