@@ -34,6 +34,9 @@ class ClauseCodeTree : public CodeTree
 protected:
   void onCodeOpDestroying(CodeOp& op) override;
   void printSuccess(std::ostream& out, const CodeOp& op) const override;
+  bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const override
+  { ASS(lhs.isSuccess()); ASS(rhs.isSuccess()); return lhs.getILS()->equalsForOpMatching(*rhs.getILS()); }
+  bool isSuccess(const CodeOp& op) const override { return op.isSuccess() && op.getILS()->clause; }
 
 public:
   ClauseCodeTree();
@@ -76,8 +79,8 @@ private:
 
     inline bool eagerlyMatched() const { return _eagerlyMatched; }
 
-    inline ILStruct* getILS() { ASS(matched()); return op->getILS(); }
-    inline const ILStruct* getILS() const { ASS(matched()); return op->getILS(); }
+    inline ILStruct* getILS() { ASS(success()); return op->getILS(); }
+    inline const ILStruct* getILS() const { ASS(success()); return op->getILS(); }
 
     USE_ALLOCATOR(LiteralMatcher);
 

@@ -56,7 +56,7 @@ protected:
   virtual void printSuccess(std::ostream& out, const CodeOp& op) const {}
   virtual bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const
   { ASS(lhs.isSuccess()); ASS(rhs.isSuccess()); return lhs.content() == rhs.content(); }
-  bool isSuccess(const CodeOp& op) const { return op.isSuccess() || (op.isLitEnd() && op.getILS()->clause); }
+  virtual bool isSuccess(const CodeOp& op) const { return op.isSuccess(); }
 
 public:
   virtual ~CodeTree();
@@ -160,11 +160,10 @@ public:
 #if GROUND_TERM_CHECK
     CHECK_GROUND_TERM = FILL,
 #endif
-    LIT_END = 1,
-    CHECK_FUN = 2,
-    ASSIGN_VAR = 3,
-    CHECK_VAR = 4,
-    SEARCH_STRUCT = 5,
+    CHECK_FUN = 1,
+    ASSIGN_VAR = 2,
+    CHECK_VAR = 3,
+    SEARCH_STRUCT = 4,
   };
   static const unsigned INSTRUCTION_BITS = 3;
   static_assert(SEARCH_STRUCT < 1 << INSTRUCTION_BITS, "Instruction should fit within INSTRUCTION_BITS");
@@ -181,7 +180,6 @@ public:
       ASS(res.isSuccess());
       return res;
     }
-    static CodeOp getLitEnd(ILStruct* ils);
     static CodeOp getTermOp(Instruction i, unsigned num);
 #if GROUND_TERM_CHECK
     static CodeOp getGroundTermCheck(const Term* trm);
@@ -196,7 +194,6 @@ public:
      */
     inline bool isSuccess() const { static_assert(SUCCESS_OR_FAIL==0); return _instruction()==SUCCESS_OR_FAIL && _content; }
     inline bool isFail() const { static_assert(SUCCESS_OR_FAIL==0); return !_content; }
-    inline bool isLitEnd() const { return _instruction()==LIT_END; }
     inline bool isSearchStruct() const { return _instruction()==SEARCH_STRUCT; }
     inline bool isCheckFun() const { return _instruction()==CHECK_FUN; }
 #if GROUND_TERM_CHECK
@@ -211,8 +208,8 @@ public:
 
     template<class T> inline T* getSuccessResult() const { ASS(isSuccess()); return _data<T>(); }
 
-    inline ILStruct* getILS() { ASS(isLitEnd()); return _data<ILStruct>(); }
-    inline const ILStruct* getILS() const { return _data<ILStruct>(); }
+    inline ILStruct* getILS() { ASS(isSuccess()); return _data<ILStruct>(); }
+    inline const ILStruct* getILS() const { ASS(isSuccess()); return _data<ILStruct>(); }
 
     const SearchStruct* getSearchStruct() const;
     SearchStruct* getSearchStruct();
@@ -408,7 +405,6 @@ public:
     };
 
     inline bool finished() const { return !fresh && !_matched; }
-    inline bool matched() const { return _matched && op->isLitEnd(); }
     inline bool success() const { return _matched && op->isSuccess(); }
 
     bool execute();
@@ -538,7 +534,7 @@ public:
   using LitCompiler = Compiler<true>;
   using TermCompiler = Compiler<false>;
 
-  static CodeBlock* buildBlock(CodeStack& code, size_t cnt, ILStruct* prev);
+  CodeBlock* buildBlock(CodeStack& code, size_t cnt, ILStruct* prev);
   void incorporate(CodeStack& code);
 
   template<SearchStruct::Kind k>

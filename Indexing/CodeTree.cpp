@@ -306,15 +306,6 @@ const CodeTree::MatchInfo* CodeTree::ILStruct::getMatch(unsigned matchIndex) con
   return matches[matchIndex];
 }
 
-CodeTree::CodeOp CodeTree::CodeOp::getLitEnd(ILStruct* ils)
-{
-  CodeOp res;
-  res._setData(ils);
-  res._setInstruction(LIT_END);
-  ASS(res.isLitEnd());
-  return res;
-}
-
 CodeTree::CodeOp CodeTree::CodeOp::getTermOp(Instruction i, unsigned num)
 {
   ASS(i==CHECK_FUN || i==CHECK_VAR || i==ASSIGN_VAR);
@@ -348,8 +339,6 @@ bool CodeTree::equalsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const
     return false;
   }
   switch(lhs._instruction()) {
-  case LIT_END:
-    return lhs.getILS()->equalsForOpMatching(*rhs.getILS());
   case SUCCESS_OR_FAIL:
     return successEqualsForOpMatching(lhs, rhs);
 #if GROUND_TERM_CHECK
@@ -405,9 +394,6 @@ void CodeTree::printOp(std::ostream& out, const CodeTree::CodeOp& op, bool litSt
       } else {
         out << RED << "fail" << CRESET;
       }
-      break;
-    case CodeTree::LIT_END:
-      out << GREEN << "lit end" << CRESET;
       break;
 #if GROUND_TERM_CHECK
     case CodeTree::CHECK_GROUND_TERM:
@@ -586,8 +572,6 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
         }
         shouldBacktrack=true;
         break;
-      case LIT_END:
-        return true;
       case CHECK_FUN:
         shouldBacktrack=!doCheckFun();
         break;
@@ -918,7 +902,7 @@ void CodeTree::visitAllOps(Visitor visitor) const
         if(op->alternative()) {
           top_ops.emplace(op->alternative(),depth+(cb->length()-rem),litStart);
         }
-        litStart = op->isLitEnd();
+        litStart = _clauseCodeTree && op->isSuccess();
       }
     }
   }
@@ -930,7 +914,7 @@ void CodeTree::printOps(std::ostream& out, const CodeTree& ct, const CodeTree::C
   for (const auto& op : st) {
     printOp(out, op, litStart);
     out << std::endl;
-    litStart = op.isLitEnd();
+    litStart = _clauseCodeTree && op.isSuccess();
   }
 }
 
@@ -1018,7 +1002,7 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
     unsigned varCnt = nextVarNum;
     ASS_EQ(varCnt, globalCounterparts.size());
     auto ils = new ILStruct(static_cast<const Literal*>(trm), varCnt, globalCounterparts);
-    code.push(CodeOp::getLitEnd(ils));
+    code.push(CodeOp::getSuccess(ils));
   }
 }
 
@@ -1087,7 +1071,7 @@ CodeTree::CodeBlock* CodeTree::buildBlock(CodeStack& code, size_t cnt, ILStruct*
   for(size_t i=0;i<cnt;i++) {
     CodeOp& op=code[i+sOfs];
     ASS_EQ(op.alternative(),0); //the ops should not have an alternative set yet
-    if(op.isLitEnd()) {
+    if(_clauseCodeTree && op.isSuccess()) {
       ILStruct* ils=op.getILS();
       ils->putIntoSequence(prev);
       prev=ils;
@@ -1103,7 +1087,7 @@ CodeTree::CodeBlock* CodeTree::buildBlock(CodeStack& code, size_t cnt, ILStruct*
  */
 void CodeTree::incorporate(CodeStack& code)
 {
-  // ASS(code.top().isSuccess());
+  ASS(code.top().isSuccess());
 
   if(isEmpty()) {
     _entryPoint=buildBlock(code, code.length(), 0);
@@ -1194,7 +1178,7 @@ void CodeTree::incorporate(CodeStack& code)
 #endif
       } // for(;;)
 
-      if (treeOp->isLitEnd()) {
+      if (_clauseCodeTree && treeOp->isSuccess()) {
         lastMatchedILS = treeOp->getILS();
       }
 
@@ -1346,9 +1330,9 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     ASS_LE(firstOp, op);
     ASS_G(firstOp+firstOpToCodeBlock(firstOp)->length(), op);
 
-    while(op>firstOp && !op->alternative()) { ASS(!op->isSuccess()); op--; }
+    while(op>firstOp && !op->alternative()) { ASS(!isSuccess(*op)); op--; }
 
-    ASS(!op->isSuccess());
+    ASS(!isSuccess(*op));
 
     if(op!=firstOp) {
       ASS(op->alternative());

@@ -39,14 +39,15 @@ using namespace Kernel;
 
 void ClauseCodeTree::onCodeOpDestroying(CodeOp& op)
 {
-  if (op.isLitEnd()) {
+  if (op.isSuccess()) {
     delete op.getILS();
   }
 }
 
 void ClauseCodeTree::printSuccess(std::ostream& out, const CodeOp& op) const
 {
-  out << op.getSuccessResult<Clause>()->toString();
+  auto cl = op.getSuccessResult<ILStruct>()->clause;
+  out << "ILStruct " << (cl ? cl->toString() : "null");
 }
 
 ClauseCodeTree::ClauseCodeTree()
@@ -182,7 +183,7 @@ void ClauseCodeTree::evalSharing(CodeStack& code, CodeOp* startOp, size_t& share
 
   unsharedLen=code.size()-sharedLen;
 
-  ASS(code.top().isLitEnd());
+  ASS(code.top().isSuccess());
 }
 
 /**
@@ -280,7 +281,7 @@ void ClauseCodeTree::remove(Clause* cl)
     }
 
     op=rlm->op;
-    ASS(op->isLitEnd());
+    ASS(op->isSuccess());
     ASS_EQ(op->getILS()->depth, depth);
 
     if(op->getILS()->timestamp==_curTimeStamp) {
@@ -353,10 +354,8 @@ bool ClauseCodeTree::LiteralMatcher::next()
     return false;
   }
 
-  ASS(op->isLitEnd() || op->isSuccess());
-  if(op->isLitEnd()) {
-    recordMatch();
-  }
+  ASS(op->isSuccess());
+  recordMatch();
   return true;
 }
 
@@ -378,13 +377,13 @@ bool ClauseCodeTree::LiteralMatcher::doEagerMatching()
   successes.reset();
 
   while(execute()) {
-    if(op->isLitEnd()) {
-      recordMatch();
-      eagerResultsRevOrder.push(op);
-    }
-    else {
+    ASS(op->isSuccess());
+    recordMatch();
+    if(op->getILS()->clause) {
       ASS(op->isSuccess());
       successes.push(op);
+    } else {
+      eagerResultsRevOrder.push(op);
     }
   }
 
@@ -553,10 +552,10 @@ Clause* ClauseCodeTree::ClauseMatcher::next(int& resolvedQueryLit)
       }
       continue;
     }
-    ASS(lm.op->isLitEnd());
+    ASS(lm.op->isSuccess());
 
-    if (lm.op->getILS()->clause) {
-      auto candidate = lm.op->getILS()->clause;
+    auto candidate = lm.op->getILS()->clause;
+    if (candidate) {
       RSTAT_MCTR_INC("candidates", lms.size());
       if(checkCandidate(candidate, resolvedQueryLit)) {
         RSTAT_MCTR_INC("candidates (success)", lms.size());
@@ -588,7 +587,7 @@ Clause* ClauseCodeTree::ClauseMatcher::next(int& resolvedQueryLit)
 
 inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op, LitInfoOccupation& occupied)
 {
-  ASS(op->isLitEnd());
+  ASS(op->isSuccess());
   ASS_EQ(lms.top()->op, op);
 
   if (lms.size() == query->length()) {
