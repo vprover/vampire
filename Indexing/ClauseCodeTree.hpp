@@ -34,8 +34,12 @@ class ClauseCodeTree : public CodeTree
 protected:
   void onCodeOpDestroying(CodeOp& op) override;
   void printSuccess(std::ostream& out, const CodeOp& op) const override;
-  bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const override
-  { ASS(lhs.isSuccess()); ASS(rhs.isSuccess()); return lhs.getILS()->equalsForOpMatching(*rhs.getILS()); }
+  bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const override {
+    ASS_EQ(lhs._instruction(), SUCCESS_OR_FAIL);
+    ASS_EQ(rhs._instruction(), SUCCESS_OR_FAIL);
+    return lhs.isSuccess() == rhs.isSuccess() &&
+      (lhs.isFail() || lhs.getILS()->equalsForOpMatching(*rhs.getILS()));
+  }
   bool isSuccess(const CodeOp& op) const override { return op.isSuccess() && op.getILS()->clause; }
 
 public:

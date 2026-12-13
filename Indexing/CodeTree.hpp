@@ -54,8 +54,11 @@ protected:
   */
   virtual void onCodeOpDestroying(CodeOp& op) {}
   virtual void printSuccess(std::ostream& out, const CodeOp& op) const {}
-  virtual bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const
-  { ASS(lhs.isSuccess()); ASS(rhs.isSuccess()); return lhs.content() == rhs.content(); }
+  virtual bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const {
+    ASS_EQ(lhs._instruction(), SUCCESS_OR_FAIL);
+    ASS_EQ(rhs._instruction(), SUCCESS_OR_FAIL);
+    return lhs.content() == rhs.content();
+  }
   virtual bool isSuccess(const CodeOp& op) const { return op.isSuccess(); }
 
 public:
