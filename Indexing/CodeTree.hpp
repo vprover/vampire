@@ -54,9 +54,13 @@ protected:
   */
   virtual void onCodeOpDestroying(CodeOp& op) {}
   virtual void printSuccess(std::ostream& out, const CodeOp& op) const {}
+  virtual bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const
+  { ASS(lhs.isSuccess()); ASS(rhs.isSuccess()); return lhs.content() == rhs.content(); }
 
 public:
   virtual ~CodeTree();
+
+  bool equalsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const;
 
   struct LitInfo
   {
@@ -182,8 +186,6 @@ public:
     static CodeOp getGroundTermCheck(const Term* trm);
 #endif
 
-    bool equalsForOpMatching(const CodeOp& o) const;
-
     /**
      * Return true iff CodeOp contains a success instruction
      *
@@ -231,6 +233,8 @@ public:
     BITFIELD_PTR_GET(T, _data, INSTRUCTION_BITS)
     template<class T>
     BITFIELD_PTR_SET(T, _setData, INSTRUCTION_BITS)
+
+    uint64_t content() const { return _content; }
 
   private:
     // bitfield

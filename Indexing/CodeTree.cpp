@@ -342,22 +342,23 @@ CodeTree::CodeOp CodeTree::CodeOp::getGroundTermCheck(const Term* trm)
  * Return true iff @b o is equal to the object for the purpose
  * of operation matching during cide insertion into the tree
  */
-bool CodeTree::CodeOp::equalsForOpMatching(const CodeOp& o) const
+bool CodeTree::equalsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const
 {
-  if(_instruction()!=o._instruction()) {
+  if(lhs._instruction()!=rhs._instruction()) {
     return false;
   }
-  switch(_instruction()) {
+  switch(lhs._instruction()) {
   case LIT_END:
-    return getILS()->equalsForOpMatching(*o.getILS());
+    return lhs.getILS()->equalsForOpMatching(*rhs.getILS());
   case SUCCESS_OR_FAIL:
+    return successEqualsForOpMatching(lhs, rhs);
 #if GROUND_TERM_CHECK
   case CHECK_GROUND_TERM:
 #endif
   case CHECK_FUN:
   case ASSIGN_VAR:
   case CHECK_VAR:
-    return _content==o._content;
+    return lhs.content()==rhs.content();
   default:
     //SEARCH_STRUCT operations in the tree should be handled separately
     //during insertion into the code tree
@@ -1143,7 +1144,7 @@ void CodeTree::incorporate(CodeStack& code)
             treeOp = *toPtr;
             continue;
           }
-        } else if (code[i].equalsForOpMatching(*treeOp)) {
+        } else if (equalsForOpMatching(code[i],*treeOp)) {
           //matched, go to the next compiled instruction
           break;
         }

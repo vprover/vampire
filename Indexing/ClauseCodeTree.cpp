@@ -209,7 +209,7 @@ void ClauseCodeTree::matchCode(CodeStack& code, CodeOp* startOp, size_t& matched
           continue;
         }
       }
-      else if(code[i].equalsForOpMatching(*treeOp)) {
+      else if(equalsForOpMatching(code[i],*treeOp)) {
         break;
       }
       ASS_NEQ(treeOp,treeOp->alternative());
