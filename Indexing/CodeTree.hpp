@@ -56,6 +56,7 @@ protected:
   virtual void printSuccess(std::ostream& out, const CodeOp& op) const {}
   virtual bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const
   { ASS(lhs.isSuccess()); ASS(rhs.isSuccess()); return lhs.content() == rhs.content(); }
+  bool isSuccess(const CodeOp& op) const { return op.isSuccess() || (op.isLitEnd() && op.getILS()->clause); }
 
 public:
   virtual ~CodeTree();

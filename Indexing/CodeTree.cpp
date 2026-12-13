@@ -1442,7 +1442,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     pointingOp=prevOp;
 
     pointingOp->setAlternative(alt);
-    if(pointingOp->isSuccess() || (pointingOp->isLitEnd() && pointingOp->getILS()->clause)) {
+    if(pointingOp->isSuccess() || isSuccess(*pointingOp)) {
       return;
     }
 
@@ -1450,7 +1450,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     while(prevOp!=prevAfterLastOp) {
       ASS_NEQ(prevOp->alternative(),firstOp);
 
-      if(prevOp->alternative() || prevOp->isSuccess() || (prevOp->isLitEnd() && prevOp->getILS()->clause)) {
+      if(prevOp->alternative() || isSuccess(*prevOp)) {
         //there is an operation after the pointingOp that cannot be lost
         return;
       }
