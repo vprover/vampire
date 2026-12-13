@@ -290,11 +290,16 @@ void ClauseCodeTree::remove(Clause* cl)
     }
     op->getILS()->timestamp=_curTimeStamp;
 
-    if (op->getILS()->clause == cl) {
+    auto ccl = op->getILS()->clause;
+    if (ccl == cl) {
       ASS_EQ(clen-1, depth);
       op->makeFail();
       optimizeMemoryAfterRemoval(&*firstsInBlocks, op);
       break;
+    }
+    if (ccl || depth == clen-1) {
+      // found a different clause or reached maximum depth for cl
+      goto iteration_restart;
     }
     op++;
     ASS_L(depth,clen-1);
