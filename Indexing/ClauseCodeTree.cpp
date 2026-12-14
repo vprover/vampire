@@ -544,7 +544,7 @@ Clause* ClauseCodeTree::ClauseMatcher::next(int& resolvedQueryLit)
   if(lms.isEmpty()) {
     return 0;
   }
-  static DHSet<Clause*, UnitHash, UnitNumberHash> seenCandidates;
+  static DHSet<ILStruct*, FnvHash, PtrIdentityHash> seenCandidates;
   seenCandidates.reset();
 
   for(;;) {
@@ -561,10 +561,14 @@ Clause* ClauseCodeTree::ClauseMatcher::next(int& resolvedQueryLit)
     }
     ASS(lm.op->isSuccess());
 
+    if (!seenCandidates.insert(lm.op->getILS())) {
+      continue;
+    }
+
     auto candidate = lm.op->getILS()->clause;
     if (candidate) {
       RSTAT_MCTR_INC("candidates", lms.size());
-      if(seenCandidates.insert(candidate) && checkCandidate(candidate, resolvedQueryLit)) {
+      if(checkCandidate(candidate, resolvedQueryLit)) {
         RSTAT_MCTR_INC("candidates (success)", lms.size());
         return candidate;
       }
