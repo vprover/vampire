@@ -26,6 +26,9 @@
 #include "Lib/StringUtils.hpp"
 
 #include "Term.hpp"
+#if NICE_THEORY_OUTPUT
+#include "Kernel/NumTraits.hpp"
+#endif
 
 #include "HOL/SubtermReplacer.hpp"
 

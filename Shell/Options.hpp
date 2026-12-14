@@ -34,6 +34,7 @@
 #define __Options__
 
 #include <memory>
+#include <vector>
 
 #include "Forwards.hpp"
 
@@ -1561,7 +1562,6 @@ public:
   bool viras() const { return _viras.actualValue; }
   bool alascaDemodulation() const { return _alascaDemodulation.actualValue; }
   bool alascaStrongNormalization() const { return _alascaStrongNormalization.actualValue; }
-  bool alascaIntegerConversion() const { return _alascaIntegerConversion.actualValue; }
   bool alascaAbstraction() const { return _alascaAbstraction.actualValue; }
   bool pushUnaryMinus() const { return _pushUnaryMinus.actualValue; }
   ArithmeticSimplificationMode cancellation() const { return _cancellation.actualValue; }
@@ -1579,6 +1579,7 @@ public:
   CNFOnTheFly cnfOnTheFly() const { return _clausificationOnTheFly.actualValue; }
   PISet piSet() const { return _piSet.actualValue; }
   bool equalityToEquivalence () const { return _equalityToEquivalence.actualValue; }
+  bool holFoDefinitions() const { return _holFoDefinitions.actualValue; }
   bool complexBooleanReasoning () const { return _complexBooleanReasoning.actualValue; }
   bool booleanEqTrick() const { return _booleanEqTrick.actualValue; }
   bool heuristicInstantiation() const { return _heuristicInstantiation.actualValue; }
@@ -1987,7 +1988,6 @@ private:
   BoolOptionValue _viras;
   BoolOptionValue _alascaDemodulation;
   BoolOptionValue _alascaStrongNormalization;
-  BoolOptionValue _alascaIntegerConversion;
   BoolOptionValue _alascaAbstraction;
   ChoiceOptionValue<ArithmeticSimplificationMode> _cancellation;
   ChoiceOptionValue<ArithmeticSimplificationMode> _arithmeticSubtermGeneralizations;
@@ -2002,6 +2002,7 @@ private:
   ChoiceOptionValue<CNFOnTheFly> _clausificationOnTheFly;
   ChoiceOptionValue<PISet> _piSet;
   BoolOptionValue _equalityToEquivalence;
+  BoolOptionValue _holFoDefinitions;
   BoolOptionValue _complexBooleanReasoning;
   BoolOptionValue _booleanEqTrick;
   BoolOptionValue _heuristicInstantiation;
