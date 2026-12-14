@@ -448,6 +448,9 @@ public:
     bool execute();
     bool executeMachineCode();
     void handBacktrackStateToInterpreter();
+    //  executeMachineCode's cold exits to the interpreter (CodeTree.cpp).
+    bool jitBudgetStop();
+    bool interpretAfterJit();
     //  The JIT context's lifecycle, all in CodeTree.cpp (JitExecContext is an
     //  incomplete type here). See _jitCtx.
     void refreshJitCtx();
@@ -527,8 +530,11 @@ public:
      *    (re)initialised;
      *  - per init() (linfos, linfoCnt, codeTree, bindings): refreshJitCtx, on
      *    the first executeMachineCode after init() sets _jitCtxDirty;
-     *  - per call (ftData, tp, curLInfo, op, entryMcode, matched): inline in
-     *    executeMachineCode.
+     *  - per call: entryMcode, the call's target, and on a fresh retrieval
+     *    only, ftData, tp and curLInfo - inline in executeMachineCode. A
+     *    resumed call writes nothing else: the trampoline leaves ftData and
+     *    curLInfo in the context as the JIT last had them, and reads tp and
+     *    op only from the backtrack entries it pops.
      * The backtrack buffer (btBase / btCursor / btEnd) lives in the context
      * alone: the JIT reads and writes it there, and the C++ side reads it from
      * there, so nothing is copied in or out on a call. Allocated on first JIT

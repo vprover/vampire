@@ -1386,10 +1386,10 @@ void CopyPatchJit::initialize() {
 
 //  TRAMPOLINE: entry stub + backtrack loop + success/fail handlers
 //
-//  Called as:  trampoline(JitExecContext* ctx)
+//  Called as:  trampoline(JitExecContext* ctx, void* target)
 //  The trampoline saves callee-saved regs, loads the JIT register file
-//  from ctx, jumps to ctx->op->_mcode, and returns when a success or
-//  total-failure handler fires.
+//  from ctx, jumps to target (or, if it is null, resumes from the backtrack
+//  buffer), and returns when a success or total-failure handler fires.
 
 
 void CopyPatchJit::compileTrampoline() {
@@ -1425,17 +1425,17 @@ void CopyPatchJit::compileTrampoline() {
   a.mov(r15, qword_ptr(rbp, offsetof(JitExecContext, btCursor)));
   a.mov(rbx, qword_ptr(rbp, offsetof(JitExecContext, btEnd)));
 
-  // Dispatch: jump to op->_mcode (or backtrack if op is null)
-  // A null ctx.op signals "resume from backtrack stack":used when
-  // re-entering after a yield. The stack stores {tp, CodeOp*}, which C++ can
-  // also read directly (same shape as the interpreter's BTPoint).
-  a.mov(rax, qword_ptr(rbp, offsetof(JitExecContext, op)));
-  a.test(rax, rax);
+  // Dispatch: jump to the target the caller passed in rsi - a fresh
+  // retrieval's entry code, already loaded by executeMachineCode - or, when
+  // it is null, resume from the backtrack stack (re-entry after a yield). The
+  // stack stores {tp, CodeOp*}, which C++ can also read directly (same shape
+  // as the interpreter's BTPoint). Before 2026-12-11 the caller stored the op
+  // in ctx->op and this loaded op, tested it, loaded op->_mcode and tested
+  // that: four loads and tests per call for an address the caller had in a
+  // register.
+  a.test(rsi, rsi);
   a.jz(backtrackL);
-  a.mov(rax, qword_ptr(rax, offsetof(CodeTree::CodeOp, _mcode)));
-  a.test(rax, rax);
-  a.jz(backtrackL);
-  a.jmp(rax);
+  a.jmp(rsi);
 
   // --- Success handler ---
   // op is already stored in ctx by the stencil.
@@ -1544,9 +1544,18 @@ void CopyPatchJit::compileTrampoline() {
   a.mov(byte_ptr(rbp, offsetof(JitExecContext, matched)), 0);
 
   // --- Exit: store state back to ctx, restore regs, ret ---
+  //  btCursor: the buffer's fill, which the next call resumes from.
+  //  ftData: the current literal's flat term. The total-fail handler can
+  //  move to the next literal (r12) inside one call; storing it here lets the
+  //  next, resumed, call start from ctx->ftData as it is, so executeMachineCode
+  //  writes ftData only on a fresh retrieval and never recomputes it.
+  //  tp is NOT stored: a resumed call reloads it from the backtrack entry it
+  //  pops (or zeroes it in the total-fail handler) before reading it, and the
+  //  C++ side does not read it back - the interpreter, if it takes over, also
+  //  restores tp from the backtrack entries.
   a.bind(exitL);
-  a.mov(qword_ptr(rbp, offsetof(JitExecContext, tp)), r13);
   a.mov(qword_ptr(rbp, offsetof(JitExecContext, btCursor)), r15);
+  a.mov(qword_ptr(rbp, offsetof(JitExecContext, ftData)), r12);
   a.pop(rdi);
   a.pop(r15);
   a.pop(r14);

@@ -232,7 +232,9 @@ public:
    */
   void freeCode(void* mcodePtr);
 
-  typedef void (*TrampolineFunc)(JitExecContext*);
+  //  target: the code address to start at (a fresh retrieval: the entry op's
+  //  _mcode), or nullptr to resume from the backtrack buffer.
+  typedef void (*TrampolineFunc)(JitExecContext*, void* target);
   TrampolineFunc trampoline() const { return _trampoline; }
 
   void* backtrackHandler() const { return _backtrackHandler; }

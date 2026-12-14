@@ -845,11 +845,72 @@ __attribute__((noinline, cold)) static void throwJitHardBudget()
   MEMORY_LIMIT_EXCEEDED;
 }
 
+//  ---- executeMachineCode's cold exits to the interpreter ------------------
+//
+//  Both are out of line so that executeMachineCode's hot path carries none of
+//  their code. Neither is reached on a JIT call.
+
+//  The matcher's ft as the interpreter needs it. On the JIT path the matcher's
+//  ft is NOT kept up to date: the trampoline's total-fail handler can move to
+//  the next query literal inside one call, and only the context (ftData,
+//  curLInfo) follows it. Every JIT call reads curLInfo back, so the literal is
+//  known; this recomputes ft from it exactly as prepareLiteral would. On a
+//  retrieval the interpreter ran from the start it is idempotent: the
+//  interpreter's own prepareLiteral set ft to the same linfos[curLInfo].ft.
+template<bool removing, bool checkRange, bool higherOrder>
+__attribute__((noinline, cold)) bool CodeTree::Matcher<removing, checkRange, higherOrder>::interpretAfterJit()
+{
+  if (!fresh && linfoCnt > 0 && curLInfo < linfoCnt) {
+    ft = linfos[curLInfo].ft;
+  }
+  return execute();
+}
+
+//  Soft code budget: refuse to enter JIT code once the process has emitted
+//  its budget. Compilation is only ever triggered from inside JIT execution,
+//  so this single check is what bounds the JIT's memory; from here on the
+//  tree runs interpreted and the proof search continues normally.
+template<bool removing, bool checkRange, bool higherOrder>
+__attribute__((noinline, cold)) bool CodeTree::Matcher<removing, checkRange, higherOrder>::jitBudgetStop()
+{
+  CopyPatchJit::recordBudgetStop();
+  if constexpr (!removing && !checkRange) {
+    auto* bctx = static_cast<JitExecContext*>(_jitCtx);
+    if (bctx) {
+      if (fresh) {
+        //  A NEW retrieval that is already over budget. Nothing in the
+        //  JIT buffer belongs to it; init() emptied it, and this keeps the
+        //  invariant explicit.
+        bctx->btCursor = bctx->btBase;
+      } else if (bctx->btCursor != bctx->btBase) {
+        CopyPatchJit::recordBudgetStopLive();
+        if (CopyPatchJit::budgetFixOn()) { handBacktrackStateToInterpreter(); }
+      }
+    }
+  }
+  return interpretAfterJit();
+}
+
 //  The wrapper around every JIT retrieval (cost analysis 45.10: ~101
-//  instructions per call before this rewrite). The per-call path below writes
-//  only the context fields that change per call; everything that changes per
-//  init() or per JIT instance is in refreshJitCtx / bindJitCtx, and the
-//  backtrack buffer is never copied in or out (see Matcher::_jitCtx).
+//  instructions per call before the lean rewrite, ~72 after it; 46.14 for
+//  this version). The per-call path writes only what a call needs: on a fresh
+//  retrieval the start state, on a resumed one nothing but the entry code
+//  address and the call's target. Everything that changes per init() or per
+//  JIT instance is in refreshJitCtx / bindJitCtx, and the backtrack buffer is
+//  never copied in or out (see Matcher::_jitCtx).
+//
+//  What a call reads back is only what C++ uses: curLInfo (recordMatch,
+//  the next literal), matched, and op on a match (the caller reads the
+//  matched op). NOT read back:
+//   - tp: nothing in C++ reads the matcher's tp after a JIT call; the
+//     interpreter, if it takes over, restores tp from backtrack entries
+//     (backtrack()) or prepareLiteral.
+//   - ft: kept in the context only (ftData, stored by the trampoline's exit);
+//     interpretAfterJit rebuilds the matcher's ft if the interpreter takes
+//     over.
+//   - op on a failed call: the retrieval is over, and finished(), matched()
+//     and success() test _matched before op. Before this version a failed
+//     resumed call left op null.
 template<bool removing, bool checkRange, bool higherOrder>
 bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
 {
@@ -862,28 +923,7 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
     case CopyPatchJit::JitMode::TermOnly:   if ( tree->_clauseCodeTree) { return execute(); } break;
     case CopyPatchJit::JitMode::Both:       break;
   }
-  // Soft code budget: refuse to enter JIT code once the process has emitted
-  // its budget. Compilation is only ever triggered from inside JIT execution,
-  // so this single check is what bounds the JIT's memory; from here on the
-  // tree runs interpreted and the proof search continues normally.
-  if (CopyPatchJit::outOfBudget()) {
-    CopyPatchJit::recordBudgetStop();
-    if constexpr (!removing && !checkRange) {
-      auto* bctx = static_cast<JitExecContext*>(_jitCtx);
-      if (bctx) {
-        if (fresh) {
-          //  A NEW retrieval that is already over budget. Nothing in the
-          //  JIT buffer belongs to it; init() emptied it, and this keeps the
-          //  invariant explicit.
-          bctx->btCursor = bctx->btBase;
-        } else if (bctx->btCursor != bctx->btBase) {
-          CopyPatchJit::recordBudgetStopLive();
-          if (CopyPatchJit::budgetFixOn()) { handBacktrackStateToInterpreter(); }
-        }
-      }
-    }
-    return execute();
-  }
+  if (CopyPatchJit::outOfBudget()) { return jitBudgetStop(); }
 
   //  SAFE POINT. Drain before any JIT code runs: a queued block still has its
   //  no-alt compiled form, whose fail path backtracks instead of trying the
@@ -902,7 +942,7 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
   if (!entry->_mcode) {
     if (entry != tree->getEntryPoint()) {
       CopyPatchJit::recordEntryNotHead();
-      return execute();
+      return interpretAfterJit();
     }
     //  lazyCompileBlock, not jitBlock: with a partitioned root the entry is
     //  the table's landingOp, which is not in a CodeBlock and compiles to a
@@ -915,27 +955,34 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
   auto* ctx = static_cast<JitExecContext*>(_jitCtx);
 
   //  Per call. entryMcode is refreshed every time because re-emission
-  //  (drainReemitQueue above) can move the entry block.
-  ctx->entryMcode = entry->_mcode;
+  //  (drainReemitQueue above) can move the entry block; the total-fail
+  //  handler restarts there for the next literal.
+  void* entryMcode = entry->_mcode;
+  ctx->entryMcode = entryMcode;
+  void* target;
   if (fresh) {
+    //  A fresh retrieval starts at the entry op (init() and prepareLiteral
+    //  set op = entry), with the backtrack buffer already emptied by init().
+    ASS_EQ(op, entry);
     fresh = false;
-    ctx->btCursor = ctx->btBase;
-    ctx->op = op;
+    ctx->ftData   = &(*ft)[0];
+    ctx->tp       = tp;
+    ctx->curLInfo = curLInfo;
+    target = entryMcode;
   } else {
-    //  A null op tells the trampoline to resume from the backtrack stack.
-    ctx->op = nullptr;
+    //  Resume from the backtrack buffer. ftData and curLInfo in the context
+    //  are still the JIT's own from the previous call.
+    target = nullptr;
   }
-  ctx->ftData   = &(*ft)[0];
-  ctx->tp       = tp;
-  ctx->curLInfo = curLInfo;
-  ctx->matched  = 0;
   #if defined(JIT_RATE_COUNTERS) || defined(JIT_GATE_COUNTERS)
   //  Only these builds' trampoline and stencils increment the two fields.
   ctx->btPops   = 0;
   ctx->blockOps = 0;
   #endif
 
-  reinterpret_cast<CopyPatchJit::TrampolineFunc>(_jitFn)(ctx);
+  //  Every exit of the trampoline writes ctx->matched (success 1, total
+  //  failure 0, bailout 0), so it is not cleared beforehand.
+  reinterpret_cast<CopyPatchJit::TrampolineFunc>(_jitFn)(ctx, target);
 
   #if defined(JIT_RATE_COUNTERS) || defined(JIT_GATE_COUNTERS)
   CopyPatchJit::recordBtPops(ctx->btPops);
@@ -953,21 +1000,11 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
     throwJitHardBudget();
   }
 
-  // Read back the matcher-visible state the JIT may have changed. The
-  // backtrack buffer is NOT read back: the context is its only copy.
-  tp       = ctx->tp;
-  op       = static_cast<CodeOp*>(ctx->op);
   curLInfo = ctx->curLInfo;
-
-  //  The trampoline's total-fail handler can advance to the next query
-  //  literal inside a single call, recomputing ftData in a register. Refresh
-  //  the member before anything else reads it, or a later read carries on
-  //  matching against the previous literal's flat term.
-  if (linfoCnt > 0 && curLInfo < linfoCnt) {
-    ft = linfos[curLInfo].ft;
-  }
-
   _matched = ctx->matched != 0;
+  if (_matched) {
+    op = static_cast<CodeOp*>(ctx->op);
+  }
   return _matched;
 }
 template<bool removing, bool checkRange,bool higherOrder>
