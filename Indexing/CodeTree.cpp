@@ -533,23 +533,11 @@ template bool CodeTree::SearchStruct::getTargetOpPtr<false>(const CodeOp&, CodeO
 
 CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftPos)
 {
-  //  FN_STRUCT and GROUND_TERM_STRUCT only, and this body is the committed
-  //  one, character for character in the code. FN_TABLE is NOT handled here,
-  //  on purpose:
-  //
-  //  This is the JIT's lookup for every searched SearchStruct (through
-  //  ssLookupHelper), and on GEO288+1 it is 3.4% of all instructions. A third
-  //  kind in this switch cost one instruction per call in the first revision
-  //  (GCC tested GROUND_TERM_STRUCT first); an if-chain written to fix that
-  //  cost two, through a different register assignment. Both are code-
-  //  generation outcomes, not something the source can pin down. Keeping the
-  //  function textually identical to the committed one is the only version
-  //  that reliably compiles to the committed code.
-  //
-  //  So the root table is looked up by its two callers instead: the JIT
-  //  always through the root dispatch stub (emitSearchStruct guarantees a
-  //  root landing stub can never fall back to the generic stub), and the
-  //  interpreter in doSearchStruct. Debug asserts if one ever arrives here.
+  //  FN_STRUCT and GROUND_TERM_STRUCT only. This is the JIT's lookup for every
+  //  searched SearchStruct (via ssLookupHelper) and is hot, and a third case
+  //  here costs instructions on every call. FN_TABLE is looked up by its two
+  //  callers instead: the root dispatch stub (a root landing stub never falls
+  //  back to the generic stub) and doSearchStruct.
   if(!ftPos->isFun()) { return 0; }
   switch(kind) {
   case FN_STRUCT:
@@ -563,10 +551,8 @@ CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftP
   }
 }
 
-//  Is the partitioned root in use? Decided once per process, and consulted
-//  only when a tree receives its first entry, so it is nowhere near a hot
-//  path. An environment switch rather than a define so that the two root
-//  forms can be compared from ONE binary with identical code layout.
+//  Is the partitioned root in use? On unless JIT_NO_ROOT_TABLE is set (any
+//  value). Read once, consulted when a tree receives its first entry.
 static bool rootTableEnabled()
 {
   static const bool on = std::getenv("JIT_NO_ROOT_TABLE") == nullptr;
@@ -584,17 +570,13 @@ CodeTree::FnTableStruct::FnTableStruct()
 /**
  * Slot for symbol @b f, growing the table to cover it.
  *
- * Growth doubles, so a signature that is discovered in increasing symbol
- * order costs amortised O(1) per new symbol rather than a reallocation each.
- * The table is 8 bytes per symbol number up to the largest one inserted:
- * 800 kB for a 100,000-symbol problem, per tree.
+ * Growth doubles; the table is 8 bytes per symbol number up to the largest one
+ * inserted.
  *
- * Growing moves the storage, which invalidates any CodeOp** previously taken
- * from it. That is safe because the only such pointer is the one returned
- * here, and incorporate() stores through it before anything else can grow the
- * table. The mirror fields are refreshed before returning, so machine code
- * that loads them afterwards sees the new storage; no compiled code holds the
- * old address, because the dispatch stub re-reads tabData on every lookup.
+ * Growing moves the storage. That is safe: the only CodeOp** taken from it is
+ * the one returned here, which incorporate() stores through before anything
+ * else can grow the table, and the dispatch stub re-reads the mirror fields,
+ * refreshed here, on every lookup.
  */
 CodeTree::CodeOp*& CodeTree::FnTableStruct::slot(unsigned f)
 {
@@ -749,16 +731,11 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::execute()
   }
 }
 
-//  Hand the JIT's parked backtrack entries to the interpreter.
-//
-//  The two engines share the entry shape - {tp, CodeOp*}, i.e. BTPoint - so
-//  this is a copy with no translation, and it is also why forgetting to call
-//  it fails SILENTLY rather than crashing: there is nothing to validate, so
-//  the entries are simply never read.
-//
-//  Reached only from the soft-budget path. A retrieval refused entry to JIT
-//  code mid-match still owns live entries in the JIT buffer (in the
-//  JitExecContext), and the interpreter it falls back to reads btStack.
+//  Hand the JIT's live backtrack entries to the interpreter. Both engines use
+//  {tp, CodeOp*} (BTPoint), so this is a plain copy. Used by the soft-budget
+//  path: a retrieval refused entry to JIT code mid-match still has entries in
+//  the JIT buffer, and the interpreter reads btStack. Without this they would
+//  be silently lost.
 template<bool removing, bool checkRange, bool higherOrder>
 void CodeTree::Matcher<removing, checkRange, higherOrder>::handBacktrackStateToInterpreter()
 {
@@ -777,10 +754,8 @@ void CodeTree::Matcher<removing, checkRange, higherOrder>::handBacktrackStateToI
 
 //  ---- The JIT context's lifecycle (see Matcher::_jitCtx) ------------------
 //
-//  createJitCtx and bindJitCtx are COLD - once per matcher object, and once
-//  per (matcher, JIT instance) pair - so they are kept out of line, away from
-//  executeMachineCode's hot path. refreshJitCtx runs once per init(), which
-//  for a TermMatcher is once per retrieval, so it stays small.
+//  createJitCtx (once per matcher) and bindJitCtx (once per matcher and JIT
+//  instance) are cold and out of line. refreshJitCtx runs once per init().
 
 template<bool removing, bool checkRange, bool higherOrder>
 __attribute__((noinline)) void CodeTree::Matcher<removing, checkRange, higherOrder>::createJitCtx()
@@ -836,27 +811,20 @@ void CodeTree::Matcher<removing, checkRange, higherOrder>::releaseJitCtx()
   _jitCtxSerial = 0;
 }
 
-//  The hard-code-budget exception, out of line and cold. Built inline, the
-//  exception object put a stack temporary into executeMachineCode, and with it
-//  the -fstack-protector canary load and check (Debian's GCC enables
-//  -fstack-protector-strong by default) on EVERY call, not just this one.
+//  The hard-code-budget exception, out of line and cold: inline, the exception
+//  object's stack temporary gives executeMachineCode a stack-protector check
+//  on every call.
 __attribute__((noinline, cold)) static void throwJitHardBudget()
 {
   MEMORY_LIMIT_EXCEEDED;
 }
 
 //  ---- executeMachineCode's cold exits to the interpreter ------------------
-//
-//  Both are out of line so that executeMachineCode's hot path carries none of
-//  their code. Neither is reached on a JIT call.
 
-//  The matcher's ft as the interpreter needs it. On the JIT path the matcher's
-//  ft is NOT kept up to date: the trampoline's total-fail handler can move to
-//  the next query literal inside one call, and only the context (ftData,
-//  curLInfo) follows it. Every JIT call reads curLInfo back, so the literal is
-//  known; this recomputes ft from it exactly as prepareLiteral would. On a
-//  retrieval the interpreter ran from the start it is idempotent: the
-//  interpreter's own prepareLiteral set ft to the same linfos[curLInfo].ft.
+//  The JIT path does not keep the matcher's ft current (the total-fail handler
+//  can move to the next literal inside one call), so rebuild it from curLInfo,
+//  as prepareLiteral would, before interpreting. A no-op if the interpreter ran
+//  the retrieval from the start.
 template<bool removing, bool checkRange, bool higherOrder>
 __attribute__((noinline, cold)) bool CodeTree::Matcher<removing, checkRange, higherOrder>::interpretAfterJit()
 {
@@ -884,38 +852,26 @@ __attribute__((noinline, cold)) bool CodeTree::Matcher<removing, checkRange, hig
         bctx->btCursor = bctx->btBase;
       } else if (bctx->btCursor != bctx->btBase) {
         CopyPatchJit::recordBudgetStopLive();
-        if (CopyPatchJit::budgetFixOn()) { handBacktrackStateToInterpreter(); }
+        handBacktrackStateToInterpreter();
       }
     }
   }
   return interpretAfterJit();
 }
 
-//  The wrapper around every JIT retrieval (cost analysis 45.10: ~101
-//  instructions per call before the lean rewrite, ~72 after it; 46.14 for
-//  this version). The per-call path writes only what a call needs: on a fresh
-//  retrieval the start state, on a resumed one nothing but the entry code
-//  address and the call's target. Everything that changes per init() or per
-//  JIT instance is in refreshJitCtx / bindJitCtx, and the backtrack buffer is
-//  never copied in or out (see Matcher::_jitCtx).
+//  The wrapper around every JIT retrieval. A call writes only the start state
+//  on a fresh retrieval, and on a resumed one only the entry code address and
+//  the target; per-init() and per-instance state is in refreshJitCtx /
+//  bindJitCtx, and the backtrack buffer is never copied (see Matcher::_jitCtx).
 //
-//  What a call reads back is only what C++ uses: curLInfo (recordMatch,
-//  the next literal), matched, and op on a match (the caller reads the
-//  matched op). NOT read back:
-//   - tp: nothing in C++ reads the matcher's tp after a JIT call; the
-//     interpreter, if it takes over, restores tp from backtrack entries
-//     (backtrack()) or prepareLiteral.
-//   - ft: kept in the context only (ftData, stored by the trampoline's exit);
-//     interpretAfterJit rebuilds the matcher's ft if the interpreter takes
-//     over.
-//   - op on a failed call: the retrieval is over, and finished(), matched()
-//     and success() test _matched before op. Before this version a failed
-//     resumed call left op null.
+//  It reads back only curLInfo, matched, and op on a match. Not tp (the
+//  interpreter restores it from backtrack entries or prepareLiteral), not ft
+//  (interpretAfterJit rebuilds it), and not op on a failure (finished(),
+//  matched() and success() test _matched first).
 template<bool removing, bool checkRange, bool higherOrder>
 bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
 {
   if constexpr (removing || checkRange) { return execute(); }
-  // if (!tree->_clauseCodeTree) { return execute(); }
   if (tree->isEmpty()) { CopyPatchJit::recordEmptyTree(); return false; }
   switch (CopyPatchJit::JIT_MODE) {
     case CopyPatchJit::JitMode::Off:        return execute();
@@ -925,17 +881,10 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
   }
   if (CopyPatchJit::outOfBudget()) { return jitBudgetStop(); }
 
-  //  SAFE POINT. Drain before any JIT code runs: a queued block still has its
-  //  no-alt compiled form, whose fail path backtracks instead of trying the
-  //  alternative that was just added, so executing it would DROP A MATCH. The
-  //  interpreter is unaffected either way (execute() reads op->alternative()
-  //  straight from the CodeOp).
-  //
-  //  Returning early above leaves the queue intact, which is safe for the same
-  //  reason: the interpreter does not need it.
-  //
-  //  The emptiness test is inline: the queue is almost always empty, and
-  //  calling drainReemitQueue just to find that out was a call per retrieval.
+  //  Drain before any JIT code runs: a queued block's compiled fail path does
+  //  not yet try its new alternative, so running it would drop a match. The
+  //  interpreter reads alternatives from the CodeOps and does not need this.
+  //  The emptiness test is inline because the queue is almost always empty.
   if (!tree->_reemitQueue.isEmpty()) { tree->drainReemitQueue(); }
 
   // Lazy compilation: compile entry block on first encounter
@@ -1226,27 +1175,16 @@ template struct CodeTree::Matcher<false, false, true>;
 CodeTree::CodeTree()
 : _onCodeOpDestroying(0), _curTimeStamp(0), _maxVarCnt(1), _entryPoint(0), _root(0), _entryOp(0), _cpJit(new CopyPatchJit())
 {
-  // Cap emitted code at a quarter of Vampire's memory limit (-m, in MB).
-  // JIT slabs come straight from mmap and are invisible to the allocator's
-  // own accounting, so without this a pathological code tree can emit
-  // multiple GB and drive the process into the limit. Beyond the cap the
-  // tree simply runs interpreted - see CopyPatchJit::outOfBudget.
+  //  Cap emitted code at a quarter of -m (MB): JIT slabs come from mmap,
+  //  outside the allocator's accounting. Past the cap the tree runs
+  //  interpreted (CopyPatchJit::outOfBudget). The budget is process-wide.
   size_t limitMB = env.options ? env.options->memoryLimit() : 0;
   if (limitMB) {
     size_t budget = (limitMB << 20) / 4;
-    // Never budget past the reserved exec region. Two reasons, the second one
-    // being the important one:
-    //   1. code emitted beyond the region lands in fallback mappings that
-    //      jmp rel32 may not reach, leaving those sites unbound, and
-    //   2. slabs carved from the region need no *additional* mapping, so as
-    //      long as total emission stays inside it the JIT's virtual footprint
-    //      is exactly EXEC_REGION_SIZE - flat, no matter how much code is
-    //      emitted or how many trees exist. Vampire's -m check measures
-    //      VIRTUAL size, so that flatness is what stops the JIT eating the
-    //      memory budget before the prover has done any work.
+    //  Never past the exec region: inside it the JIT's virtual footprint (which
+    //  -m measures) stays at EXEC_REGION_SIZE, and code beyond it goes to
+    //  fallback mappings that jmp rel32 may not reach.
     if (budget > CopyPatchJit::EXEC_REGION_SIZE) { budget = CopyPatchJit::EXEC_REGION_SIZE; }
-    // Process-wide, not per tree: the limit being protected is the process's,
-    // so N indexes must share one budget rather than get N of them.
     CopyPatchJit::setCodeBudget(budget);
   }
 }
@@ -1551,7 +1489,6 @@ void CodeTree::incorporate(CodeStack& code)
   bool tailIsAlternative = false;
   size_t matchedCnt;
   ILStruct* lastMatchedILS=0;
-  // SearchStruct* modifiedSearchStruct = nullptr;  // Bug 6: track SearchStruct modified by insertion
 
   {
     //  structureEntry(), not getEntryPoint(): a drained partitioned root is
@@ -1572,7 +1509,6 @@ void CodeTree::incorporate(CodeStack& code)
               tailTarget = toPtr;
               tailIsAlternative = false;
               tailOwner = &ss->landingOp;
-              // modifiedSearchStruct = ss;   // track which struct gained a new target slot
               matchedCnt = i;
               goto matching_done;
             }
@@ -1676,11 +1612,6 @@ matching_done:
     }
   }
 
-  // if (modifiedSearchStruct && modifiedSearchStruct->landingOp._mcode) {
-  //   // SearchStruct was already compiled but its target list changed, meaning we
-  //   // have to re-emit so the compiled binary search picks up the new slot.
-  //   jitSearchStruct(modifiedSearchStruct);
-  // }
   // Binary-patch the owner's embedded alternative immediate so pushAlt/jmpAlt pick up the new block
   if (tailIsAlternative) {
     CodeOp* owner = reinterpret_cast<CodeOp*>(reinterpret_cast<char*>(tailTarget) - offsetof(CodeOp, _alternative));
@@ -1788,11 +1719,6 @@ void CodeTree::compressCheckOps(CodeOp* chainStart)
 }
 
 //////////// removal //////////////
-static bool backptrEnabled()
-{
-  static const bool on = std::getenv("JIT_NO_BACKPTR") == nullptr;
-  return on;
-}
 
 void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp* removedOp)
 {
@@ -1805,9 +1731,8 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
   ASS(firstsInBlocks->isNonEmpty());
   CodeOp* firstOp=firstsInBlocks->pop();
   for(;;) {
-    //  PHASE 1 verification state. Re-set on every iteration: the map entry for
-    //  whichever key the scan below will use must be read BEFORE dropReferrer
-    //  deletes it.
+    //  For the referrer-map tripwire below. Read before dropReferrer deletes
+    //  the entry.
     CodeOp* mappedReferrer = nullptr;
     bool hadMapping = false;
 
@@ -1847,11 +1772,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     // Free the JIT code for this block before deallocation
     freeJitBlock(cb);
 
-    //  Read the map for firstOp, then drop it. The comparison happens after the
-    //  scan below, by which point this key no longer exists.
-    if (backptrEnabled()) {
-      hadMapping = _blockReferrer.find(firstOp, mappedReferrer);
-    }
+    hadMapping = _blockReferrer.find(firstOp, mappedReferrer);
     dropReferrer(firstOp);
 
     if(_clauseCodeTree) {
@@ -1896,23 +1817,12 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
 	      ASS( (ss->kind==SearchStruct::FN_STRUCT && alt->isCheckFun()) ||
 	      (ss->kind==SearchStruct::FN_TABLE && alt->isCheckFun()) ||
 	      (ss->kind==SearchStruct::GROUND_TERM_STRUCT && alt->isCheckGroundTerm()) );
-        // if (ss->landingOp._mcode) { jitSearchStruct(ss); }  // Re-emit: target pointer changed
         return;
       }
       if(ss->kind==SearchStruct::FN_TABLE) {
-        //  ROOT TABLE: a partition just emptied and its slot is null again.
-        //
-        //  Two differences from the searched kinds below. The table is never
-        //  destroyed when it runs dry - it is the root, there is nothing above
-        //  it to splice an alternative into, and a tree that drains and
-        //  refills should not rebuild it - so this always returns. And "is
-        //  anything left" is the live count, not a scan: the table is as long
-        //  as the largest symbol number ever inserted, and walking it on
-        //  every emptied partition would cost more than the removal itself.
-        //
-        //  refreshEntryOp() reads the same count on the way out, so the tree
-        //  reports empty exactly when the last partition goes and no untyped
-        //  alternative remains.
+        //  Root table: a partition just emptied. Unlike the searched kinds the
+        //  table is never destroyed (it is the root), and what is left is the
+        //  live count, not a scan. refreshEntryOp() reads the same count.
         ASS_EQ(ss,_root);
         ASS(firstsInBlocks->isEmpty());
         ASS_G(ss->live,0);
@@ -1922,7 +1832,6 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
       for(size_t i=0; i<ss->length(); i++) {
         if(ss->targets[i]!=0) {
           //the SearchStruct still contains something, so we won't delete it
-          // if (ss->landingOp._mcode) { jitSearchStruct(ss); }  // Re-emit: target slot nulled
           return;
         }
       }
@@ -1930,9 +1839,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
       //if we're at this point, the SEARCH_STRUCT will be deleted
       firstOp=&ss->landingOp;
       alt=ss->landingOp.alternative();
-      //  firstOp is now the landingOp, so the scan below looks for whoever
-      //  points at IT. Re-read the map for the new key, then drop it - this
-      //  overwrites the capture taken above, which is correct.
+      //  The scan below now looks for whoever points at the landingOp.
       hadMapping = _blockReferrer.find(firstOp, mappedReferrer);
       dropReferrer(&ss->landingOp);
       freeJitSearchStruct(ss);
@@ -1960,16 +1867,11 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     }
     pointingOp=prevOp;
 
-    //  PHASE 1: the map must agree with the scan it is meant to replace.
-    //  backptr_mismatch must stay 0. Remove this block, and the scan above,
-    //  only once that has held on the gates and a sweep.
-    {
-      if (backptrEnabled()) {
-        CopyPatchJit::recordBackptrCheck();
-        if (!hadMapping || mappedReferrer != pointingOp) {
-          CopyPatchJit::recordBackptrMismatch();
-        }
-      }
+    //  TRIPWIRE: the referrer map must agree with the scan (backptr_mismatch
+    //  must stay 0).
+    CopyPatchJit::recordBackptrCheck();
+    if (!hadMapping || mappedReferrer != pointingOp) {
+      CopyPatchJit::recordBackptrMismatch();
     }
 
     pointingOp->setAlternative(alt);
@@ -2014,19 +1916,14 @@ void* CodeTree::lazyCompileBlock(CodeOp* firstOp)
 {
   if (!firstOp || firstOp->_mcode) return firstOp ? firstOp->_mcode : nullptr;
 
-  // Compile on first encounter, LLVM-style lazy compilation, inspiration from https://llvm.org/docs/tutorial/BuildingAJIT3.html
-  // The stencil stub detected null _mcode and called this
-  // We compile the block now and the next time the stub dereferences _mcode it will find the compiled code and jump directly
+  // Compile on first use, as in LLVM's lazy JIT (https://llvm.org/docs/tutorial/BuildingAJIT3.html):
+  // called when JIT code finds a null _mcode, which is set from here on.
   if (firstOp->isSearchStruct()) {
-    //  SearchStruct landing stubs are 16 bytes and emitted once for the SS's
-    //  whole lifetime, so there is nothing to gain by deferring them.
     jitSearchStruct(firstOp->getSearchStruct());
     return firstOp->_mcode;
   }
 
-
   jitBlock(firstOpToCodeBlock(firstOp));
-
 
   return firstOp->_mcode;
 }
@@ -2046,8 +1943,7 @@ void CodeTree::jitSearchStruct(SearchStruct* ss)
 void CodeTree::freeJitBlock(CodeBlock* block)
 {
   if (!block || block->length() == 0) return;
-  //  NOT (*block)[0]._mcode: the out-of-line patch path can have repointed it
-  //  at a standalone copy, in which case that frees the copy and leaks the block.
+  //  Not (*block)[0]._mcode, which may point at an out-of-line copy.
   void* base = CopyPatchJit::blockBase(&(*block)[0]);
   if (base) {
     _cpJit->freeCode(base);
@@ -2069,15 +1965,13 @@ void CodeTree::freeJitSearchStruct(SearchStruct* ss)
 
 void CodeTree::patchAlternative(CodeOp* op)
 {
-  //  Only the no-alt tagged form is divertible. Everything else has real ALT
-  //  holes and must go through the ordinary immediate rewrite, which is also
-  //  what unbinds a bound jmpAlt site.
+  //  A no-alt op is queued for re-emission when it can be; everything else
+  //  gets the immediate rewrite, which also unbinds a bound jmpAlt site.
   if (queueForReemit(op)) return;
   _cpJit->patchAlternative(op);
 }
 void CodeTree::setReferrer(CodeOp* key, CodeOp* referrer)
 {
-  if (!backptrEnabled()) return;
   ASS(key);
   ASS(referrer);
   _blockReferrer.set(key, referrer);
@@ -2087,20 +1981,17 @@ void CodeTree::setReferrer(CodeOp* key, CodeOp* referrer)
 
 void CodeTree::dropReferrer(CodeOp* key)
 {
-  if (!backptrEnabled()) return;
   if (_blockReferrer.remove(key)) {
     CopyPatchJit::recordBackptrRemove();
   }
 }
 
 /**
- * Queue op's whole block for re-emission instead of hanging an out-of-line
- * trampoline off it. Returns true iff the caller should skip the out-of-line
- * patch entirely.
+ * Queue op's whole block for re-emission instead of patching an out-of-line
+ * copy in. Returns true iff the caller should skip the patch.
  */
 bool CodeTree::queueForReemit(CodeOp* op)
 {
-  if (!CopyPatchJit::reemitOn()) return false;
   if (!op->_mcode) return false;   // never compiled
   if (op->isSearchStruct()) return false;
   if (!op->alternative()) return false;   // still null: nothing to do
@@ -2113,20 +2004,18 @@ bool CodeTree::queueForReemit(CodeOp* op)
   }
 
   CodeOp* head = op - idx;
-  //  The head must be a block head we have a recorded base for, or we cannot
-  //  free the old allocation and must not move it.
+  //  Without a recorded base the old allocation cannot be freed, so do not move it.
   if (!CopyPatchJit::blockBase(head)) {
     CopyPatchJit::noteReemitFallback();
     return false;
   }
-  //  Too large to be worth re-emitting. the cost is linear in block
-  //  ops, the benefit is not. Fall back to the out-of-line patch.
-  if (firstOpToCodeBlock(head)->length() > CopyPatchJit::reemitBlockOpCap()) {
+  //  Re-emission costs time linear in the block's length; large blocks get the
+  //  out-of-line patch.
+  if (firstOpToCodeBlock(head)->length() > CopyPatchJit::REEMIT_MAX_OPS) {
     CopyPatchJit::noteReemitTooBig();
     return false;
   }
-  //  Dedupe: ops are patched repeatedly and one re-emission fixes every op in the
-  //  block at once.
+  //  One re-emission fixes every op in the block.
   for (size_t i = 0; i < _reemitQueue.size(); i++) {
     if (_reemitQueue[i] == head) return true;
   }
@@ -2137,13 +2026,9 @@ bool CodeTree::queueForReemit(CodeOp* op)
 
 /**
  * Re-emit every queued block, then unbind whatever pointed at it, then free the
- * old allocations.
- *
- * WHY THE ORDER. Re-emit before freeing, because freeExec pushes onto the
- * size-class free lists and allocExec pops from them - freeing first would hand
- * the same addresses straight back. Unbind after re-emitting, because a
- * referrer that is ITSELF in the queue comes back with fresh INITIAL-form sites
- * and needs no unbinding, and patchAlternative on such a site is idempotent.
+ * old allocations. Freeing first would hand the same addresses straight back to
+ * the re-emission; unbinding after re-emitting is harmless for a referrer that
+ * was itself re-emitted (its sites are already in initial form).
  */
 void CodeTree::drainReemitQueue()
 {
@@ -2153,8 +2038,7 @@ void CodeTree::drainReemitQueue()
   static Stack<CodeOp*> done;
   oldBases.reset(); done.reset();
 
-  //  Phase 1: re-emit. Each block now takes the FULL variant for any op that
-  //  has an alternative, so the trampoline never gets created.
+  //  Phase 1: re-emit; ops that now have an alternative take the hasAlt variant.
   for (size_t i = 0; i < _reemitQueue.size(); i++) {
     CodeOp* head = _reemitQueue[i];
     void* oldBase = CopyPatchJit::blockBase(head);
@@ -2166,10 +2050,8 @@ void CodeTree::drainReemitQueue()
     CopyPatchJit::noteReemitBlock(cb->length());
   }
 
-  //  Phase 2: unbind the one referrer of each moved block. The immediate it
-  //  holds is a CodeOp* and has not changed; what must be undone is any
-  //  jmp-rel32 binding to the old address, which is exactly what
-  //  patchAlternative's unbind branch does.
+  //  Phase 2: unbind the one referrer of each moved block: its immediate (a
+  //  CodeOp*) is unchanged, but a bound jmp rel32 still targets the old code.
   for (size_t i = 0; i < done.size(); i++) {
     CodeOp* referrer = nullptr;
     if (!_blockReferrer.find(done[i], referrer) || !referrer) {
@@ -2178,8 +2060,8 @@ void CodeTree::drainReemitQueue()
       CopyPatchJit::noteReemitNoReferrer();
       continue;
     }
-    //  A SearchStruct referrer needs nothing: emitSsDispatchTail loads the
-    //  target's _mcode at runtime
+    //  A SearchStruct referrer needs nothing: the dispatch stub loads the
+    //  target's _mcode at runtime.
     if (referrer->isSearchStruct()) continue;
     _cpJit->patchAlternative(referrer);
   }

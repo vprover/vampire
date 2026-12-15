@@ -158,25 +158,19 @@ private:
   Recycled<typename TermCodeTree<higherOrder, Data>::TermMatcher> _matcher;
 };
 
-//  Root pre-filter switch. JIT_NO_PREFILTER set to ANY value (empty included)
-//  turns the pre-filter off, so both forms can be timed from ONE binary with
-//  identical code layout - the JIT_NO_ROOT_TABLE convention. Read once during
-//  static initialisation, so a query pays one load and no init guard.
+//  Root pre-filter, on unless JIT_NO_PREFILTER is set (any value, empty
+//  included). Read at static initialisation, so a query pays one load.
 static const bool rootPrefilterOn = std::getenv("JIT_NO_PREFILTER") == nullptr;
 
 /**
- * ROOT PRE-FILTER. True iff @b t certainly has no generalisation in @b ct,
+ * Root pre-filter. True iff @b t certainly has no generalisation in @b ct,
  * decided from its head symbol alone: the root table has no partition for it
- * and there is no untyped root alternative (a stored variable). The caller
- * then answers "nothing" without building the iterator, the matcher, the flat
- * term or the JIT entry, all of which a skipped query would have built only
- * for the root dispatch to fail on its first entry.
+ * and there is no untyped root alternative. The caller then answers "nothing"
+ * without building the iterator, matcher and flat term.
  *
- * Exact, not a heuristic: rootMayMatch makes the test the root dispatch makes
- * (SearchStruct::tableLookup on the flat term's first entry), on the same
- * symbol number. With the legacy root (JIT_NO_ROOT_TABLE) it is always true
- * on a non-empty tree, so nothing is skipped. Debug builds still run the
- * matcher on every skipped query and assert that it finds nothing.
+ * Exact: rootMayMatch makes the same test as the root dispatch. With the
+ * legacy root (JIT_NO_ROOT_TABLE) nothing is skipped. Debug builds still run
+ * the matcher on every skipped query and assert that it finds nothing.
  */
 template<bool higherOrder, class Data>
 static inline bool rootPrefilterSkips(TermCodeTree<higherOrder, Data>& ct, TermList t)

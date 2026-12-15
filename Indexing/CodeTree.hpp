@@ -256,14 +256,12 @@ public:
     void* _mcode = nullptr;
 
     /**
-     * Offsets (from _mcode) to the 8-byte immediates in the JIT code
-     * that hold the alternative CodeOp pointer.  Each jmpAlt/pushAlt
-     * call site embeds the alternative as `mov reg, <imm64>`; when the
-     * alternative changes, patchAlternative() writes the new value at
-     * these offsets-no recompilation needed.
-     *
-     * Max 4 sites per op (CHECK_VAR has 2 jmpAlt + 2 pushAlt).
-     * ALT_PATCH_NONE means the slot is unused.
+     * Offsets (from _mcode) of the 8-byte immediates holding the alternative
+     * CodeOp* at each jmpAlt/pushAlt site (`movabs reg, imm64`), so
+     * patchAlternative() can rewrite them in place. At most 4 sites per op
+     * (CHECK_VAR: 2 jmpAlt + 2 pushAlt); ALT_PATCH_NONE marks an unused slot.
+     * An op emitted without alternative sites uses the slots differently (see
+     * ALT_NOALT_TAG in CopyPatchJit.cpp).
      */
     static constexpr uint16_t ALT_PATCH_NONE = 0xFFFF;
     uint16_t _altPatchOfs[4] = {ALT_PATCH_NONE, ALT_PATCH_NONE, ALT_PATCH_NONE, ALT_PATCH_NONE};
@@ -520,25 +518,18 @@ public:
     static constexpr size_t JIT_BT_INIT_CAP = 4096;
 
     /**
-     * The JIT's execution context - and the ONLY copy of the JIT's own state.
-     *
-     * Three lifetimes, three places, so that the per-call path writes only
-     * what changes per call:
-     *  - per JIT instance (handler and stub addresses): bindJitCtx, run when
-     *    _jitCtxSerial differs from the tree's CopyPatchJit::serial(), i.e.
-     *    after the matcher moves to another tree or that tree's JIT was
-     *    (re)initialised;
+     * The JIT's execution context, the only copy of the JIT's own state. Its
+     * fields are written at three rates:
+     *  - per JIT instance (handler and stub addresses): bindJitCtx, when
+     *    _jitCtxSerial differs from the tree's CopyPatchJit::serial();
      *  - per init() (linfos, linfoCnt, codeTree, bindings): refreshJitCtx, on
      *    the first executeMachineCode after init() sets _jitCtxDirty;
-     *  - per call: entryMcode, the call's target, and on a fresh retrieval
-     *    only, ftData, tp and curLInfo - inline in executeMachineCode. A
-     *    resumed call writes nothing else: the trampoline leaves ftData and
-     *    curLInfo in the context as the JIT last had them, and reads tp and
-     *    op only from the backtrack entries it pops.
-     * The backtrack buffer (btBase / btCursor / btEnd) lives in the context
-     * alone: the JIT reads and writes it there, and the C++ side reads it from
-     * there, so nothing is copied in or out on a call. Allocated on first JIT
-     * entry; kept across Recycled reuses; freed by releaseJitCtx.
+     *  - per call: entryMcode and the target, plus ftData, tp and curLInfo on
+     *    a fresh retrieval only. A resumed call continues from the context as
+     *    the JIT left it.
+     * The backtrack buffer (btBase / btCursor / btEnd) lives only here, so
+     * nothing is copied in or out on a call. Allocated on first JIT entry,
+     * kept across Recycled reuses, freed by releaseJitCtx.
      *
      * void* because JitExecContext is an incomplete type in this header.
      */
@@ -575,13 +566,10 @@ public:
   /**
    * True iff the tree stores nothing.
    *
-   * ONE LOAD, in both root forms. This and getEntryPoint() run on every
-   * retrieval - executeMachineCode, TermMatcher::init, the index wrappers'
-   * emptiness tests - and executeMachineCode alone is entered ~10M times on
-   * LCL365-1, so each extra instruction here is ~0.17% of that run. They read
-   * _entryOp, which incorporate() and optimizeMemoryAfterRemoval() recompute
-   * on every exit (see refreshEntryOp). The debug build checks the cache
-   * against the full computation on every call.
+   * One load in both root forms: this and getEntryPoint() run on every
+   * retrieval. They read _entryOp, which incorporate() and
+   * optimizeMemoryAfterRemoval() recompute on every exit (see
+   * refreshEntryOp); debug builds check it against computeEntryOp().
    */
   inline bool isEmpty() const
   {
@@ -742,41 +730,25 @@ public:
   CodeBlock* _entryPoint;
 
   /**
-   * PARTITIONED ROOT. One sub-tree per head symbol, selected by direct index.
+   * Partitioned root: a table indexed by head symbol. _root->targets[f] is the
+   * head of the block chain for everything whose first op is CHECK_FUN f (the
+   * function symbol in a TermCodeTree, the literal header in a
+   * ClauseCodeTree). Root ops that are not CHECK_FUN (a variable-rooted term,
+   * the empty clause's SUCCESS) hang off _root->landingOp.alternative().
    *
-   * WHAT. Instead of a root block whose alternatives chain (and, past five of
-   * them, a binary-searched SearchStruct) has to be walked to find the block
-   * for the query's head symbol, the root IS a table: _root->targets[f] is the
-   * head of the block chain for everything whose first op is CHECK_FUN f. f is
-   * the function symbol for a TermCodeTree and the literal header (predicate
-   * and polarity) for a ClauseCodeTree. Root ops that are not CHECK_FUN - a
-   * variable-rooted term, the empty clause's SUCCESS - hang off
-   * _root->landingOp.alternative() exactly as they would off any SearchStruct.
+   * It is a SearchStruct kind, so every walker already handles it as a
+   * SEARCH_STRUCT op. FN_TABLE-specific code: getTargetOpPtr, doSearchStruct,
+   * the emptiness test in removal, and the JIT's root dispatch stub.
    *
-   * WHY IT IS A SearchStruct KIND AND NOT A NEW MECHANISM. The root is then an
-   * ordinary SEARCH_STRUCT op, and every walker in the tree - the interpreter,
-   * the removing matcher and its firstsInBlocks stack, incorporate(),
-   * optimizeMemoryAfterRemoval(), the destructor, ClauseCodeTree::matchCode -
-   * already handles those through getTargetOp/getTargetOpPtr. The only things
-   * that had to learn about FN_TABLE are getTargetOpPtr (insertion and
-   * removal), the interpreter's doSearchStruct (retrieval - getTargetOp itself
-   * is kept as committed, see there), the "is this SearchStruct now empty"
-   * test in removal, and the JIT's choice of dispatch stub.
+   * Each partition is the chain the legacy root (_entryPoint) would build for
+   * that symbol, in the same order. The one difference: with both variable-
+   * and function-rooted entries, the table tries the function partition
+   * first, where the legacy chain keeps insertion order. Demodulation
+   * left-hand sides and clause literals are never variables, so neither index
+   * can observe this.
    *
-   * WHAT IT DOES NOT CHANGE. Each partition is the same block chain the
-   * legacy tree would have built for that symbol, in the same insertion
-   * order, so retrieval yields the same results in the same order. The one
-   * exception is a tree holding BOTH a variable-rooted entry and function-
-   * rooted ones: the legacy chain interleaves them in insertion order, the
-   * table always tries the function partition first. Demodulation left-hand
-   * sides and clause literals are never variables, so neither index can
-   * observe it - but it is the reason this is not claimed order-preserving
-   * unconditionally.
-   *
-   * LIFETIME. Created by the first incorporate() and destroyed with the tree;
-   * never freed on becoming empty, so a tree that drains and refills does not
-   * churn the table. Set JIT_NO_ROOT_TABLE in the environment to keep the
-   * legacy root - same binary, for A/B runs.
+   * Created by the first incorporate() and destroyed with the tree, never on
+   * becoming empty. JIT_NO_ROOT_TABLE (any value) selects the legacy root.
    */
   SearchStruct* _root;
 
@@ -804,8 +776,8 @@ public:
    */
   DHMap<CodeOp*, CodeOp*> _blockReferrer;
 
-  /** Copy-and-patch JIT engine: replaces the old per-block asmjit compilation.
-   *  Pointer because CopyPatchJit is an incomplete type in this header. */
+  /** Copy-and-patch JIT engine. Pointer because CopyPatchJit is an
+   *  incomplete type in this header. */
   CopyPatchJit* _cpJit;
 
   //////// lazy JIT compilation //////////

@@ -32,10 +32,9 @@ struct JitExecContext {
   FlatTerm::Entry* ftData;     // [rbp +  0]  -> r12
   size_t           tp;         // [rbp +  8]  -> r13
   TermList*        bindings;   // [rbp + 16]  -> r14
-  //  Backtrack stack entries are 16-byte {size_t tp, CodeOp* alt} pairs -
-  //  the same shape as the interpreter's BTPoint, so a suspended match can be
-  //  read by either engine. The pop path resolves alt->_mcode (and lazily
-  //  compiles it) rather than the push path.
+  //  Backtrack stack entries are 16-byte {size_t tp, CodeOp* alt} pairs, the
+  //  interpreter's BTPoint, so a suspended match can be read by either engine.
+  //  The pop path resolves alt->_mcode (compiling it if needed).
   void*            btCursor;   // [rbp + 24]  -> r15  (in/out)
   void*            btEnd;      // [rbp + 32]  -> rbx
   void*            btBase;     // [rbp + 40]  (underflow check)
@@ -63,7 +62,7 @@ struct JitExecContext {
   // PLT-style binding of jmpAlt sites
   void*            bindJmpAltFunc;    // [rbp + 160] (C helper: resolve target + patch site to jmp rel32)
   void*            bindJmpAltStub;    // [rbp + 168] (JIT stub called from initial-form jmpAlt sites)
-  size_t           btPops;            // [rbp + 176] (out: backtrack pops during this invocation)
+  size_t           btPops;            // [rbp + 176] (out: resumed backtrack pops; counter builds only)
 
   // Data-driven SearchStruct dispatch
   void*            ssLookupFunc;      // [rbp + 184] (C helper: binary search over ss values[]/targets[])
@@ -71,12 +70,7 @@ struct JitExecContext {
   uint8_t          bailout;           // [rbp + 200] out: hard code budget hit
   uint8_t          _pad2[7];          // alignment ([rbp + 201..207])
   void*            exitHandler;       // [rbp + 208] trampoline epilogue
-  //  Per-invocation accumulator for the block-entry weighted op count: every
-  //  compiled block HEAD adds its own length here, so one add per block entry
-  //  stands in for emitOpsExecInc's 13 bytes on every op. Drained into the
-  //  global counters by recordBlockOps after the trampoline returns, exactly
-  //  as btPops is. JIT_RATE_COUNTERS only.
-  size_t           blockOps;          // [rbp + 216] (out: sum of block lengths over entries)
+  size_t           blockOps;          // [rbp + 216] (out: block lengths summed over block-head entries; counter builds only)
 };
 
 static_assert(offsetof(JitExecContext, ftData)           ==  0, "");
@@ -116,15 +110,8 @@ struct StencilHole {
   enum Kind : uint8_t {
     ALT_PTR,         // 8 bytes: CodeOp* alternative (for jmpAlt; site head is bindable)
     ALT_PTR_PUSH,    // 8 bytes: CodeOp* alternative (for pushAlt)
-    FUNCTOR_IMM32,   // 4 bytes: functor/header number. Unused since CHECK_FUN
-                     //   moved to the fused compare below; kept so the older
-                     //   stencil can be reinstated without renumbering.
     //  4 bytes each: (functor << ENTRY_TAG_BITS) | FUN, and the same with
-    //  FUN_UNEXPANDED. Compared against the whole low 32 bits of a
-    //  FlatTerm::Entry in ONE instruction. Exactly equivalent to the old
-    //  extract-tag/compare + extract-functor/compare pair, because the tag is
-    //  Entry bits 0-2, _number is bits 3-31, and the old sequence already
-    //  discarded bits 32-63. See compileStencilCheckFun.
+    //  FUN_UNEXPANDED, compared with the low 32 bits of a FlatTerm::Entry.
     FUN_TAGGED_IMM32,
     FUN_UNEXP_TAGGED_IMM32,
     VAR_BYTE_OFS,    // 4 bytes: var * sizeof(TermList)  (multiple sites)
@@ -152,8 +139,8 @@ struct EmittedBlock {
   bool     dirty   = true;      // needs re-emission before next use
 };
 
-//  Process-wide code-budget counters. Declared here (rather than kept in the
-//  .cpp) so the hot predicates above can be inlined at their call sites.
+//  Process-wide code-budget counters. In the header so that
+//  CopyPatchJit::outOfBudget and budgetExhausted can be inlined.
 namespace JitBudget {
   extern size_t emittedTotal;   // bytes handed out by allocExec, process-wide
   extern size_t codeBudget;     // cap; see CopyPatchJit::setCodeBudget
@@ -176,11 +163,9 @@ public:
    *  has emitted its full code budget). Called from CodeTree. */
   static void recordBudgetStop();
   static void recordBudgetStopLive();
-  static bool budgetFixOn();
 
-  //  Prefetch of the pushed alternative's _mcode line at every backtrack push
-  //  Default on; JIT_NO_PREFETCH (any value) turns it off in the same binary.
-  //  Read once at startup.
+  //  Prefetch the pushed alternative at every backtrack push. JIT_NO_PREFETCH
+  //  (any value) turns it off. Read once at startup.
   static const bool s_prefetchOn;
   static bool prefetchOn() { return s_prefetchOn; }
 
@@ -197,16 +182,15 @@ public:
   static void recordBackptrMismatch();
   static void recordEmptyTree();
 
-  //  Partitioned root (CodeTree::_root). Structural and always on: they fire
-  //  on insertion, never per retrieval. The per-retrieval root counters
-  //  (root_stub_lookups/hits) are counted inside the dispatch stub itself,
-  //  behind JIT_RATE_COUNTERS.
+  //  Partitioned root (CodeTree::_root), counted on insertion. The
+  //  per-retrieval counters are in the dispatch stub (JIT_RATE_COUNTERS).
   static void recordRootTable();              // a tree built a root table
   static void recordRootGrow(size_t len);     // the table was reallocated to len slots
   static void recordRootLive(size_t live);    // a partition was added; live is the new count
 
-    //  Re-emission of a block whose op acquired an alternative late (JIT_REEMIT).
-  static bool     reemitOn();
+  //  Re-emission of a block whose op acquired an alternative after it was
+  //  compiled. Blocks longer than REEMIT_MAX_OPS get the out-of-line patch.
+  static constexpr size_t REEMIT_MAX_OPS = 64;
   static bool     isNoAltTagged(const CodeTree::CodeOp* op);
   static unsigned noAltOpIndex(const CodeTree::CodeOp* op);
   static unsigned altIndexUnknown();
@@ -214,15 +198,7 @@ public:
   static void     noteReemitFallback();
   static void     noteReemitNoReferrer();
   static void     noteReemitBlock(size_t bytes);
-  static size_t reemitBlockOpCap();
-  //  T2a residency probe: dead padding per emitted block, past the backtrack
-  //  stub where nothing jumps. JIT_PAD_BYTES (fixed) and JIT_PAD_PCT (share of
-  //  the block's own size) - 0 by default, so an unset environment is today's
-  //  behaviour. See the comment above padBytesFixed in the .cpp for why it
-  //  cannot live inside a stencil.
-  static size_t padBytesFixed();
-  static size_t padBytesPct();
-  static void   noteReemitTooBig();
+  static void     noteReemitTooBig();
 
   // Non-copyable
   CopyPatchJit(const CopyPatchJit&) = delete;
@@ -242,9 +218,6 @@ public:
   //  _mcode), or nullptr to resume from the backtrack buffer.
   typedef void (*TrampolineFunc)(JitExecContext*, void* target);
   TrampolineFunc trampoline() const { return _trampoline; }
-
-  void* backtrackHandler() const { return _backtrackHandler; }
-  void* successHandler()   const { return _successHandler; }
 
   void initContext(JitExecContext& ctx) const {
     ctx.backtrackHandler = _backtrackHandler;
@@ -273,46 +246,27 @@ public:
   uint64_t serial() const { return _serial; }
 
   //  ---- emitted-code budget --------------------------------------------
-  //  JIT slabs are mmap'd directly, so they are invisible to Vampire's own
-  //  -m accounting: without a cap, a pathological code tree can emit
-  //  multiple GB (11.3 GB observed on LCL651+1.001) and push the process
-  //  into the memory limit - where an exception thrown through JIT frames
-  //  (which carry no unwind info) crashes instead of unwinding.
-  //
-  //  Two thresholds, both against cumulative bytes handed out by allocExec:
-  //    soft (outOfBudget)     - checked at executeMachineCode entry. Refuses
-  //                             to ENTER JIT code, so no further compilation
-  //                             can be triggered from anywhere; the tree
-  //                             keeps working, interpreted, and the run
-  //                             continues normally.
-  //    hard (budgetExhausted) - checked inside the JIT-called helpers. Only
-  //                             reachable if a single match doubles the
-  //                             whole budget; sets ctx->bailout so that C++
+  //  JIT slabs are mmap'd directly, outside Vampire's -m accounting, and an
+  //  exception thrown through JIT frames (no unwind info) crashes. So the bytes
+  //  handed out by allocExec are capped, process-wide:
+  //    soft (outOfBudget)     - checked on entry to executeMachineCode. The
+  //                             tree stops entering JIT code and continues
+  //                             interpreted, so nothing more is compiled.
+  //    hard (budgetExhausted) - twice the soft cap, checked in the helpers JIT
+  //                             code calls. Sets ctx->bailout so that C++
   //                             (which has unwind info) can throw.
-  //  Set from CodeTree's constructor as a fraction of -m; the default below
-  //  applies when no limit is known.
-  //  Both the budget and the exec region are PROCESS-WIDE, not per instance.
-  //  Every CodeTree owns a CopyPatchJit, so per-instance state multiplied the
-  //  cost by the number of live indexes: two trees meant two 2 GiB
-  //  reservations (4 GiB of virtual charge before a single inference) and two
-  //  independent budgets, letting the process emit 2 x the intended cap.
-  //  Sharing them makes both quantities properties of the process, which is
-  //  the unit Vampire's -m limit actually applies to.
+  //  Set by CodeTree's constructor from -m; CODE_BUDGET_DEFAULT otherwise.
+  //  The budget and the exec region are per process because -m is.
   static constexpr size_t CODE_BUDGET_DEFAULT = size_t(1) << 30;   // 1 GiB
   static constexpr size_t EXEC_REGION_SIZE    = size_t(1) << 30;   // 1 GiB
   static void   setCodeBudget(size_t bytes);
   static size_t codeBudget()   { return JitBudget::codeBudget; }
   static size_t emittedTotal() { return JitBudget::emittedTotal; }
-  //  These two MUST stay inline and header-visible. executeMachineCode calls
-  //  outOfBudget() on every retrieval; with the definition in the .cpp it
-  //  becomes a cross-TU call that cannot be inlined, and that alone measured
-  //  ~3% of runtime on GRP767-1 (11.45 G -> 11.79 G cycles at unchanged
-  //  instruction count and cache misses).
+  //  Inline in the header: outOfBudget() runs on every retrieval.
   static bool   outOfBudget()     { return JitBudget::emittedTotal >= JitBudget::codeBudget; }
   static bool   budgetExhausted() { return JitBudget::emittedTotal >= 2 * JitBudget::codeBudget; }
-  void*  bailoutHandler()  const { return _bailoutHandler; }
   enum class JitMode : uint8_t { Off, ClauseOnly, TermOnly, Both };
-  
+
   static constexpr JitMode JIT_MODE =
   #if   defined(JIT_MODE_OFF)
         JitMode::Off;          // interpreter everywhere (JIT built but dormant)
@@ -323,7 +277,6 @@ public:
   #else
         JitMode::Both;
   #endif
-    static const char* jitModeName();
 
   static void expandBtBufferHelper(JitExecContext* ctx);
   static void expandEntryHelper(FlatTerm::Entry* entry);
@@ -391,16 +344,11 @@ private:
   std::vector<ExecSlab> _slabs;
   static constexpr size_t SLAB_SIZE = 4 * 1024 * 1024;  // 4 MB per slab (2 MB-multiple for THP)
 
-  // One large reserved RWX mapping (Linux): all slabs are carved from it so
-  // every pair of code addresses is within +-2 GB, guaranteeing that bound
-  // 'jmp rel32' sites can always reach their targets. MAP_NORESERVE: untouched
-  // pages cost nothing. Non-Linux/mmap-failure falls back to per-slab
-  // mappings; the binder then checks reachability per site and simply skips
-  // binding when out of range(correct, just unbound).
-  //  Region state lives in file-scope statics in CopyPatchJit.cpp; these
-  //  helpers just reach it. Not thread-safe: Vampire's portfolio mode forks
-  //  rather than threads, so there is never more than one prover per address
-  //  space. If that ever changes, these need a mutex.
+  //  One reserved RWX region (Linux) that every slab is carved from, so any two
+  //  code addresses are within rel32 range, which jmpAlt binding relies on.
+  //  Without it (non-Linux, mmap failure) slabs are mapped individually and the
+  //  binder checks reachability per site. The region state is file-scope in the
+  //  .cpp and not thread-safe; portfolio mode forks rather than threads.
   static void ensureExecRegion();
 
   ExecSlab* findSlab(void* ptr);
@@ -409,12 +357,10 @@ private:
   void  ensureSlabSpace(size_t size);
 
   bool _initialized = false;
-  //  [hasAlt][isHead][instruction]. The isHead dimension carries the
-  //  block-head counter INSIDE the stencil, which is why it is a variant
-  //  rather than a prologue prepended in emitBlock: _mcode stays the stencil
-  //  base, so _altPatchOfs[0..2] (stencil-relative, read as _mcode + ofs by
-  //  patchAlternative) and _altPatchOfs[3] (offset to the successor) remain
-  //  correct with no arithmetic anywhere. Compiled once at initialize().
+  //  [hasAlt][isHead][instruction]. The head variant carries the block-entry
+  //  counter (counter builds only) inside the stencil, so _mcode stays the
+  //  stencil base and _altPatchOfs stays stencil-relative. Compiled once at
+  //  initialize().
   Stencil _stencils[2][2][7];
 
   TrampolineFunc _trampoline = nullptr;
@@ -423,7 +369,6 @@ private:
   // Handler addresses within the trampoline
   void* _backtrackHandler  = nullptr;
   void* _successHandler    = nullptr;
-  void* _totalFailHandler  = nullptr;
 
   // Trampoline executable memory
   void* _trampolineBase = nullptr;
@@ -438,7 +383,6 @@ private:
   //  inline bounds check and indexed load. See compileRootDispatchStub.
   void* _rootDispatchStub = nullptr;
   void* _exitHandler = nullptr;   // trampoline's epilogue, target of the above
-  void* _bailoutHandler = nullptr;
 
   uint8_t* emitOutOfLineOp(CodeTree::CodeOp& op, uint8_t* successor);
 
