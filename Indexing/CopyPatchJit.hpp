@@ -178,6 +178,12 @@ public:
   static void recordBudgetStopLive();
   static bool budgetFixOn();
 
+  //  Prefetch of the pushed alternative's _mcode line at every backtrack push
+  //  Default on; JIT_NO_PREFETCH (any value) turns it off in the same binary.
+  //  Read once at startup.
+  static const bool s_prefetchOn;
+  static bool prefetchOn() { return s_prefetchOn; }
+
   //  Block-base bookkeeping. CodeOp::_mcode is NOT a reliable block base: the
   //  out-of-line patch path repoints a head's _mcode at a standalone copy.
   static void* blockBase(const void* firstOp);

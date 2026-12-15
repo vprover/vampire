@@ -326,6 +326,14 @@ static bool shortBranchesOn()
   return on;
 }
 
+//  Prefetch at every backtrack push
+//  The backtrack handler pops {tp, CodeOp*} and loads the CodeOp's _mcode to jump
+//  there; 
+//  A prefetch never faults and changes no state. Generated at JIT
+//  initialisation, so JIT_NO_PREFETCH (any value) gives the code without it
+//  from the SAME binary. JITSTATS prints prefetch=1|0.
+const bool CopyPatchJit::s_prefetchOn = std::getenv("JIT_NO_PREFETCH") == nullptr;
+
 //  sb(a) requests the short (rel8) form for the NEXT branch when the gate is
 //  on, and does nothing when it is off. The short-form request is an option
 //  the assembler consumes on the next emitted instruction, so setting it and
@@ -340,28 +348,13 @@ static inline Assembler& sb(Assembler& a)
 //  ---- T2a: the residency probe -------------------------------------------
 //
 //  Dead padding appended to every emitted block, PAST the backtrack stub, where
-//  nothing ever jumps. The point is to vary the image's SIZE while holding the
-//  search and the instruction count exactly constant, so that any cputime delta
-//  is residency cost and nothing else - cost analysis 37.6 attributes 82% of the
-//  deficit to outside the code tree and names no mechanism, and this prices the
-//  footprint half of that directly.
-//
-//  WHY PAST THE STUB, and not inside the head stencil variant. A stencil's
-//  trailing jump to its successor is ELIDED by findTrailingNextOfs when the
-//  successor immediately follows. Padding inside a stencil pushes the successor
-//  away, the elision stops firing, and every block gains an executed jump - so
-//  the instruction count moves and the experiment loses its only control. Past
-//  the stub, nothing notices: emitBlock's two stub expressions are
-//  `buf + totalSize - BT_STUB_SIZE`, so allocating totalSize + pad leaves them
-//  correct and the padding occupies [totalSize, totalSize + pad).
-//
+//  nothing ever jumps
 //  Filled with 0xCC (int3), not zeros, so that if control ever does reach it the
 //  process traps immediately instead of executing whatever zeros decode to.
 //
 //  JIT_PAD_BYTES=N   fixed N bytes per block
 //  JIT_PAD_PCT=N     N per cent of the block's own size, so 100 doubles the
 //                    image while leaving every instruction identical
-//  Both compose. Default 0, so an unset environment is today's behaviour.
 size_t CopyPatchJit::padBytesFixed()
 {
   static const size_t n = [] {
@@ -413,6 +406,8 @@ void CopyPatchJit::printJitStats(std::ostream& out)
       //  Which THP arm ran. Verifies the intent only (that the kernel actually
       //  backed the region with 2 MiB pages is AnonHugePages in smaps)
       << " thp=" << (std::getenv("JIT_NO_THP") ? 0 : 1)
+      //  Whether the push prefetch ran (JIT_NO_PREFETCH).
+      << " prefetch=" << (CopyPatchJit::prefetchOn() ? 1 : 0)
       << " bind_calls=" << s.bindCalls
       << " binds=" << s.binds
       << " unbinds=" << s.unbinds
@@ -893,20 +888,7 @@ static void emitOpsExecInc(Assembler& a)
 
 /*
  * emitAvarProbe - which of ASSIGN_VAR's two resident cases actually runs.
- *
- * WHY. ASSIGN_VAR is 96.2% of HWV057+1's 62 MB image at 89.0 bytes per op.
- * Of those bytes roughly 21 are the common tag dispatch, 36 the variable case
- * and 33 the function case - and exactly ONE case executes per entry, selected
- * by the query term's tag at ft[tp]. That tag is a property of the query, not
- * of the code tree, so the choice cannot be specialised at emission time. It
- * can be OUTLINED: keep the dispatch and the hot case in the straight-line
- * path and move the cold one away. At ~33 bytes that is ~22 MB off HWV057+1,
- * which is where cost analysis 38's deficit lives.
- *
- * But outlining the wrong case makes it worse, and nothing measured so far
- * says which is hot. ops_avar counts EMITTED ops, not executed paths. Hence
- * this probe.
- *
+
  * THROWAWAY. JIT_PATH_PROBE only, and deliberately NOT folded into
  * JIT_RATE_COUNTERS: ops_exec-based model work must not shift underneath the
  * density gate. A probe build must never be used for a byte or instruction
@@ -1776,6 +1758,11 @@ void CopyPatchJit::emitSsDispatchTail(void* asm_ptr)
   a.test(rax, rax);
   a.jz(dispatch);
   a.mov(rcx, rax);
+  //  The second push site (the first is emitPushAlt): the same prefetch of
+  //  the pushed alternative's _mcode line (see s_prefetchOn).
+  if (CopyPatchJit::prefetchOn()) {
+    a.prefetcht0(ptr(rcx, offsetof(CodeTree::CodeOp, _mcode)));
+  }
   a.cmp(r15, rbx);
   a.jb(doPush);
   a.call(qword_ptr(rbp, offsetof(JitExecContext, expandStub)));
@@ -2033,6 +2020,14 @@ void CopyPatchJit::emitPushAlt(void* asm_ptr, Stencil& s, size_t base, bool hasA
 
   a.test(rcx, rcx);
   a.jz(noPush);
+
+  //  Start loading the line the backtrack handler will read _mcode from when
+  //  it pops this entry (see s_prefetchOn). rcx is the immediate CodeOp*, so
+  //  the prefetch depends on nothing and costs one instruction; it is issued
+  //  before the capacity check so that even the expand path gets the lead.
+  if (CopyPatchJit::prefetchOn()) {
+    a.prefetcht0(ptr(rcx, offsetof(CodeTree::CodeOp, _mcode)));
+  }
 
   //  Push the CodeOp* itself, NOT its _mcode. Two reasons:
   //    1. the entry becomes interpretable by the interpreter as well as by
