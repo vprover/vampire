@@ -944,7 +944,7 @@ bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
 
 bool ClauseCodeTree::ClauseMatcher::compatible(ILStruct* bi, MatchInfo* bq, ILStruct* ni, MatchInfo* nq)
 {
-  if( lInfos[bq->liIndex].litIndex==lInfos[nq->liIndex].litIndex ||
+  if( ((lInfos[bq->liIndex].opposite || lInfos[nq->liIndex].opposite || (*lInfos[bq->liIndex].ft)[0].f%2==1 || (*lInfos[bq->liIndex].ft)[0].f%2!=(*lInfos[bq->liIndex].ft)[0].f%2) && lInfos[bq->liIndex].litIndex==lInfos[nq->liIndex].litIndex) ||
       (lInfos[bq->liIndex].opposite && lInfos[nq->liIndex].opposite) ) {
     return false;
   }
