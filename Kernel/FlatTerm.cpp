@@ -116,12 +116,12 @@ FlatTerm* FlatTerm::copy(const FlatTerm* ft)
 void FlatTerm::swapCommutativePredicateArguments()
 {
   // expand the top-level to get rid of unknown arguments
-  expand(_data);
+  expand(*_data);
 
   DEBUG_CODE(
   auto e = _data[0];
-  ASS(e.t.term()->isLiteral());
-  auto lit = static_cast<Literal*>(e.t.term());
+  ASS(e.term.term()->isLiteral());
+  auto lit = static_cast<Literal*>(e.term.term());
   ASS(lit->isEquality())
   );
 
@@ -152,28 +152,29 @@ void FlatTerm::swapCommutativePredicateArguments()
   ASS_EQ(secStart+secLen,_length);
 }
 
-void FlatTerm::expand(Entry* e)
+void FlatTerm::expand(Entry& e)
 {
+  auto ptr = &e;
   // last bit denotes whether expanded
-  if (e[0].expanded) {
+  if (ptr[0].expanded) {
     return;
   }
-  auto t = e[0].t.term();
+  auto t = ptr[0].term.term();
   size_t pos = 1;
 
   for (unsigned i = 0; i < t->arity(); i++) {
-    pushTerm</*mightBeLiteral=*/false>(e, pos, *t->nthArgument(i));
+    pushTerm</*mightBeLiteral=*/false>(ptr, pos, *t->nthArgument(i));
   }
 
   // If literal is equality, we add a type argument
   // to properly match with two variable equalities.
   // This has to be done also in the code tree.
   if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-    pushTerm</*mightBeLiteral=*/false>(e, pos, SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t)));
+    pushTerm</*mightBeLiteral=*/false>(ptr, pos, SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t)));
   }
 
   // mark expanded bit
-  e[0].expanded = true;
+  ptr[0].expanded = true;
 }
 
 };
