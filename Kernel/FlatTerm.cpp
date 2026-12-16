@@ -77,11 +77,12 @@ size_t FlatTerm::getEntryCount(TermList t)
 
 FlatTerm* FlatTerm::create(TermList t)
 {
-  size_t entries = getEntryCount</*mightBeLiteral=*/true>(t);
+  size_t entries = getEntryCount</*mightBeLiteral=*/true>(t) + 1;
   auto res = new(entries) FlatTerm(entries);
 
   size_t pos = 0;
   pushTerm</*mightBeLiteral=*/true>(res->_data, pos, TermList(t));
+  pushTerminal(res->_data, pos);
   ASS_EQ(entries, pos);
 
   return res;
@@ -89,18 +90,19 @@ FlatTerm* FlatTerm::create(TermList t)
 
 FlatTerm* FlatTerm::create(TermStack ts)
 {
-  size_t entries=0;
+  size_t entries=1;
   for (auto& tl : ts) {
     entries += getEntryCount</*mightBeLiteral=*/true>(tl);
   }
 
   FlatTerm* res=new(entries) FlatTerm(entries);
-  size_t fti=0;
+  size_t pos = 0;
 
   for (auto& tl : ts) {
-    pushTerm</*mightBeLiteral=*/true>(res->_data, fti, tl);
+    pushTerm</*mightBeLiteral=*/true>(res->_data, pos, tl);
   }
-  ASS_EQ(fti, entries);
+  pushTerminal(res->_data, pos);
+  ASS_EQ(pos, entries);
 
   return res;
 }
@@ -147,7 +149,7 @@ void FlatTerm::swapCommutativePredicateArguments()
 
   DEBUG_CODE(
     auto sort = SortHelper::getEqualityArgumentSort(lit);
-    secLen += getEntryCount</*mightBeLiteral=*/false>(sort);
+    secLen += getEntryCount</*mightBeLiteral=*/false>(sort) + 1;
   )
   ASS_EQ(secStart+secLen,_length);
 }

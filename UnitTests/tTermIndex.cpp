@@ -489,3 +489,96 @@ TEST_FUN(gen_equality_agrees_with_matching_utils) {
     }
   }
 }
+
+namespace {
+struct CodeTreeMatcher : public CodeTree::Matcher<false, false> {
+  CodeTreeMatcher(CodeTree::CodeOp* op_, FlatTerm* ft_) {
+    ft = ft_;
+    tp = 0;
+    op = op_;
+    bindings.ensure(1);
+    bindings[0]=TermList::var(0);
+  }
+  bool checkFun() { return doCheckFun(); }
+  bool assignVar() { return doAssignVar(); }
+  bool checkVar() { return doCheckVar(); }
+  bool assignVarApp() { return doAssignVarApp(); }
+  bool checkVarApp() { return doCheckVarApp(); }
+#if GROUND_TERM_CHECK
+  bool checkGroundTerm() { return doCheckGroundTerm(); }
+#endif
+  bool checkSearchStruct() { return doSearchStruct(); }
+};
+}
+
+TEST_FUN(flat_term_terminal_entry_code_tree_check_fun_fail) {
+
+  auto ft = FlatTerm::create(TermStack());
+  ASS_EQ(ft->length(), 1);
+  ASS((*ft)[0].term.isEmpty());
+
+  auto op = CodeTree::CodeOp::getTermOp(CodeTree::CHECK_FUN, 0);
+  CodeTreeMatcher matcher(&op, ft);
+  ASS(!matcher.checkFun());
+}
+
+TEST_FUN(flat_term_terminal_entry_code_tree_assign_var_fail) {
+
+  auto ft = FlatTerm::create(TermStack());
+  ASS_EQ(ft->length(), 1);
+  ASS((*ft)[0].term.isEmpty());
+
+  auto op = CodeTree::CodeOp::getTermOp(CodeTree::ASSIGN_VAR, 0);
+  CodeTreeMatcher matcher(&op, ft);
+  ASS(!matcher.assignVar());
+}
+
+TEST_FUN(flat_term_terminal_entry_code_tree_check_var_fail) {
+
+  auto ft = FlatTerm::create(TermStack());
+  ASS_EQ(ft->length(), 1);
+  ASS((*ft)[0].term.isEmpty());
+
+  auto op = CodeTree::CodeOp::getTermOp(CodeTree::CHECK_VAR, 0);
+  CodeTreeMatcher matcher(&op, ft);
+  ASS(!matcher.checkVar());
+}
+
+TEST_FUN(flat_term_terminal_entry_code_tree_assign_var_app_fail) {
+
+  auto ft = FlatTerm::create(TermStack());
+  ASS_EQ(ft->length(), 1);
+  ASS((*ft)[0].term.isEmpty());
+
+  CodeTree::VarAppStruct vas{ 0, 1 };
+  auto op = CodeTree::CodeOp::getVarAppOp(CodeTree::ASSIGN_VAR_APP, &vas);
+  CodeTreeMatcher matcher(&op, ft);
+  ASS(!matcher.assignVarApp());
+}
+
+TEST_FUN(flat_term_terminal_entry_code_tree_check_var_app_fail) {
+
+  auto ft = FlatTerm::create(TermStack());
+  ASS_EQ(ft->length(), 1);
+  ASS((*ft)[0].term.isEmpty());
+
+  CodeTree::VarAppStruct vas{ 0, 1 };
+  auto op = CodeTree::CodeOp::getVarAppOp(CodeTree::CHECK_VAR_APP, &vas);
+  CodeTreeMatcher matcher(&op, ft);
+  ASS(!matcher.checkVarApp());
+}
+
+#if GROUND_TERM_CHECK
+TEST_FUN(flat_term_terminal_entry_code_tree_check_ground_term_fail) {
+  DECL_DEFAULT_SORT;
+  DECL_CONST(a, ds);
+
+  auto ft = FlatTerm::create(TermStack());
+  ASS_EQ(ft->length(), 1);
+  ASS((*ft)[0].term.isEmpty());
+
+  auto op = CodeTree::CodeOp::getGroundTermCheck(TermList(a).term());
+  CodeTreeMatcher matcher(&op, ft);
+  ASS(!matcher.checkGroundTerm());
+}
+#endif

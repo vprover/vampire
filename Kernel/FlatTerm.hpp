@@ -87,6 +87,17 @@ private:
     pos += e[pos].cnt;
   }
 
+  // pushes a terminal entry
+  static inline void pushTerminal(Entry* e, size_t& pos)
+  {
+    e[pos++] = {
+      .term = TermList(),
+      .fun = std::numeric_limits<unsigned>::max(),
+      .cnt = 1,
+      .expanded = true
+    };
+  }
+
   FlatTerm(size_t length) : _length(length) {}
   void* operator new(size_t,unsigned length);
 

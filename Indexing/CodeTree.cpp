@@ -582,7 +582,7 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
     }
     switch(op->_instruction()) {
       case SUCCESS_OR_FAIL:
-        if(op->isSuccess() && (tp == 0 || tp == ft->length())) {
+        if(op->isSuccess() && (*ft)[tp].term.isEmpty()) {
           return true;
         }
         shouldBacktrack=true;
@@ -705,10 +705,6 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
 {
   ASS_EQ(op->_instruction(), ASSIGN_VAR);
 
-  if (tp >= ft->length()) {
-    return false;
-  }
-
   const auto& fte=(*ft)[tp];
   // in the removing case we are looking for variants
   // and they match only other variables into variables
@@ -726,17 +722,13 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
   tp += fte.cnt;
   // When dealing with HOL we want to avoid binding to
   // any terms that contain loose DB indices.
-  return !env.higherOrder() || !fte.term.containsLooseDBIndex();
+  return fte.term.isVar() || (fte.term.isTerm() && !fte.term.containsLooseDBIndex());
 }
 
 template<bool removing, bool checkRange>
 inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
 {
   ASS_EQ(op->_instruction(), CHECK_VAR);
-
-  if (tp >= ft->length()) {
-    return false;
-  }
 
   const auto& fte=(*ft)[tp];
   // in the removing case we are looking for variants
@@ -755,15 +747,11 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
 {
   ASS_EQ(op->_instruction(), ASSIGN_VAR_APP);
 
-  if (tp >= ft->length()) {
-    return false;
-  }
-
   auto qterm = (*ft)[tp].term;
   TermList qdom, qres;
 
   // we have a normal (unapplied) variable
-  if (qterm.isVar()) {
+  if (!qterm.isTerm()) {
     return false;
   }
 
@@ -819,14 +807,10 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
 {
   ASS_EQ(op->_instruction(), CHECK_VAR_APP);
 
-  if (tp >= ft->length()) {
-    return false;
-  }
-
   auto qterm = (*ft)[tp].term;
 
   // we have a normal (unapplied) variable
-  if (qterm.isVar()) {
+  if (!qterm.isTerm()) {
     return false;
   }
 
@@ -853,10 +837,6 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
 {
   ASS_EQ(op->_instruction(), CHECK_FUN);
 
-  if (tp >= ft->length()) {
-    return false;
-  }
-
   auto& fte=(*ft)[tp];
   if (fte.fun!=op->_arg()) {
     return false;
@@ -872,10 +852,6 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
 {
   ASS_EQ(op->_instruction(), CHECK_GROUND_TERM);
 
-  if (tp >= ft->length()) {
-    return false;
-  }
-
   const auto& fte=(*ft)[tp];
   tp += fte.cnt;
   return TermList(op->getTargetTerm())==fte.term;
@@ -886,10 +862,6 @@ template<bool removing, bool checkRange>
 inline bool CodeTree::Matcher<removing, checkRange>::doSearchStruct()
 {
   ASS_EQ(op->_instruction(), SEARCH_STRUCT);
-
-  if (tp >= ft->length()) {
-    return false;
-  }
 
   const auto& fte=(*ft)[tp];
   op=op->getSearchStruct()->getTargetOp(fte);
