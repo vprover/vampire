@@ -19,7 +19,7 @@
 
 #include "Kernel/Term.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/List.hpp"
 #include "Lib/VirtualIterator.hpp"
 
@@ -69,9 +69,9 @@ private:
   struct CycleSearchTreeNode;
   struct CycleSearchIterator;
   typedef std::pair<Kernel::Literal*, Kernel::Clause*> ULit;
-  typedef Lib::DHMap<ULit, IndexEntry*, Lib::PairHash<Lib::FnvHash, Lib::UnitHash>, Lib::PairHash<Lib::PtrIdentityHash, Lib::UnitNumberHash>> SIndex;
+  typedef Lib::Map<ULit, IndexEntry*, Lib::PairHash<Lib::FnvHash, Lib::UnitHash>> SIndex;
 
-  Lib::DHMap<TermList, SIndex*, TermListHash, TermListHash2> _sIndexes;
+  Lib::Map<TermList, SIndex*, TermListHash> _sIndexes;
   TermSubstitutionTree<TermLiteralClause> _tis;
 };
 

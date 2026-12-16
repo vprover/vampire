@@ -18,7 +18,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/ProofExtra.hpp"
 
 #include "Kernel/Term.hpp"
@@ -45,7 +45,7 @@ private:
 
   /** The substitution induced by resolved inequalities
    * (It is reset with each clause). */
-  DHMap<unsigned, TermList, IdentityHash, FnvHash> _subst;
+  Map<unsigned, TermList, IdentityHash> _subst;
   Literal* _ansLit = nullptr;
 };
 

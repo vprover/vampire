@@ -167,7 +167,7 @@ void ExtensionalityClauseContainer::print (std::ostream& out) {
   ClausesBySort::Iterator cbs(_clausesBySort);
 
   while(cbs.hasNext()){
-    ExtensionalityClauseList* l = cbs.next();
+    ExtensionalityClauseList* l = cbs.next().value();
     ExtensionalityClauseList::Iterator it(l);
     while(it.hasNext()) {
       ExtensionalityClause c = it.next();

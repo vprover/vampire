@@ -13,7 +13,7 @@
  *
  */
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Set.hpp"
 #include "Lib/Stack.hpp"
 #include "Lib/Environment.hpp"

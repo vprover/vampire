@@ -202,7 +202,7 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
   static TermStack argSorts;
   argSorts.reset();
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
+  Map<unsigned,TermList, FnvHash> varSorts;
   SortHelper::collectVariableSorts(cl, varSorts);
 
   Lib::MultiSet<unsigned, FnvHash>::SetIterator nivit(degrees); //iterating just over non-isolated vars

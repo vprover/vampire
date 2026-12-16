@@ -16,7 +16,7 @@
 #include <utility>
 
 #include "Kernel/Connective.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Lib/Set.hpp"
@@ -261,7 +261,7 @@ namespace TPTPOutput {
 
 QuantifiedVariables::QuantifiedVariables(const Unit* unit, Language targetLanguage)
 {
-  DHMap<unsigned, TermList, FnvHash, IdentityHash> sorts;
+  Map<unsigned, TermList, FnvHash> sorts;
   SortHelper::collectVariableSorts(const_cast<Unit*>(unit), sorts, /*ignoreBound=*/true);
   if (unit->isClause()) {
     collect(pvi(sorts.domain()), sorts, targetLanguage);
@@ -274,12 +274,12 @@ QuantifiedVariables::QuantifiedVariables(const Unit* unit, Language targetLangua
 }
 
 QuantifiedVariables::QuantifiedVariables(VirtualIterator<unsigned> variables,
-    const DHMap<unsigned, TermList, FnvHash, IdentityHash>& sorts,
+    const Map<unsigned, TermList, FnvHash>& sorts,
     Language targetLanguage)
 { collect(std::move(variables), sorts, targetLanguage); }
 
 void QuantifiedVariables::collect(VirtualIterator<unsigned> variables,
-    const DHMap<unsigned, TermList, FnvHash, IdentityHash>& sorts,
+    const Map<unsigned, TermList, FnvHash>& sorts,
     Language targetLanguage)
 {
   ASS(targetLanguage == Language::FOF || targetLanguage == Language::TFF

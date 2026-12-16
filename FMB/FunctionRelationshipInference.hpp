@@ -51,8 +51,8 @@ void addClaimForFunction(TermList x, TermList y, TermList fx, TermList fy,
 void addClaim(Formula* conjecture, ClauseList*& newClauses);
 Formula* getName(TermList fromSort, TermList toSort, bool strict);
 
-DHMap<unsigned,std::pair<unsigned,unsigned>, FnvHash, IdentityHash> _labelMap_nonstrict;
-DHMap<unsigned,std::pair<unsigned,unsigned>, FnvHash, IdentityHash> _labelMap_strict;
+Map<unsigned,std::pair<unsigned,unsigned>, FnvHash> _labelMap_nonstrict;
+Map<unsigned,std::pair<unsigned,unsigned>, FnvHash> _labelMap_strict;
 
 };
 

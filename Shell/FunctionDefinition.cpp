@@ -305,7 +305,7 @@ bool FunctionDefinition::removeAllDefinitions(UnitList*& units)
 
   Fn2DefMap::Iterator dit(_defs);
   while(dit.hasNext()) {
-    Def* d=dit.next();
+    Def* d=dit.next().value();
 
     if(d->mark==Def::SAFE || d->mark==Def::BLOCKED) {
       continue;
@@ -491,7 +491,7 @@ void FunctionDefinition::assignArgOccursData(Def* updDef)
 	    "FunctionDefinition::Def::argOccurs"));
   std::memset(updDef->argOccurs, 0, updDef->lhs->arity() * sizeof(bool));
 
-  static DHMap<unsigned, unsigned, IdentityHash, FnvHash> var2argIndex;
+  static Map<unsigned, unsigned, IdentityHash> var2argIndex;
   var2argIndex.reset();
   int argIndex=0;
   for (TermList* ts = updDef->lhs->args(); ts->isNonEmpty(); ts=ts->next()) {
@@ -549,8 +549,8 @@ void FunctionDefinition::assignArgOccursData(Def* updDef)
 
 
 typedef pair<unsigned,unsigned> BindingSpec;
-typedef DHMap<BindingSpec, TermList, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> BindingMap;
-typedef DHMap<BindingSpec, bool, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> UnfoldedSet;
+typedef Map<BindingSpec, TermList, PairHash<FnvHash,FnvHash>> BindingMap;
+typedef Map<BindingSpec, bool, PairHash<FnvHash,FnvHash>> UnfoldedSet;
 
 Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
 {
@@ -753,7 +753,7 @@ FunctionDefinition::~FunctionDefinition ()
 {
   Fn2DefMap::Iterator dit(_defs);
   while(dit.hasNext()) {
-    delete dit.next();
+    delete dit.next().value();
   }
 } // FunctionDefinition::~FunctionDefinition
 

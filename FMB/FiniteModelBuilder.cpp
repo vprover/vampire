@@ -375,7 +375,7 @@ void FiniteModelBuilder::init()
   );
 
   // Store distinct constants by type
-  DArray<DHMap<unsigned,Set<unsigned, FnvHash>*, FnvHash, IdentityHash>*> _distinctConstants;
+  DArray<Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>*> _distinctConstants;
   _distinctConstants.ensure(env.signature->typeCons());
   for(unsigned i=0;i<env.signature->typeCons();i++){ _distinctConstants[i]=0; }
 
@@ -402,7 +402,7 @@ void FiniteModelBuilder::init()
           unsigned srt = srtT.term()->functor();
           auto map = _distinctConstants[srt];
           if(map==0){
-            map = new DHMap<unsigned,Set<unsigned, FnvHash>*, FnvHash, IdentityHash>();
+            map = new Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>();
             _distinctConstants[srt]=map;
           }
           unsigned lnum = left->term()->functor();
@@ -506,7 +506,7 @@ void FiniteModelBuilder::init()
 #if VTRACE_FMB
     if(del_p[p]) {
       cout << "Mark " << env.signature->predicateName(p) << " as deleted" << endl;
-      cout << "  since (bool)_prb.getEliminatedPredicates().findPtr(p) = " << (bool)_prb.getEliminatedPredicates().findPtr(p) << endl;
+      cout << "  since (bool)_prb.getEliminatedPredicates().getPtr(p) = " << (bool)_prb.getEliminatedPredicates().getPtr(p) << endl;
       cout << "  since the clauses use it " << counts.predicates[p] << " times" << endl;
     }
 #endif

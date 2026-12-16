@@ -311,7 +311,7 @@ InferenceRule convert(Proxy cnst, bool simplifying) {
 }
 
 TermList sigmaRemoval(TermList sigmaTerm, TermList expsrt){
-  static DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
+  static Map<unsigned,TermList, FnvHash> varSorts;
   varSorts.reset();
 
   if(sigmaTerm.isTerm()){
@@ -338,7 +338,7 @@ TermList sigmaRemoval(TermList sigmaTerm, TermList expsrt){
 
   unsigned var;
   TermList varSort;
-  DHMap<unsigned, TermList, FnvHash, IdentityHash>::Iterator mapIt(varSorts);
+  Map<unsigned, TermList, FnvHash>::Iterator mapIt(varSorts);
   while(mapIt.hasNext()) {
     mapIt.next(var, varSort);
     if(varSort == AtomicSort::superSort()){

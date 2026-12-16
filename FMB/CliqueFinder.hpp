@@ -15,13 +15,13 @@
 #ifndef __CliqueFinder__
 #define __CliqueFinder__
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 namespace FMB {
 
   class CliqueFinder {
   public:
-    static unsigned findMaxCliqueSize(DHMap<unsigned,Set<unsigned, FnvHash>*, FnvHash, IdentityHash>* Ngraph)
+    static unsigned findMaxCliqueSize(Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>* Ngraph)
     {
       //std::cout << "findMaxCliqueSize with " << Ngraph->size() << std::endl;
 
@@ -29,7 +29,7 @@ namespace FMB {
       DArray<Stack<unsigned>> atleast;
       atleast.ensure(Ngraph->size()+1); // the +1 is to protect against a self-loop sneaking in
 
-      DHMap<unsigned,Set<unsigned, FnvHash>*, FnvHash, IdentityHash>::Iterator miter(*Ngraph);
+      Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>::Iterator miter(*Ngraph);
       while(miter.hasNext()){
         unsigned c;
         Set<unsigned, FnvHash>* nbs;
@@ -89,7 +89,7 @@ namespace FMB {
   private:
 
     // check if a clique is a clique
-    static bool checkClique(DHMap<unsigned,Set<unsigned, FnvHash>*, FnvHash, IdentityHash>* Ngraph, Stack<unsigned>& clique)
+    static bool checkClique(Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>* Ngraph, Stack<unsigned>& clique)
     {
       //std::cout << "CHECK "; for(unsigned j=0;j<clique.size();j++){ std::cout << clique[j] << " ";}; std::cout << std::endl;
 

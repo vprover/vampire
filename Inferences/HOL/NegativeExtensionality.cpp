@@ -19,7 +19,7 @@
 #include "Lib/VirtualIterator.hpp"
 #include "Lib/Metaiterators.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Shell/Skolem.hpp"
 
 #include "Kernel/Clause.hpp"
@@ -37,7 +37,7 @@ using namespace Kernel;
 using namespace Indexing;
 using namespace Saturation;
 
-void getVarSorts(TypedTermList t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts)
+void getVarSorts(TypedTermList t, Map<unsigned,TermList, FnvHash>& varSorts)
 {
   if (t.isVar()) {
     varSorts.insert(t.var(), t.sort());
@@ -57,7 +57,7 @@ struct NegExtResultFn
     ASS(lit->isEquality());
     ASS(lit->isNegative());
 
-    static DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
+    static Map<unsigned,TermList, FnvHash> varSorts;
     varSorts.reset();
 
     auto eqSort = lit->eqArgSort();

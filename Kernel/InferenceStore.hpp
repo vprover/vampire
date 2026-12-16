@@ -21,7 +21,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/MultiSet.hpp"
 #include "Lib/Stack.hpp"
 
@@ -89,17 +89,17 @@ private:
 
   Lib::MultiSet<unsigned, FnvHash> _nextClIds;
 
-  DHMap<unsigned, Literal*, FnvHash, IdentityHash> _splittingNameLiterals;
+  Map<unsigned, Literal*, FnvHash> _splittingNameLiterals;
 
   typedef Stack<const Signature::Symbol*> SymbolStack;
   // unit id -> stack of introduced symbols (in order of introduction)
-  DHMap<unsigned,SymbolStack, FnvHash, IdentityHash> _introducedSymbols;
+  Map<unsigned,SymbolStack, FnvHash> _introducedSymbols;
   // symbol id -> existential variable name (number) that was replaced by the symbol
-  DHMap<const Signature::Symbol*, unsigned, FnvHash, PtrIdentityHash> _introducedSymbolReplacedVars;
+  Map<const Signature::Symbol*, unsigned, FnvHash> _introducedSymbolReplacedVars;
   // symbol id -> the term that is introduced when introducing the skolem symbol
-  DHMap<const Signature::Symbol*, Term*, FnvHash, PtrIdentityHash> _introducedSkolemSymTerms;
+  Map<const Signature::Symbol*, Term*, FnvHash> _introducedSkolemSymTerms;
 
-  DHMap<unsigned,std::string, FnvHash, IdentityHash> _introducedSplitNames;
+  Map<unsigned,std::string, FnvHash> _introducedSplitNames;
 };
 
 };

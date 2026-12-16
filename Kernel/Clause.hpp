@@ -412,7 +412,7 @@ protected:
   size_t _auxTimestamp = 0;
 
   /** a map that translates Literal* to its index in the clause */
-  InverseLookup<Literal, FnvHash, PtrIdentityHash>* _literalPositions = nullptr;
+  InverseLookup<Literal, FnvHash>* _literalPositions = nullptr;
 
   static size_t _auxCurrTimestamp;
 #if VDEBUG

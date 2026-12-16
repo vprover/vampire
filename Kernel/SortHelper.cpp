@@ -77,7 +77,7 @@ static bool mayBeShared(TermList t)
  * The substitution that instantiates a symbol's declared sorts at a particular term is
  * always the same shape: OperatorType::quantifiedVar(i) is simply variable i, and it goes
  * to t's i-th argument. So the lookup is an index into t itself, and there is no reason
- * to go through a map -- which matters, because Substitution's DHMap allocates and
+ * to go through a map -- which matters, because Substitution's Map allocates and
  * zero-fills a table on its first bind and throws it away again when the query returns.
  */
 struct TypeArgApplicator {
@@ -139,7 +139,7 @@ TermList SortHelper::getResultSort(const Term* t)
   // vAPP : !>[X0,X1]: ((X0 > X1) * X0) > X1, so an application's result sort is its
   // second type argument, sitting right there in t. Worth special-casing because on a
   // higher-order problem nearly every term is an application, and the general path below
-  // builds a Substitution -- whose DHMap allocates on the first bind -- to discover it.
+  // builds a Substitution -- whose Map allocates on the first bind -- to discover it.
   if(t->isApplication()){
     return *t->nthArgument(1);
   }
@@ -169,7 +169,7 @@ bool SortHelper::tryGetResultSort(const TermList t, TermList& result)
 /**
  * This function works also for special terms
  */
-TermList SortHelper::getResultSort(TermList t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts)
+TermList SortHelper::getResultSort(TermList t, Map<unsigned,TermList, FnvHash>& varSorts)
 {
   if (t.isVar()) {
     return varSorts.get(t.var());
@@ -316,7 +316,7 @@ bool SortHelper::tryGetVariableSort(unsigned var, Formula* f, TermList& res)
  * @since 13/02/2017 Vienna
  * @author Martin Suda
  */
-static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound = false)
+static void collectVariableSortsIter(CollectTask task, Map<unsigned,TermList, FnvHash>& map, bool ignoreBound = false)
 {
   Stack<CollectTask> todo;
   ZIArray<unsigned> bound;
@@ -561,7 +561,7 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
  * @since 15/05/2015 Gothenburg, FOOL support added
  * @author Andrei Voronkov, Evgeny Kotelnikov
  */
-void SortHelper::collectVariableSorts(Term* term, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map)
+void SortHelper::collectVariableSorts(Term* term, Map<unsigned,TermList, FnvHash>& map)
 {
   CollectTask t(term->isSpecial() ? COLLECT_SPECIALTERM : COLLECT_TERM);
   t.t = term;
@@ -574,7 +574,7 @@ void SortHelper::collectVariableSorts(Term* term, DHMap<unsigned,TermList, FnvHa
  * is in map already (or appears multiple times), assert that
  * the sorts are equal.
  */
-void SortHelper::collectVariableSorts(Formula* f, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound)
+void SortHelper::collectVariableSorts(Formula* f, Map<unsigned,TermList, FnvHash>& map, bool ignoreBound)
 {
   CollectTask task(COLLECT_FORMULA);
   task.f = f;
@@ -587,7 +587,7 @@ void SortHelper::collectVariableSorts(Formula* f, DHMap<unsigned,TermList, FnvHa
  * is in map already (or appears multiple times), assert that
  * the sorts are equal.
  */
-void SortHelper::collectVariableSorts(Unit* u, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound)
+void SortHelper::collectVariableSorts(Unit* u, Map<unsigned,TermList, FnvHash>& map, bool ignoreBound)
 {
   if (!u->isClause()) {
     FormulaUnit* fu = static_cast<FormulaUnit*>(u);
@@ -872,7 +872,7 @@ TermList SortHelper::getInnerSort(TermList arraySort)
  */
 bool SortHelper::areSortsValid(Clause* cl)
 {
-  static DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
+  static Map<unsigned,TermList, FnvHash> varSorts;
   varSorts.reset();
 
   unsigned clen = cl->length();
@@ -885,7 +885,7 @@ bool SortHelper::areSortsValid(Clause* cl)
 }
 bool SortHelper::areSortsValid(Term* t0)
 {
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
+  Map<unsigned,TermList, FnvHash> varSorts;
   return areSortsValid(t0, varSorts);
 }
 
@@ -896,7 +896,7 @@ bool SortHelper::areSortsValid(Term* t0)
  * @since 04/05/2013 Manchester, new NonVariableIterator is used
  * @author Andrei Voronkov
  */
-bool SortHelper::areSortsValid(Term* t0, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts)
+bool SortHelper::areSortsValid(Term* t0, Map<unsigned,TermList, FnvHash>& varSorts)
 {
   NonVariableIterator sit(t0,true);
   while (sit.hasNext()) {

@@ -245,7 +245,7 @@ struct Memo {
     termNames.insert(orig, result);
     return result;
   }
-  DHMap<TermList, unsigned, TermListHash, TermListHash2> &termNames;
+  Map<TermList, unsigned, TermListHash> &termNames;
 };
 
 /**

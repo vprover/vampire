@@ -161,7 +161,7 @@ void PredicateElimination::apply(Problem &prb)
 /**
  * Add (@b add) or remove one clause's worth of occurrences to (from) one side of a PredInfo.
  */
-static void updateSide(bool add, DHMap<Clause *, unsigned, UnitHash, UnitNumberHash> &side,
+static void updateSide(bool add, Map<Clause *, unsigned, UnitHash> &side,
                        unsigned &multi, Clause *cl, unsigned count)
 {
   ASS_G(count, 0);
@@ -184,7 +184,7 @@ static void updateSide(bool add, DHMap<Clause *, unsigned, UnitHash, UnitNumberH
 template<bool add>
 void PredicateElimination::handleClause(Clause *cl)
 {
-  static DHMap<unsigned, std::pair<unsigned, unsigned>, FnvHash, IdentityHash> occ; // pred -> (positive, negative) count
+  static Map<unsigned, std::pair<unsigned, unsigned>, FnvHash> occ; // pred -> (positive, negative) count
   occ.reset();
 
   for (const auto& lit : *cl) {
@@ -682,7 +682,7 @@ Formula *PredicateElimination::definitionBody(unsigned pred, ClauseStack const &
     Formula *junct = JunctionFormula::generalJunction(fromPos ? AND : OR, inner);
 
     // existentially (resp. universally) close over the (shifted) clause variables
-    DHMap<unsigned, TermList, FnvHash, IdentityHash> varSorts;
+    Map<unsigned, TermList, FnvHash> varSorts;
     SortHelper::collectVariableSorts(junct, varSorts);
     VSList *vs = VSList::empty();
     for (const auto& [var, sort] : iterTraits(varSorts.items())) {

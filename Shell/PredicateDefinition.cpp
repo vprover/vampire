@@ -349,7 +349,7 @@ void PredicateDefinition::removeUnusedDefinitionsAndPurePredicates(Problem& prb)
 
 void PredicateDefinition::removeUnusedDefinitionsAndPurePredicates(UnitList*& units)
 {
-  static DHMap<unsigned, Unit*, FnvHash, IdentityHash> replacements;
+  static Map<unsigned, Unit*, FnvHash> replacements;
   replacements.reset();
 
   collectReplacements(units, replacements);

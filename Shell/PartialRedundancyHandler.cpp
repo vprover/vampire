@@ -192,7 +192,7 @@ private:
   template<class Applicator>
   TermStack getInstances(Applicator applicator) const
   {
-    DHMap<unsigned,TermList, FnvHash, IdentityHash>::Iterator vit(_varSorts);
+    auto vit = _varSorts.iter();
     TermStack res;
     while (vit.hasNext()) {
       auto v = vit.nextKey();
@@ -201,7 +201,7 @@ private:
     return res;
   }
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varSorts;
+  Map<unsigned,TermList, FnvHash> _varSorts;
 
   PartialRedundancyEntry* createEntry(const TermStack& ts, Splitter* splitter, OrderingConstraints&& ordCons, LiteralSet&& lits, SplitSet* splits) const
   {
@@ -348,7 +348,7 @@ void PartialRedundancyHandler::destroyClauseData(Clause* cl)
 PartialRedundancyHandler::ConstraintIndex** PartialRedundancyHandler::getDataPtr(Clause* cl, bool doAllocate)
 {
   if (!doAllocate) {
-    return clauseData.findPtr(cl->number());
+    return clauseData.getPtr(cl->number());
   }
   ConstraintIndex** ptr;
   clauseData.getValuePtr(cl->number(), ptr, nullptr);
@@ -358,7 +358,7 @@ PartialRedundancyHandler::ConstraintIndex** PartialRedundancyHandler::getDataPtr
   return ptr;
 }
 
-DHMap<unsigned,typename PartialRedundancyHandler::ConstraintIndex*, FnvHash, IdentityHash> PartialRedundancyHandler::clauseData;
+Map<unsigned,typename PartialRedundancyHandler::ConstraintIndex*, FnvHash> PartialRedundancyHandler::clauseData;
 
 // PartialRedundancyHandlerImpl
 

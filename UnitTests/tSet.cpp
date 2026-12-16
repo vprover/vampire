@@ -200,3 +200,33 @@ TEST_FUN(sharingEqualityAfterResizing)
   ASS_EQ(env.sharing->tryGetOpposite(negative), positive);
   ASS_EQ(env.sharing->tryGetOpposite(other), nullptr);
 }
+
+TEST_FUN(lazyInsertionAfterDeletion)
+{
+  Set<unsigned, HashOnlyWithCollisions> set;
+  unsigned calls = 0;
+  bool inserted;
+  auto intern = [&](unsigned key) {
+    return set.rawFindOrInsert([&]() { ++calls; return key; },
+        HashOnlyWithCollisions::hash(key), [=](unsigned stored) { return stored == key; }, inserted);
+  };
+  ASS_EQ(intern(1), 1u);
+  ASS(inserted);
+  ASS_EQ(intern(2), 2u);
+  ALWAYS(set.remove(1));
+  ASS_EQ(intern(2), 2u);
+  ASS(!inserted);
+  ASS_EQ(calls, 2u);
+  ASS_EQ(intern(3), 3u);
+  ASS(inserted);
+  ASS_EQ(calls, 3u);
+  ASS_EQ(set.size(), 2u);
+}
+
+TEST_FUN(defaultSetHash)
+{
+  Set<std::string> set;
+  ALWAYS(set.insert("x"));
+  NEVER(set.insert("x"));
+  ASS(set.contains("x"));
+}

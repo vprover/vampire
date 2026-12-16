@@ -18,7 +18,7 @@
 
 #include "Indexing/CodeTreeInterfaces.hpp"
 #include "Indexing/LiteralSubstitutionTree.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Index.hpp"
 
@@ -173,7 +173,7 @@ private:
   void handleEquivalence(Clause* c, Literal* cgr, Clause* d, Literal* dgr, bool adding);
 
   LiteralSubstitutionTree<LiteralClause> _partialIndex;
-  DHMap<unsigned,Clause*, FnvHash, IdentityHash> _counterparts;
+  Map<unsigned,Clause*, FnvHash> _counterparts;
   Ordering& _ordering;
 };
 

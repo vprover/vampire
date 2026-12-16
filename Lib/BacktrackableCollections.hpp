@@ -9,7 +9,7 @@
  */
 
 #include "Lib/Stack.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Backtrackable.hpp"
 
 namespace Lib {
@@ -36,9 +36,9 @@ namespace Lib {
     }
   };
 
-  template<class K, class V, class Hash1, class Hash2>
-  struct BdDHMap : public DHMap<K, V, Hash1, Hash2> {
-    using Super = DHMap<K, V, Hash1, Hash2>;
+  template<class K, class V, class Hash>
+  struct BdMap : public Map<K, V, Hash> {
+    using Super = Map<K, V, Hash>;
     using Super::Super;
 
     using Super::remove;

@@ -45,7 +45,7 @@ set(UNIT_TESTS
     UnitTests/tBinaryHeap.cpp
     UnitTests/tBottomUpEvaluation.cpp
     UnitTests/tCoproduct.cpp
-    UnitTests/tDHMap.cpp
+    UnitTests/tMapRemoval.cpp
     UnitTests/tMultiSet.cpp
     UnitTests/tDeque.cpp
     UnitTests/tDisagreement.cpp
@@ -534,7 +534,6 @@ set(SOURCES
     Lib/Comparison.hpp
     Lib/Coproduct.hpp
     Lib/DArray.hpp
-    Lib/DHMap.hpp
     Lib/MultiSet.hpp
     Lib/Deque.hpp
     Lib/DynamicHeap.hpp

@@ -22,7 +22,7 @@
 #include "Lib/VirtualIterator.hpp"
 #include "Lib/Deque.hpp"
 #include "Kernel/Clause.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Set.hpp"
 
 #define OUTPUT_LRS_DETAILS 0
@@ -216,7 +216,7 @@ protected:
   friend PassiveClauseContainer;
   void onLimitsUpdated(PassiveClauseContainer* limits);
 private:
-  DHMap<unsigned, Clause*, FnvHash, IdentityHash> _clauses;
+  Map<unsigned, Clause*, FnvHash> _clauses;
   // const Shell::Options& _opt;
 };
 

@@ -18,7 +18,7 @@
 #ifndef __ModelCheck__
 #define __ModelCheck__
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/StringUtils.hpp"
@@ -46,8 +46,8 @@ static void doCheck(UnitList* units)
   // find model size
   // looking for a domain axiom with a name starting 'finite_domain' (TODO search for something of the right shape)
 
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> sortSizes;
-  DHMap<unsigned,std::unique_ptr<Set<Term*, FnvHash>>, FnvHash, IdentityHash> domainConstantsPerSort;
+  Map<unsigned,unsigned, FnvHash> sortSizes;
+  Map<unsigned,std::unique_ptr<Set<Term*, FnvHash>>, FnvHash> domainConstantsPerSort;
 
   // first just search for finite_domain axiom (TODO: do this for every sort!)
   {
@@ -113,7 +113,7 @@ static void doCheck(UnitList* units)
   FiniteModelMultiSorted model(sortSizesArray.clone());
 
   Set<Term*, FnvHash> domainConstants; // union of all the perSort ones
-  DHMap<Term*,unsigned, FnvHash, PtrIdentityHash> domainConstantNumber;
+  Map<Term*,unsigned, FnvHash> domainConstantNumber;
 
   std::cout << "Detected model with " << sortSizes.size() << " sorts." << std::endl;
   auto it = sortSizes.items();
@@ -233,7 +233,7 @@ static void checkIsDomainLiteral(Literal* l, int& single_var, Set<Term*, FnvHash
 
 static void addDefinition(FiniteModelMultiSorted& model,Literal* lit,bool negated,
                           Set<Term*, FnvHash>& domainConstants,
-                          DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& domainConstantNumber)
+                          Map<Term*,unsigned, FnvHash>& domainConstantNumber)
 {
   if(lit->isEquality()){
     if(!lit->polarity() || negated) USER_ERROR("Cannot have negated function definition");

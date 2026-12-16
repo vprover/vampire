@@ -20,7 +20,7 @@
 #include "Inference.hpp"
 #include "TermTransformer.hpp"
 #include "Lib/Recycled.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 namespace Kernel {
 
@@ -119,7 +119,7 @@ protected:
   TermList getVarSort(unsigned var) const;
 
 private:
-  Recycled<DHMap<unsigned,TermList, FnvHash, IdentityHash>> _varSorts;
+  Recycled<Map<unsigned,TermList, FnvHash>> _varSorts;
   int _polarity;
 };
 

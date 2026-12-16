@@ -70,7 +70,7 @@ Clause::Clause(Literal* const* lits, unsigned length, Inference inf)
 
 #if VDEBUG
   // check that the variable sorts are consistent
-  DHMap<unsigned, TermList, FnvHash, IdentityHash> temp;
+  Map<unsigned, TermList, FnvHash> temp;
   SortHelper::collectVariableSorts(this, temp);
 #endif
 
@@ -375,7 +375,7 @@ std::string Clause::toString() const
 {
   std::string quantifier = "";
   if(env.options->proofExtra() != Options::ProofExtra::OFF){
-    DHMap<unsigned,TermList, FnvHash, IdentityHash> varSortMap;
+    Map<unsigned,TermList, FnvHash> varSortMap;
     SortHelper::collectVariableSorts(const_cast<Clause*>(this),varSortMap);
     auto vars = Stack<unsigned>::fromIterator(varSortMap.domain());
     vars.sort();
@@ -784,7 +784,7 @@ unsigned Clause::getLiteralPosition(Literal* lit)
 #endif
   default:
     if (!_literalPositions) {
-      _literalPositions=new InverseLookup<Literal, FnvHash, PtrIdentityHash>(literals(),length());
+      _literalPositions=new InverseLookup<Literal, FnvHash>(literals(),length());
     }
     return static_cast<unsigned>(_literalPositions->get(lit));
   }

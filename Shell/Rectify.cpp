@@ -63,7 +63,7 @@ std::pair<Formula*,FormulaUnit*> Rectify::closeOverGivenVars(VList* vars, Formul
 {
   ASS(VList::isNonEmpty(vars))
 
-  DHMap<unsigned, TermList, FnvHash, IdentityHash> varSorts;
+  Map<unsigned, TermList, FnvHash> varSorts;
   SortHelper::collectVariableSorts(f, varSorts);
   VSList::FIFO vsfifo;
   VList::Iterator vit(vars);

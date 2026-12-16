@@ -26,7 +26,6 @@
 #include "Lib/Set.hpp"
 #include "Lib/Map.hpp"
 #include "Lib/List.hpp"
-#include "Lib/DHMap.hpp"
 #include "Lib/SmartPtr.hpp"
 
 #include "Shell/TermAlgebra.hpp"
@@ -897,7 +896,7 @@ private:
   }
 
   Stack<TermList> _dividesNvalues;
-  DHMap<Term*, int, FnvHash, PtrIdentityHash> _formulaCounts;
+  Map<Term*, int, FnvHash> _formulaCounts;
 
   bool _foolConstantsDefined;
   unsigned _foolTrue;
@@ -936,10 +935,10 @@ private:
   bool _distinctGroupsAddedTo;
   // For each sort that has string constants ("distinct objects"), the group collecting them.
   // $i is not stored here; it always uses STRING_DISTINCT_GROUP. See getStringDistinctGroup.
-  DHMap<TermList, unsigned, SharedTermListHash, SharedTermListHash2> _stringDistinctGroups;
+  Map<TermList, unsigned, SharedTermListHash> _stringDistinctGroups;
   // The $distinct marker predicates, keyed by (arity, id of the argument sort).
   // Keyed by the sort's Term::getId() rather than its address, so the layout is deterministic.
-  DHMap<std::pair<unsigned,unsigned>, unsigned, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> _distinctPredicates;
+  Map<std::pair<unsigned,unsigned>, unsigned, PairHash<FnvHash,FnvHash>> _distinctPredicates;
 
   /**
    * Map from Interpretation values to function and predicate symbols representing them
@@ -948,7 +947,7 @@ private:
    * the Interpretation value already determines whether we deal with a function
    * or a predicate.
    */
-  DHMap<Theory::Interpretation, unsigned, FnvHash, IdentityHash> _iSymbols;
+  Map<Theory::Interpretation, unsigned, FnvHash> _iSymbols;
 
   /** the number of string constants */
   unsigned _strings;
@@ -966,7 +965,7 @@ private:
   unsigned _choiceFun;
   unsigned _defPred;
   Set<unsigned, FnvHash> _fnDefPreds;
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> _boolDefPreds;
+  Map<unsigned,unsigned, FnvHash> _boolDefPreds;
 
   /**
    * Map from type constructor functor to the associated term algebra, if applicable for the sort.
@@ -974,7 +973,7 @@ private:
    * For a term algebra instance, this map gives the general term algebra based on the top-level
    * functor of its sort, the ctors and dtors still have to be instantiated to the right instances.
    */
-  DHMap<unsigned, Shell::TermAlgebra*, FnvHash, IdentityHash> _termAlgebras;
+  Map<unsigned, Shell::TermAlgebra*, FnvHash> _termAlgebras;
 
   //TODO Why are these here? They are not used anywhere. AYB
   //void defineOptionTermAlgebra(unsigned optionSort);

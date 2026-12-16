@@ -12,7 +12,7 @@
  * Implements class ForwardGroundJoinability.
  */
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/VirtualIterator.hpp"
 
@@ -57,7 +57,7 @@ bool ForwardGroundJoinability::perform(Clause* cl, Clause*& replacement, ClauseI
   if (!lit->isEquality() || lit->isNegative()) {
     return false;
   }
-  DHMap<unsigned, Clause*, FnvHash, IdentityHash> premiseSet;
+  Map<unsigned, Clause*, FnvHash> premiseSet;
 
   if (EqHelper::isEqTautology(lit)) {
     premises = ClauseIterator::getEmpty();

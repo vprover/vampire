@@ -22,7 +22,7 @@
 #include "Lib/Recycled.hpp"
 #include "Term.hpp"
 #include "Lib/Hash.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Kernel/BottomUpEvaluation.hpp"
 #include "Lib/Environment.hpp"
@@ -200,20 +200,10 @@ struct VarSpecHash {
   static unsigned hash(VarSpec v) { return HashUtils::combine(v._self.content(), v.index); }
 };
 
-// secondary hash: the same two words the other way round
-struct VarSpecHash2 {
-  static unsigned hash(VarSpec v) { return HashUtils::combine(v.index, v._self.content()); }
-};
-
 // hash a TermSpec by its term and its bank index
 struct TermSpecHash {
   static unsigned hash(TermSpec const& s)
   { return TupleHash<TermListHash, FnvHash>::hash(s.asTuple()); }
-};
-
-struct TermSpecHash2 {
-  static unsigned hash(TermSpec const& s)
-  { return TupleHash<TermListHash2, IdentityHash>::hash(s.asTuple()); }
 };
 
 /** A wrapper around TermSpec that automatically dereferences the TermSpec with respect to some RobSubstition when 
@@ -304,12 +294,12 @@ class RobSubstitution
   friend class AbstractingUnifier;
   friend class UnificationConstraint;
  
-  DHMap<VarSpec, TermSpec, VarSpecHash, VarSpecHash2> _bindings;
-  mutable DHMap<VarSpec, unsigned, VarSpecHash, VarSpecHash2> _outputVarBindings;
+  Map<VarSpec, TermSpec, VarSpecHash> _bindings;
+  mutable Map<VarSpec, unsigned, VarSpecHash> _outputVarBindings;
   mutable bool _startedBindingOutputVars;
   mutable unsigned _nextUnboundAvailable;
   mutable unsigned _nextGlueAvailable;
-  DHMap<TermSpec, unsigned, TermSpecHash, TermSpecHash2> _gluedTerms;
+  Map<TermSpec, unsigned, TermSpecHash> _gluedTerms;
   mutable OnlyMemorizeNonVar<TermList> _applyMemo;
 
 public:
@@ -483,8 +473,8 @@ private:
   RobSubstitution(const RobSubstitution& obj) = delete;
   RobSubstitution& operator=(const RobSubstitution& obj) = delete;
 
-  template<class T, class H1, class H2>
-  void bind(DHMap<VarSpec, T, H1, H2>& map, const VarSpec& v, T b);
+  template<class T, class Hash>
+  void bind(Map<VarSpec, T, Hash>& map, const VarSpec& v, T b);
   void bind(const VarSpec& v, TermSpec b);
   void bindVar(const VarSpec& var, const VarSpec& to);
   bool match(TermSpec base, TermSpec instance);

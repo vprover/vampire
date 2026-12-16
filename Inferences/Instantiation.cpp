@@ -211,7 +211,7 @@ public:
   using ElementType = Substitution;
   AllSubstitutionsIterator(Clause* cl,Instantiation* ins)
   {
-    DHMap<unsigned,TermList, FnvHash, IdentityHash> sortedVars;
+    Map<unsigned,TermList, FnvHash> sortedVars;
     SortHelper::collectVariableSorts(cl,sortedVars);
     auto it = sortedVars.items();
 
@@ -257,8 +257,8 @@ public:
   }
 
 private:
-  DHMap<unsigned,DArray<Term*>*, FnvHash, IdentityHash> candidates;
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> current;
+  Map<unsigned,DArray<Term*>*, FnvHash> candidates;
+  Map<unsigned,unsigned, FnvHash> current;
   VirtualIterator<unsigned> variables;
   unsigned currently;
   bool finished;

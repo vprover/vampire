@@ -16,7 +16,7 @@
 
 #include "Lib/BinaryHeap.hpp"
 #include "Lib/DArray.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Hash.hpp"
 #include "Lib/Int.hpp"
 #include "Lib/TriangularArray.hpp"
@@ -37,7 +37,7 @@ namespace Kernel
 
 using namespace Lib;
 
-typedef DHMap<unsigned,unsigned, IdentityHash, FnvHash> UUMap;
+typedef Map<unsigned,unsigned, IdentityHash> UUMap;
 
 namespace MLVariant_AUX
 {

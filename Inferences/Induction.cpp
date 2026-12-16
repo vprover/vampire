@@ -68,7 +68,7 @@ Term* ActiveOccurrenceIterator::next()
 
 Term* getPlaceholderForTerm(const Stack<Term*>& ts, unsigned i)
 {
-  static DHMap<pair<TermList,unsigned>,Term*, PairHash<TermListHash,FnvHash>, PairHash<TermListHash2,IdentityHash>> placeholders;
+  static Map<pair<TermList,unsigned>,Term*, PairHash<TermListHash,FnvHash>> placeholders;
   TermList srt = SortHelper::getResultSort(ts[i]);
   auto p = make_pair(srt,i);
   if(!placeholders.find(p)){
@@ -163,7 +163,7 @@ Formula* InductionContext::getFormula(
   auto right = getFormulaWithSquashedSkolems(ts, nextVar, renamedFreeVars, varsReplacingSkolems, subst);
   auto f = left ? new BinaryFormula(Connective::IMP, left, right) : right;
   if (renamedFreeVars) {
-    DHMap<unsigned, TermList, FnvHash, IdentityHash> varSorts;
+    Map<unsigned, TermList, FnvHash> varSorts;
     SortHelper::collectVariableSorts(f, varSorts);
     auto vs = VSList::fromIterator(iterTraits(VList::Iterator(renamedFreeVars))
       .map([&varSorts](unsigned v) -> VarSort { return {v, varSorts.get(v)}; }));

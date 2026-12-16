@@ -9,10 +9,13 @@
  */
 
 #include "Lib/Exception.hpp"
+#include <memory>
+#include <type_traits>
+#include <utility>
+
 #include "Lib/BiMap.hpp"
 #include "Lib/Hash.hpp"
 #include "Lib/Map.hpp"
-#include "Lib/DHMap.hpp"
 #include "Lib/Perfect.hpp"
 #include "Kernel/BottomUpEvaluation.hpp"
 #include "Test/UnitTesting.hpp"
@@ -186,10 +189,9 @@ TEST_FUN(perfectSharesEqualValues)
   ASS(first != different);
 }
 
-namespace {
-template<class M>
-void checkMapContract()
+TEST_FUN(mapContract)
 {
+  using M = Map<Key, unsigned, HashOnly, ModuloEqual>;
   M map;
   ALWAYS(map.insert(Key{1}, 0));
   NEVER(map.insert(Key{101}, 17));
@@ -205,10 +207,85 @@ void checkMapContract()
   ASS(map.isEmpty());
   ASS_EQ(copy.get(Key{1}), 3);
 }
+
+namespace {
+struct LastSlot {
+  unsigned operator()(unsigned) const { return ~0u; }
+};
 }
 
-TEST_FUN(mapContract)
+TEST_FUN(wrappedClusterSurvivesEraseAndReuse)
 {
-  checkMapContract<Map<Key, unsigned, HashOnly, ModuloEqual>>();
-  checkMapContract<DHMap<Key, unsigned, HashOnly, HashOnly, ModuloEqual>>();
+  using M = Map<unsigned, unsigned, LastSlot>;
+  M map;
+  for (unsigned round = 0; round < 128; ++round) {
+    for (unsigned i = 0; i < 32; ++i) {
+      ALWAYS(map.insert(i, i + round));
+    }
+    M::DelIterator it(map);
+    while (it.hasNext()) {
+      if (it.nextKey() % 2 == 0) {
+        it.del();
+      }
+    }
+    ASS_EQ(map.size(), 16u);
+    for (unsigned i = 0; i < 32; ++i) {
+      ASS_EQ(map.insert(i, 0), i % 2 == 0);
+      ASS_EQ(map.get(i), i % 2 == 0 ? 0u : i + round);
+    }
+    map.reset();
+    ASS(!map.find(0));
+  }
+}
+
+TEST_FUN(ownedValuesAndMoveAssignment)
+{
+  Map<int, std::unique_ptr<int>> map;
+  for (int i = 0; i < 64; ++i) {
+    ALWAYS(map.insert(i, std::make_unique<int>(i)));
+  }
+  auto removed = map.remove(9);
+  ASS(removed);
+  ASS_EQ(*removed->second, 9);
+  ASS(!map.find(9));
+  auto moved = std::move(map);
+  ALWAYS(map.insert(1, std::make_unique<int>(7)));
+  map = std::move(moved);
+  ASS_EQ(*map.get(1), 1);
+  ASS_EQ(map.size(), 63u);
+  map.clear();
+  ASS(!map.find(1));
+  ASS_EQ(*removed->second, 9);
+  ALWAYS(map.insert(4, std::make_unique<int>(5)));
+  ASS_EQ(*map.get(4), 5);
+}
+
+TEST_FUN(releaseOnResetEraseAndAssignment)
+{
+  auto value = std::make_shared<int>(7);
+  Map<int, std::shared_ptr<int>> map;
+  map.insert(1, value);
+  ASS_EQ(value.use_count(), 2);
+  map.reset();
+  ASS_EQ(value.use_count(), 1);
+  map.insert(2, value);
+  ALWAYS(map.erase(2));
+  ASS_EQ(value.use_count(), 1);
+  map.insert(3, value);
+  map = {};
+  ASS_EQ(value.use_count(), 1);
+}
+
+TEST_FUN(defaultHashAndConstLookup)
+{
+  Map<std::string, unsigned> map;
+  static_assert(std::is_same_v<decltype(std::as_const(map).get("x")), const unsigned&>);
+  static_assert(std::is_same_v<decltype(map.find("x")), Option<unsigned&>>);
+  ALWAYS(map.insert("x", 0));
+  NEVER(map.insert("x", 1));
+  ASS_EQ(map.findOrInsert("x", 2), 0u);
+  auto& value = map.get("x");
+  value = 5;
+  ASS_EQ(std::as_const(map).get("x"), 5u);
+  ASS_EQ(map.get("missing", 42), 42u);
 }

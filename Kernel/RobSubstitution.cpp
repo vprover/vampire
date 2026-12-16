@@ -22,7 +22,7 @@
 #include "Lib/Backtrackable.hpp"
 #include "Lib/DArray.hpp"
 #include "Lib/Set.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Renaming.hpp"
 #include "SortHelper.hpp"
@@ -155,8 +155,8 @@ TermSpec const& RobSubstitution::derefBound(TermSpec const& t_) const
   }
 }
 
-template<class T, class H1, class H2>
-void RobSubstitution::bind(DHMap<VarSpec, T, H1, H2>& map, const VarSpec& v, T b)
+template<class T, class Hash>
+void RobSubstitution::bind(Map<VarSpec, T, Hash>& map, const VarSpec& v, T b)
 {
   if(bdIsRecording()) {
     ASS(map.find(v).isNone());

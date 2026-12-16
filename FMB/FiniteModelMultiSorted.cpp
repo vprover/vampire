@@ -27,7 +27,7 @@
 #include "Kernel/SubstHelper.hpp"
 
 #include "Lib/Environment.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Shell/Rectify.hpp"
 #include "Shell/SimplifyFalseTrue.hpp"
@@ -415,7 +415,7 @@ pModelLabel:
   return modelStm.str();
 }
 
-unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst)
+unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const Map<unsigned,unsigned, FnvHash>& subst)
 {
   if (tl.isVar()) {
     // TODO: maybe error, if the variable is not in the map?
@@ -479,7 +479,7 @@ unsigned FiniteModelMultiSorted::evaluateGroundTerm(Term* term)
   return _f_interpretation[var];
 }
 
-bool FiniteModelMultiSorted::evaluateLiteral(Literal* lit, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst)
+bool FiniteModelMultiSorted::evaluateLiteral(Literal* lit, const Map<unsigned,unsigned, FnvHash>& subst)
 {
   unsigned p = lit->functor();
   unsigned arity = env.signature->predicateArity(p);
@@ -573,8 +573,8 @@ void FiniteModelMultiSorted::eliminateSortFunctionsAndPredicates(const Stack<uns
     unsigned srt = elim_symb->type()->result().term()->functor();
 
     Set<unsigned, FnvHash> f_range;
-    DHMap<unsigned,unsigned, FnvHash, IdentityHash> new_to_old;
-    DHMap<unsigned,unsigned, FnvHash, IdentityHash> old_to_new;
+    Map<unsigned,unsigned, FnvHash> new_to_old;
+    Map<unsigned,unsigned, FnvHash> old_to_new;
 
     unsigned origSize = _sizes[srt];
     unsigned newSize = 0;
@@ -717,8 +717,8 @@ void FiniteModelMultiSorted::eliminateSortFunctionsAndPredicates(const Stack<uns
 
     // cout << "Eliminate p = " << elim_p << endl;
 
-    DHMap<unsigned,unsigned, FnvHash, IdentityHash> new_to_old;
-    DHMap<unsigned,unsigned, FnvHash, IdentityHash> old_to_new;
+    Map<unsigned,unsigned, FnvHash> new_to_old;
+    Map<unsigned,unsigned, FnvHash> old_to_new;
 
     unsigned origSize = _sizes[srt];
     unsigned newSize = 0;
@@ -868,7 +868,7 @@ void FiniteModelMultiSorted::restoreEliminatedFunDef(Problem::FunDef* fd)
 
   static DArray<unsigned> args;
   args.ensure(arity);
-  static DHMap<unsigned,unsigned, FnvHash, IdentityHash> subst;
+  static Map<unsigned,unsigned, FnvHash> subst;
   subst.reset();
   // start with all 1s
   for(unsigned i=0;i<arity;i++){
@@ -937,7 +937,7 @@ void FiniteModelMultiSorted::restoreEliminatedPredDef(Problem::PredDef* pd)
 
   static DArray<unsigned> args;
   args.ensure(arity);
-  static DHMap<unsigned,unsigned, FnvHash, IdentityHash> subst;
+  static Map<unsigned,unsigned, FnvHash> subst;
   subst.reset();
   // start with all 1s
   for(unsigned i=0;i<arity;i++){
@@ -1032,7 +1032,7 @@ void FiniteModelMultiSorted::restoreViaCondFlip(Problem::CondFlip* cf)
 {
   // cf->outputDefinition(cout);
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> sortMap;
+  Map<unsigned,TermList, FnvHash> sortMap;
   SortHelper::collectVariableSorts(cf->_val,sortMap);
   SortHelper::collectVariableSorts(cf->_cond,sortMap); // in bce, cond can have extra variables; we could treat them existentially, but this may be wrong for _fixedPoint-ers
   unsigned arity = sortMap.size();
@@ -1050,7 +1050,7 @@ void FiniteModelMultiSorted::restoreViaCondFlip(Problem::CondFlip* cf)
     VList** l = &freeVars;
     while (*l) {
       unsigned var = (*l)->head();
-      if (sortMap.findPtr(var)) { // drop this one
+      if (sortMap.getPtr(var)) { // drop this one
         VList* dead = *l;
         *l = (*l)->tail(); // keep l where it is, but reconnect *l
         delete dead;
@@ -1072,7 +1072,7 @@ void FiniteModelMultiSorted::restoreViaCondFlip(Problem::CondFlip* cf)
   sorts.ensure(arity);
 
   unsigned i = 0;
-  DHMap<unsigned,TermList, FnvHash, IdentityHash>::Iterator it(sortMap); // non-deterministic order OK?
+  Map<unsigned,TermList, FnvHash>::Iterator it(sortMap); // non-deterministic order OK?
   while (it.hasNext()) {
     unsigned var;
     TermList srt;
@@ -1086,7 +1086,7 @@ void FiniteModelMultiSorted::restoreViaCondFlip(Problem::CondFlip* cf)
   do {
     flipped = false;
 
-    static DHMap<unsigned,unsigned, FnvHash, IdentityHash> subst;
+    static Map<unsigned,unsigned, FnvHash> subst;
     static DArray<unsigned> args;
     args.ensure(arity);
     // start with all 1s
@@ -1193,7 +1193,7 @@ bool FiniteModelMultiSorted::evaluate(Unit* unit, bool expectingPartial)
   formula = partialEvaluate(formula);
   formula = SimplifyFalseTrue::simplify(formula);
 
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> subst;
+  Map<unsigned,unsigned, FnvHash> subst;
   bool res = evaluateFormula(formula,subst);
   if (!expectingPartial && (_implicitlyEliminatedFunctions.size() > 0 || _implicitlyEliminatedPredicates.size() > 0)) {
     USER_ERROR("Encountered an undefined symbol while evaluating a Unit");
@@ -1206,7 +1206,7 @@ bool FiniteModelMultiSorted::evaluate(Unit* unit, bool expectingPartial)
  * TODO: This is recursive, which could be problematic in the long run
  *
  */
-bool FiniteModelMultiSorted::evaluateFormula(Formula* formula, DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst)
+bool FiniteModelMultiSorted::evaluateFormula(Formula* formula, Map<unsigned,unsigned, FnvHash>& subst)
 {
   bool isAnd = false;
   bool isImp = false;

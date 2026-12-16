@@ -37,11 +37,9 @@ typedef List<int> IntList;
 
 struct FnvHash;
 struct IdentityHash;
-struct LengthHash;
-template <typename Key, typename Val, class Hash, class Equal = std::equal_to<Key>> class Map;
+template <typename Key, typename Val, class Hash = std::hash<Key>, class Equal = std::equal_to<Key>> class Map;
 template<class A, class B, class HashA, class HashB, class EqualA = std::equal_to<A>, class EqualB = std::equal_to<B>> class BiMap;
-template <typename Key, typename Val, class Hash1, class Hash2, class Equal = std::equal_to<Key>> class DHMap;
-template <typename Val, class Hash, class Equal = std::equal_to<Val>> class Set;
+template <typename Val, class Hash = std::hash<Val>, class Equal = std::equal_to<Val>> class Set;
 };
 
 namespace Kernel

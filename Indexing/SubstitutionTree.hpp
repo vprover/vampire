@@ -539,7 +539,7 @@ public:
       Binding(int v,TermList t) : var(v), term(t) {}
     }; // class SubstitutionTree::Binding
 
-    typedef DHMap<unsigned,TermList,IdentityHash,FnvHash> BindingMap;
+    typedef Map<unsigned,TermList,IdentityHash> BindingMap;
     typedef Stack<unsigned> VarStack;
 
     Leaf* findLeaf(BindingMap& svBindings)
@@ -835,7 +835,7 @@ public:
 
       TermSpec deref(TermList var);
 
-      typedef DHMap<TermList, TermSpec, TermListHash, TermListHash2> BindingMap;
+      typedef Map<TermList, TermSpec, TermListHash> BindingMap;
       typedef Stack<TermList> TermStack;
 
       /** Stacks of bindings made on each backtrack level. Backtrack
@@ -849,7 +849,7 @@ public:
        *
        * The map is reset whenever we enter a new leaf
        */
-      DHMap<TermList,TermList, TermListHash, TermListHash2> _derefBindings;
+      Map<TermList,TermList, TermListHash> _derefBindings;
 
       struct DerefTask
       {

@@ -105,9 +105,9 @@ HashingClauseVariantIndex::~HashingClauseVariantIndex()
   ClauseList* maxval = 0;
   */
 
-  DHMap<unsigned, ClauseList*, FnvHash, IdentityHash>::Iterator iit(_entries);
+  Map<unsigned, ClauseList*, FnvHash>::Iterator iit(_entries);
   while(iit.hasNext()){
-    ClauseList* lst = iit.next();
+    ClauseList* lst = iit.next().value();
 
 //    unsigned len = lst->length();
 //

@@ -18,7 +18,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Stack.hpp"
 #include "Kernel/FormulaUnit.hpp"
 
@@ -40,7 +40,7 @@ using namespace Kernel;
 class PredicateDefinition
 {
 public:
-  typedef DHMap<unsigned, Unit*, FnvHash, IdentityHash> ReplMap;
+  typedef Map<unsigned, Unit*, FnvHash> ReplMap;
 
   PredicateDefinition();
   ~PredicateDefinition();
@@ -83,8 +83,8 @@ private:
   unsigned _predCnt;
   PredData* _preds;
 
-  DHMap<unsigned, Def*, FnvHash, IdentityHash> _defs;
-  DHMap<unsigned, bool, FnvHash, IdentityHash> _purePreds;
+  Map<unsigned, Def*, FnvHash> _defs;
+  Map<unsigned, bool, FnvHash> _purePreds;
   Stack<int> _eliminable;
   Stack<int> _pureToReplace;
 };

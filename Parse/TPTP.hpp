@@ -352,7 +352,7 @@ public:
 
   // careful: the returned pointer will be invalidated if _questionVariableNames is changed
   static Map<unsigned,std::string, FnvHash>* findQuestionVars(unsigned questionNumber) {
-    return _questionVariableNames.findPtr(questionNumber);
+    return _questionVariableNames.getPtr(questionNumber);
   }
   static bool seenQuestions() {
     return !_questionVariableNames.isEmpty();
@@ -886,7 +886,7 @@ public:
     InferenceSourceRecord(std::string n) : name(n) {}
   };
 
-  void setUnitSourceMap(DHMap<unsigned,SourceRecord*, FnvHash, IdentityHash>* m){
+  void setUnitSourceMap(Map<unsigned,SourceRecord*, FnvHash>* m){
     _unitSources = m;
   }
   SourceRecord* getSource();
@@ -894,10 +894,10 @@ public:
   void setFilterReserved(){ _filterReserved=true; }
 
 private:
-  DHMap<unsigned,SourceRecord*, FnvHash, IdentityHash>* _unitSources;
+  Map<unsigned,SourceRecord*, FnvHash>* _unitSources;
 
   /** This field stores names of input units (and their file names) */
-  static DHMap<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash, IdentityHash> _axiomNames;
+  static Map<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash> _axiomNames;
   /** The numbers of the model definition units, see isModelDefinition() */
   static Set<unsigned, FnvHash> _modelDefinitionUnits;
 
@@ -910,11 +910,11 @@ private:
    *
    * (Can there be more than one question? Yes, e.g., in the interactive mode.)
    */
-  static DHMap<unsigned, Map<unsigned,std::string, FnvHash>, FnvHash, IdentityHash> _questionVariableNames;
+  static Map<unsigned, Map<unsigned,std::string, FnvHash>, FnvHash> _questionVariableNames;
 
   /** Stores the type arities of function symbols */
-  DHMap<std::string, unsigned, FnvHash, LengthHash> _typeArities;
-  DHMap<std::string, unsigned, FnvHash, LengthHash> _typeConstructorArities;
+  Map<std::string, unsigned, FnvHash> _typeArities;
+  Map<std::string, unsigned, FnvHash> _typeConstructorArities;
 
   bool _filterReserved;
 

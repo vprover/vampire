@@ -17,7 +17,7 @@
 #define __TheoryFlattening__
 
 #include "Forwards.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Kernel/Term.hpp"
 
 namespace Shell {
@@ -42,10 +42,10 @@ public:
   }
 private:
   Literal* replaceTopTerms(Literal* lit, Stack<Literal*>& newLits,unsigned& maxVar,
-                           DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted);
+                           Map<Term*,unsigned, FnvHash>& abstracted);
   Term* replaceTopTermsInTerm(Term* term, Stack<Literal*>& newLits,
                               unsigned& maxVar,bool interpreted,
-                              DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted);
+                              Map<Term*,unsigned, FnvHash>& abstracted);
 
   bool _recursive;
   bool _sharing;
