@@ -54,7 +54,7 @@ public:
   /** Create a new DHMultiset */
   DHMultiset()
   : _size(0), _multiplicities(0), _deleted(0), _capacityIndex(0), _capacity(0),
-  _capacityMagic(0), _nextExpansionOccupancy(0), _entries(0), _afterLast(0)
+  _nextExpansionOccupancy(0), _capacityMagic(0), _entries(0), _afterLast(0)
   {
     ensureExpanded();
   }
@@ -399,10 +399,10 @@ private:
   int _capacityIndex;
   /** Size of the _entries array */
   int _capacity;
-  /** FastMod::magic(_capacity) */
-  uint64_t _capacityMagic;
   /** When _size+_deleted reaches this, expansion will occur */
   int _nextExpansionOccupancy;
+  /** FastMod::magic(_capacity) */
+  uint64_t _capacityMagic;
 
   /** Array containing hashtable storing content of this set */
   Entry* _entries;

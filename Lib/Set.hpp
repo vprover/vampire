@@ -83,9 +83,9 @@ public:
   /** Create a new Set */
   Set()
     : _capacity(0),
-      _capacityMagic(0),
       _nonemptyCells(0),
       _size(0),
+      _capacityMagic(0),
       _entries(0)
   {
     expand();
@@ -332,19 +332,19 @@ private:
 
   /** the current capacity */
   int _capacity;
-  /** FastMod::magic(_capacity) */
-  uint64_t _capacityMagic;
   /** the current number of cells */
   int _nonemptyCells;
   /** the current size */
   unsigned _size;
+  /** the maximal number of entries for this capacity */
+  int _maxEntries;
+  /** FastMod::magic(_capacity) */
+  uint64_t _capacityMagic;
   /** the array of entries */
   Cell* _entries;
   /** the cell after the last one, required since the
    *  array of entries is logically a ring */
   Cell* _afterLast; // cell after the last one
-  /** the maximal number of entries for this capacity */
-  int _maxEntries;
 
   /**
    * Expand the set to the next available capacity
