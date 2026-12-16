@@ -1253,7 +1253,7 @@ bool positionIn(TermList& subterm,Term* term, std::string& position);
  * Hash used to make hashing over shared terms deterministic.
  */
 struct SharedTermHash {
-  static unsigned hash(Term* t) { return t->getId(); }
+  static unsigned hash(Term* t) { return FnvHash::hash(t->getId()); }
 };
 
 // Use the shared term ID so that iteration order is independent of addresses.
