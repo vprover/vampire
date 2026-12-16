@@ -49,8 +49,12 @@ public:
 
   unsigned insert(Val val, unsigned count = 1)
   {
-    ASS_G(count, 0);
-    ASS_LE(count, std::numeric_limits<unsigned>::max() - _size);
+    if (!count) {
+      return multiplicity(val);
+    }
+    if (count > std::numeric_limits<unsigned>::max() - _size) {
+      throw Exception("MultiSet size exceeded");
+    }
     auto& n = _counts.getOrInit(std::move(val));
     _size += count;
     return n += count;

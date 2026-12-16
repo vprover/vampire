@@ -123,3 +123,22 @@ TEST_FUN(multiplicitiesAcrossCollisions)
   ASS(!moved.find(3));
   ASS_EQ(moved.size(), 0);
 }
+
+TEST_FUN(zeroAndOverflowLeaveCountsIntact)
+{
+  MySet bag;
+  ASS_EQ(bag.insert(3, 0), 0u);
+  ASS(!bag.find(3));
+  ASS(!MySet::Iterator(bag).hasNext());
+  const unsigned limit = std::numeric_limits<unsigned>::max();
+  ALWAYS(bag.insert(5, limit) == limit);
+  ASS_EQ(bag.insert(5, 0), limit);
+  try {
+    bag.insert(3);
+    ASSERTION_VIOLATION;
+  } catch (const Lib::Exception&) {
+    ASS(!bag.find(3));
+    ASS_EQ(bag.size(), limit);
+    ASS_EQ(bag.multiplicity(5), limit);
+  }
+}
