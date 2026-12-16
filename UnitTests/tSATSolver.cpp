@@ -276,3 +276,58 @@ TEST_FUN(testSolvingUnderAssumptions)
     testAssumptions(sZ3);
   }*/
 }
+
+/**
+ * MiniSat with keep_trail must agree with plain MiniSat on every incremental
+ * solve (with and without assumptions), and its models must satisfy all the
+ * clauses added so far. The random clauses include units and binaries, so
+ * clauses arrive satisfied, unit and conflicting at various decision levels.
+ */
+TEST_FUN(minisatTrailReuse)
+{
+  using namespace Minisat;
+  for (unsigned seed = 1; seed <= 100; seed++) {
+    unsigned state = seed;
+    auto rnd = [&](unsigned n) { state = state * 1103515245u + 12345u; return (state >> 16) % n; };
+    const int nVars = 10 + rnd(30);
+    Solver plain, kept;
+    kept.keep_trail = true;
+    for (int v = 0; v < nVars; v++) {
+      plain.newVar();
+      kept.newVar();
+    }
+    Stack<Stack<Lit>> added;
+    for (unsigned round = 0; round < 200; round++) {
+      for (unsigned c = 0; c < 3; c++) {
+        unsigned len = rnd(12) == 0 ? 1 : 2 + rnd(3);
+        vec<Lit> cl;
+        Stack<Lit> copy;
+        for (unsigned k = 0; k < len; k++) {
+          Lit l = mkLit(rnd(nVars), rnd(2));
+          cl.push(l);
+          copy.push(l);
+        }
+        plain.addClause(cl);
+        kept.addClause(cl);
+        added.push(std::move(copy));
+      }
+      if (rnd(5) == 0) {
+        vec<Lit> assumps;
+        assumps.push(mkLit(rnd(nVars), rnd(2)));
+        ASS_EQ(plain.solve(assumps), kept.solve(assumps));
+      }
+      bool sat = plain.solve();
+      ASS_EQ(sat, kept.solve());
+      if (!sat) {
+        break;
+      }
+      for (auto& cl : added) {
+        bool satisfied = false;
+        for (Lit l : cl) {
+          satisfied |= kept.modelValue(l) == l_True;
+        }
+        ASS(satisfied);
+      }
+    }
+  }
+}

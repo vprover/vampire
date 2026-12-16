@@ -23,6 +23,7 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 **************************************************************************************************/
 
+#include <climits>
 #include <cmath>
 
 #include "Minisat/mtl/Alg.h"
@@ -68,6 +69,7 @@ Solver::Solver() :
   , luby_restart     (opt_luby_restart)
   , shuffle_watches  (false)
   , shuffle_clauses  (false)
+  , keep_trail       (false)
   , ccmin_mode       (opt_ccmin_mode)
   , phase_saving     (opt_phase_saving)
   , rnd_pol          (false)
@@ -159,7 +161,7 @@ void Solver::releaseVar(Lit l)
 
 bool Solver::addClause_(vec<Lit>& ps)
 {
-    assert(decisionLevel() == 0);
+    if (decisionLevel() > 0) return addClauseKeepingTrail(ps);
     if (!ok) return false;
 
     // Check if clause is satisfied and remove false/duplicate literals:
@@ -851,12 +853,87 @@ static double luby(double y, int x){
     return pow(y, seq);
 }
 
+/*
+ * Add a clause while the assignment of the previous solve is kept (keep_trail).
+ * Only literals assigned at level 0 simplify the clause. The clause is watched by
+ * its two best literals (non-false ones first, then false ones of the highest
+ * level), and the solver backtracks only as far as needed: to the level where
+ * the clause becomes unit (then propagating it there), or to just below its
+ * highest level when all of its literals are false.
+ */
+bool Solver::addClauseKeepingTrail(vec<Lit>& ps)
+{
+    assert(decisionLevel() > 0);
+    if (!ok) return false;
+
+    sort(ps);
+    Lit p; int i, j;
+    for (i = j = 0, p = lit_Undef; i < ps.size(); i++){
+        bool atZero = zeroImplied(var(ps[i]));
+        if ((atZero && value(ps[i]) == l_True) || ps[i] == ~p)
+            return true;
+        else if (!(atZero && value(ps[i]) == l_False) && ps[i] != p)
+            ps[j++] = p = ps[i];
+    }
+    ps.shrink(i - j);
+
+    if (ps.size() <= 1){
+        // empty or unit: add it at level 0, as usual
+        cancelUntil(0);
+        return addClause_(ps);
+    }
+
+    // move the two best watches to the front
+    auto rank = [&](Lit l) { return value(l) != l_False ? INT_MAX : level(var(l)); };
+    for (int k = 0; k < 2; k++){
+        int best = k;
+        for (int m = k + 1; m < ps.size(); m++)
+            if (rank(ps[m]) > rank(ps[best])) best = m;
+        Lit tmp = ps[k]; ps[k] = ps[best]; ps[best] = tmp;
+    }
+
+    bool false0 = value(ps[0]) == l_False, false1 = value(ps[1]) == l_False;
+    int backtrackTo = -1;
+    bool propagateFirst = false;
+    if (!false1){
+        // two non-false watches: nothing to do
+    } else if (!false0){
+        // one non-false literal: it is implied at the level of the highest false one
+        int lf = level(var(ps[1]));
+        if (!(value(ps[0]) == l_True && level(var(ps[0])) <= lf)){
+            backtrackTo = lf;
+            propagateFirst = true;
+        }
+    } else {
+        int l0 = level(var(ps[0])), l1 = level(var(ps[1]));
+        if (l0 > l1){
+            // a single literal at the highest level: unit at the next highest level
+            backtrackTo = l1;
+            propagateFirst = true;
+        } else {
+            // two or more literals at the highest level become unassigned
+            backtrackTo = l0 - 1;
+        }
+    }
+    if (backtrackTo >= 0 && backtrackTo < decisionLevel())
+        cancelUntil(backtrackTo);
+
+    CRef cr = ca.alloc(ps, false);
+    clauses.push(cr);
+    attachClause(cr);
+    if (propagateFirst && value(ps[0]) == l_Undef)
+        uncheckedEnqueue(ps[0], cr);
+    return true;
+}
+
 // NOTE: assumptions passed in member-variable 'assumptions'.
 lbool Solver::solve_()
 {
     model.clear();
     conflict.clear();
     if (!ok) return l_False;
+    if (decisionLevel() > 0 && (!keep_trail || assumptions.size() > 0))
+        cancelUntil(0);
 
     solves++;
 
@@ -895,7 +972,9 @@ lbool Solver::solve_()
     }else if (status == l_False && conflict.size() == 0)
         ok = false;
 
-    cancelUntil(0);
+    // with keep_trail, the next solve continues from this assignment
+    if (!(keep_trail && status == l_True && assumptions.size() == 0))
+        cancelUntil(0);
     return status;
 }
 

@@ -1384,6 +1384,12 @@ Options::Options ()
       " This will be used in AVATAR (for splitting) when the saturation algorithm is discount, lrs or otter."
       " And for finite model finding when the saturation algorithm is fmb.",
        .tag = OptionTag::SAT})
+  , _satSolverTrailReuse("sat_solver_trail_reuse",this,true,
+      {.short_name = "sstr",
+       .description = "Let AVATAR's MiniSat keep its assignment between incremental calls and backtrack only as far as"
+      " the newly added clauses require, instead of rebuilding the assignment from scratch on every call."
+      " This makes the many small SAT calls of AVATAR much cheaper on problems with many components.",
+       .tag = OptionTag::SAT})
   , _saturationAlgorithm("saturation_algorithm",this,SaturationAlgorithm::LRS,
                                                                   {"discount","fmb","lrs","otter"
 #if VZ3
@@ -2718,6 +2724,7 @@ Options::Options ()
     _satSolver.addHardConstraint(If(equal(SatSolver::Z3)).then(_saturationAlgorithm.is(notEqual(SaturationAlgorithm::FINITE_MODEL_BUILDING))));
 #endif
     _satSolver.onlyUsefulWith(_splitting.is(equal(true)));
+    _satSolverTrailReuse.onlyUsefulWith(And(_splitting.is(equal(true)), _satSolver.is(equal(SatSolver::MINISAT))));
 
 #if VZ3
 
