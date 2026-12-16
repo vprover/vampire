@@ -32,8 +32,16 @@ using namespace Kernel;
 class ClauseCodeTree : public CodeTree
 {
 protected:
+  void onSuccessDestroying(CodeOp& op) override;
   void printSuccess(std::ostream& out, const CodeOp& op) const override;
-  
+  bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const override {
+    ASS_EQ(lhs._instruction(), SUCCESS_OR_FAIL);
+    ASS_EQ(rhs._instruction(), SUCCESS_OR_FAIL);
+    return lhs.isSuccess() == rhs.isSuccess() &&
+      (lhs.isFail() || lhs.getILS()->equalsForOpMatching(*rhs.getILS()));
+  }
+  bool isSuccess(const CodeOp& op) const override { return op.isSuccess() && op.getILS()->clause; }
+
 public:
   ClauseCodeTree();
 
@@ -48,11 +56,9 @@ private:
 
   void optimizeLiteralOrder(DArray<Literal*>& lits);
   void evalSharing(CodeStack& code, CodeOp* startOp, size_t& sharedLen, size_t& unsharedLen, CodeOp*& nextOp);
-  static void matchCode(CodeStack& code, CodeOp* startOp, size_t& matchedCnt, CodeOp*& nextOp);
+  void matchCode(CodeStack& code, CodeOp* startOp, size_t& matchedCnt, CodeOp*& nextOp);
 
   //////// removal //////////
-
-  bool removeOneOfAlternatives(CodeOp* op, Clause* cl, Stack<CodeOp*>* firstsInBlocks);
 
   struct RemovingLiteralMatcher
   : public Matcher</*removing*/true,false>
@@ -71,14 +77,14 @@ private:
   struct LiteralMatcher
   : public Matcher</*removing*/false,false>
   {
-    void init(const CodeTree& tree, CodeOp* entry_, LitInfo* linfos_, size_t linfoCnt_, bool seekOnlySuccess, LitInfoOccupation occupied);
+    void init(const CodeTree& tree, CodeOp* entry_, LitInfo* linfos_, size_t linfoCnt_, LitInfoOccupation occupied);
     bool next();
     bool doEagerMatching();
 
     inline bool eagerlyMatched() const { return _eagerlyMatched; }
 
-    inline ILStruct* getILS() { ASS(matched()); return op->getILS(); }
-    inline const ILStruct* getILS() const { ASS(matched()); return op->getILS(); }
+    inline ILStruct* getILS() { ASS(success()); return op->getILS(); }
+    inline const ILStruct* getILS() const { ASS(success()); return op->getILS(); }
 
     USE_ALLOCATOR(LiteralMatcher);
 
@@ -106,9 +112,9 @@ public:
 
   private:
     LitInfoOccupation occupiedPositions();
-    void enterLiteral(CodeOp* entry, bool seekOnlySuccess);
+    void enterLiteral(CodeOp* entry, LitInfoOccupation occupied);
     void leaveLiteral();
-    bool canEnterLiteral(CodeOp* op);
+    bool canEnterLiteral(CodeOp* op, LitInfoOccupation& occupied);
 
     bool checkCandidate(Clause* cl, int& resolvedQueryLit);
     bool matchGlobalVars(int& resolvedQueryLit);

@@ -37,9 +37,17 @@ using namespace std;
 using namespace Lib;
 using namespace Kernel;
 
+void ClauseCodeTree::onSuccessDestroying(CodeOp& op)
+{
+  if (op.isSuccess()) {
+    delete op.getILS();
+  }
+}
+
 void ClauseCodeTree::printSuccess(std::ostream& out, const CodeOp& op) const
 {
-  out << op.getSuccessResult<Clause>()->toString();
+  auto cl = op.getSuccessResult<ILStruct>()->clause;
+  out << "ILStruct " << (cl ? cl->toString() : "null");
 }
 
 ClauseCodeTree::ClauseCodeTree()
@@ -54,6 +62,7 @@ ClauseCodeTree::ClauseCodeTree()
 
 void ClauseCodeTree::insert(Clause* cl)
 {
+  ASS(!cl->isEmpty());
   // Insertion is three phases that do quite different things, and only their sum was
   // visible before. Each scope is entered once per inserted clause, so the three
   // together cost ~0.02% of a sweep -- see the comment in ClauseMatcher::init for the
@@ -81,7 +90,7 @@ void ClauseCodeTree::insert(Clause* cl)
       compiler.nextLit();
       compiler.handleTerm(lits[i]);
     }
-    code.push(CodeOp::getSuccess(cl));
+    code.top().getILS()->clause = cl;
 
     compiler.updateCodeTree(this);
   }
@@ -126,7 +135,6 @@ void ClauseCodeTree::optimizeLiteralOrder(DArray<Literal*>& lits)
 
   CodeOp* entry=getEntryPoint();
   for(unsigned startIndex=0;startIndex<clen-1;startIndex++) {
-//  for(unsigned startIndex=0;startIndex<1;startIndex++) {
 
     size_t unshared=1;
     unsigned bestIndex=startIndex;
@@ -142,15 +150,14 @@ void ClauseCodeTree::optimizeLiteralOrder(DArray<Literal*>& lits)
       size_t sharedLen;
       evalSharing(codes[i], entry, sharedLen, unshared, nextOp);
       if(!unshared) {
-	bestIndex=i;
+        bestIndex=i;
         goto have_best;
       }
 
       if(sharedLen>bestSharedLen && (!bestGround || lits[i]->ground()) ) {
-//	cout<<lits[i]->toString()<<" is better than "<<lits[bestIndex]->toString()<<endl;
-	bestSharedLen=sharedLen;
-	bestIndex=i;
-	bestGround=lits[i]->ground();
+        bestSharedLen=sharedLen;
+        bestIndex=i;
+        bestGround=lits[i]->ground();
       }
     }
 
@@ -176,7 +183,7 @@ void ClauseCodeTree::evalSharing(CodeStack& code, CodeOp* startOp, size_t& share
 
   unsharedLen=code.size()-sharedLen;
 
-  ASS(code.top().isLitEnd());
+  ASS(code.top().isSuccess());
 }
 
 /**
@@ -196,22 +203,22 @@ void ClauseCodeTree::matchCode(CodeStack& code, CodeOp* startOp, size_t& matched
   for(size_t i=0;i<clen;i++) {
     for(;;) {
       if(treeOp->isSearchStruct()) {
-	SearchStruct* ss=treeOp->getSearchStruct();
-	CodeOp** toPtr;
-	if(ss->getTargetOpPtr<false>(code[i], toPtr) && *toPtr) {
-	  treeOp=*toPtr;
-	  continue;
-	}
+        SearchStruct* ss=treeOp->getSearchStruct();
+        CodeOp** toPtr;
+        if(ss->getTargetOpPtr<false>(code[i], toPtr) && *toPtr) {
+          treeOp=*toPtr;
+          continue;
+        }
       }
-      else if(code[i].equalsForOpMatching(*treeOp)) {
-	break;
+      else if(equalsForOpMatching(code[i],*treeOp)) {
+        break;
       }
       ASS_NEQ(treeOp,treeOp->alternative());
       treeOp=treeOp->alternative();
       if(!treeOp) {
-	matchedCnt=i;
-	nextOp=0;
-	return;
+        matchedCnt=i;
+        nextOp=0;
+        return;
       }
     }
 
@@ -234,22 +241,14 @@ void ClauseCodeTree::matchCode(CodeStack& code, CodeOp* startOp, size_t& matched
 
 void ClauseCodeTree::remove(Clause* cl)
 {
+  ASS(!cl->isEmpty());
+
   static DArray<LitInfo> lInfos;
   Recycled<Stack<CodeOp*>> firstsInBlocks;
   Recycled<Stack<Recycled<RemovingLiteralMatcher, NoReset>>> rlms;
 
   unsigned clen=cl->length();
   lInfos.ensure(clen);
-
-  if(!clen) {
-    CodeOp* op=getEntryPoint();
-    firstsInBlocks->push(op);
-    if(!removeOneOfAlternatives(op, cl, &*firstsInBlocks)) {
-      ASSERTION_VIOLATION;
-      INVALID_OPERATION("empty clause to be removed was not found");
-    }
-    return;
-  }
 
   for(unsigned i=0;i<clen;i++) {
     lInfos[i]=LitInfo(cl,i);
@@ -282,7 +281,7 @@ void ClauseCodeTree::remove(Clause* cl)
     }
 
     op=rlm->op;
-    ASS(op->isLitEnd());
+    ASS(op->isSuccess());
     ASS_EQ(op->getILS()->depth, depth);
 
     if(op->getILS()->timestamp==_curTimeStamp) {
@@ -291,14 +290,18 @@ void ClauseCodeTree::remove(Clause* cl)
     }
     op->getILS()->timestamp=_curTimeStamp;
 
-    op++;
-    if(depth==clen-1) {
-      if(removeOneOfAlternatives(op, cl, &*firstsInBlocks)) {
-        //successfully removed
-        break;
-      }
+    auto ccl = op->getILS()->clause;
+    if (ccl == cl) {
+      ASS_EQ(clen-1, depth);
+      op->makeFail();
+      optimizeMemoryAfterRemoval(&*firstsInBlocks, op);
+      break;
+    }
+    if (ccl || depth == clen-1) {
+      // found a different clause or reached maximum depth for cl
       goto iteration_restart;
     }
+    op++;
     ASS_L(depth,clen-1);
     depth++;
   }
@@ -316,38 +319,12 @@ void ClauseCodeTree::RemovingLiteralMatcher::init(CodeOp* entry_, LitInfo* linfo
   ALWAYS(prepareLiteral());
 }
 
-/**
- * The first operation of the CodeBlock containing @b op
- * must already be on the @b firstsInBlocks stack.
- */
-bool ClauseCodeTree::removeOneOfAlternatives(CodeOp* op, Clause* cl, Stack<CodeOp*>* firstsInBlocks)
-{
-  unsigned initDepth=firstsInBlocks->size();
-
-  while(!op->isSuccess() || op->getSuccessResult<Clause>()!=cl) {
-    op=op->alternative();
-    if(!op) {
-      firstsInBlocks->truncate(initDepth);
-      return false;
-    }
-    firstsInBlocks->push(op);
-  }
-  op->makeFail();
-  optimizeMemoryAfterRemoval(firstsInBlocks, op);
-  return true;
-}
-
 //////////////// retrieval ////////////////////
 
 ////////// LiteralMatcher
 
-/**
- * If @b seekOnlySuccess if true, we will look only for immediate SUCCESS operations
- *  and fail if there isn't any at the beginning (possibly also among alternatives).
- */
 void ClauseCodeTree::LiteralMatcher::init(const CodeTree& tree_, CodeOp* entry_,
-					  LitInfo* linfos_, size_t linfoCnt_,
-					  bool seekOnlySuccess, LitInfoOccupation occupied)
+  LitInfo* linfos_, size_t linfoCnt_, LitInfoOccupation occupied)
 {
   ASS_G(linfoCnt_,0);
 
@@ -355,31 +332,7 @@ void ClauseCodeTree::LiteralMatcher::init(const CodeTree& tree_, CodeOp* entry_,
 
   _eagerlyMatched=false;
   eagerResults.reset();
-
-  RSTAT_CTR_INC("LiteralMatcher::init");
-
-  // prepareLiteral might fail because all LitInfo's are occupied
-  // in that case, we still want to look for SUCCESS operations
-  if (!seekOnlySuccess && !prepareLiteral()) {
-    seekOnlySuccess = true;
-  }
-  firstLInfo = curLInfo;
-  if(seekOnlySuccess) {
-    RSTAT_CTR_INC("LiteralMatcher::init - seekOnlySuccess");
-    //we are interested only in SUCCESS operations
-    //(and those must be at the entry point or its alternatives)
-
-    _eagerlyMatched=true;
-    fresh=false;
-    CodeOp* sop=entry;
-    while(sop) {
-      if(sop->isSuccess()) {
-        eagerResults.push(sop);
-      }
-      sop=sop->alternative();
-    }
-    return;
-  }
+  ALWAYS(prepareLiteral());
 }
 
 /**
@@ -406,10 +359,8 @@ bool ClauseCodeTree::LiteralMatcher::next()
     return false;
   }
 
-  ASS(op->isLitEnd() || op->isSuccess());
-  if(op->isLitEnd()) {
-    recordMatch();
-  }
+  ASS(op->isSuccess());
+  recordMatch();
   return true;
 }
 
@@ -431,13 +382,13 @@ bool ClauseCodeTree::LiteralMatcher::doEagerMatching()
   successes.reset();
 
   while(execute()) {
-    if(op->isLitEnd()) {
-      recordMatch();
-      eagerResultsRevOrder.push(op);
-    }
-    else {
+    ASS(op->isSuccess());
+    recordMatch();
+    if(op->getILS()->clause) {
       ASS(op->isSuccess());
       successes.push(op);
+    } else {
+      eagerResultsRevOrder.push(op);
     }
   }
 
@@ -564,7 +515,7 @@ void ClauseCodeTree::ClauseMatcher::init(ClauseCodeTree* tree_, Clause* query_, 
   }
 
   tree->incTimeStamp();
-  enterLiteral(tree->getEntryPoint(), clen==0);
+  enterLiteral(tree->getEntryPoint(), LitInfoOccupation());
 }
 
 void ClauseCodeTree::ClauseMatcher::reset()
@@ -593,56 +544,62 @@ Clause* ClauseCodeTree::ClauseMatcher::next(int& resolvedQueryLit)
   if(lms.isEmpty()) {
     return 0;
   }
+  static DHSet<Clause*, UnitHash, UnitNumberHash> seenCandidates;
+  seenCandidates.reset();
 
   for(;;) {
-    LiteralMatcher* lm = &*lms.top();
+    LiteralMatcher& lm = *lms.top();
 
-    //get next literal from the literal matcher
-    bool found=lm->next();
-
-    //if there's none, go one level up (or fail if at the top)
-    if(!found) {
+    //if there's no next literal from literal matcher,
+    // go one level up (or fail if at the top)
+    if(!lm.next()) {
       leaveLiteral();
       if(lms.isEmpty()) {
-	return 0;
+        return nullptr;
       }
+      continue;
     }
-    else if(lm->op->isSuccess()) {
-      Clause* candidate=lm->op->template getSuccessResult<Clause>();
-      RSTAT_MCTR_INC("candidates", lms.size()-1);
-      if(checkCandidate(candidate, resolvedQueryLit)) {
-	RSTAT_MCTR_INC("candidates (success)", lms.size()-1);
-	return candidate;
-      }
-    }
-    else if(canEnterLiteral(lm->op)) {
-      ASS(lm->op->isLitEnd());
-      ASS_LE(lms.size(), query->length()); //this is due to the seekOnlySuccess part below
+    ASS(lm.op->isSuccess());
 
-      //LIT_END is never the last operation in the CodeBlock,
-      //so we can increase here
-      CodeOp* newLitEntry=lm->op+1;
+    auto candidate = lm.op->getILS()->clause;
+    if (candidate) {
+      RSTAT_MCTR_INC("candidates", lms.size());
+      if(seenCandidates.insert(candidate) && checkCandidate(candidate, resolvedQueryLit)) {
+        RSTAT_MCTR_INC("candidates (success)", lms.size());
+        return candidate;
+      }
+      continue;
+    }
+    LitInfoOccupation occupied;
+    if (canEnterLiteral(lm.op, occupied)) {
+    
+      ASS_L(lms.size(), query->length());
 
       //check that we have cleared the sresLiteral value if it is no longer valid
       ASS(!sres || sresLiteral==sresNoLiteral || sresLiteral<lms.size()-1);
 
       if(sres && sresLiteral==sresNoLiteral) {
-	//we check whether we haven't matched only opposite literals on the previous level
-	if(lm->getILS()->noNonOppositeMatches) {
-	  sresLiteral=lms.size()-1;
-	}
+        //we check whether we haven't matched only opposite literals on the previous level
+        if(lm.getILS()->noNonOppositeMatches) {
+          sresLiteral=lms.size()-1;
+        }
       }
 
-      bool seekOnlySuccess=lms.size()==query->length();
-      enterLiteral(newLitEntry, seekOnlySuccess);
+      //LIT_END is never the last operation in the CodeBlock,
+      //if its clause is null, so we can increase here
+      enterLiteral(lm.op+1, occupied);
     }
   }
 }
 
-inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op)
+inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op, LitInfoOccupation& occupied)
 {
-  ASS(op->isLitEnd());
+  ASS(op->isSuccess());
   ASS_EQ(lms.top()->op, op);
+
+  if (lms.size() == query->length()) {
+    return false;
+  }
 
   ILStruct* ils=op->getILS();
   if(ils->timestamp==tree->_curTimeStamp && ils->visited) {
@@ -659,8 +616,8 @@ inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op)
     for(size_t ilIndex=0;ilIndex<lms.size()-1;ilIndex++) {
       ILStruct* prevILS=lms[ilIndex]->getILS();
       if(prevILS->varCnt && !lms[ilIndex]->eagerlyMatched()) {
-	lms[ilIndex]->doEagerMatching();
-	RSTAT_MST_INC("match count", ilIndex, lms[ilIndex]->getILS()->matchCnt);
+        lms[ilIndex]->doEagerMatching();
+        RSTAT_MST_INC("match count", ilIndex, lms[ilIndex]->getILS()->matchCnt);
       }
 
       size_t matchIndex=ils->matchCnt;
@@ -672,12 +629,20 @@ inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op)
         }
       }
       if(!ils->matchCnt) {
-	return false;
+        return false;
       }
     }
   }
 
-  return true;
+  occupied = occupiedPositions();
+  for (const auto& lInfo : lInfos) {
+    if (!occupied.isOccupied(lInfo)) {
+      return true;
+    }
+  }
+
+  // all literals are occupied, fail
+  return false;
 }
 
 CodeTree::LitInfoOccupation ClauseCodeTree::ClauseMatcher::occupiedPositions()
@@ -710,16 +675,9 @@ CodeTree::LitInfoOccupation ClauseCodeTree::ClauseMatcher::occupiedPositions()
  * Enter literal matching starting at @c entry.
  *
  * @param entry the code tree node
- * @param seekOnlySuccess if true, accept only SUCCESS operations
- *   (this is to be used when all literals are matched so we want
- *   to see just clauses that end at this point).
  */
-void ClauseCodeTree::ClauseMatcher::enterLiteral(CodeOp* entry, bool seekOnlySuccess)
+void ClauseCodeTree::ClauseMatcher::enterLiteral(CodeOp* entry, LitInfoOccupation occupied)
 {
-  if(!seekOnlySuccess) {
-    RSTAT_MCTR_INC("enterLiteral levels (non-sos)", lms.size());
-  }
-
   if(lms.isNonEmpty()) {
     Recycled<LiteralMatcher, NoReset>& prevLM = lms.top();
     ILStruct* ils=prevLM->op->getILS();
@@ -742,8 +700,7 @@ void ClauseCodeTree::ClauseMatcher::enterLiteral(CodeOp* entry, bool seekOnlySuc
 
   Recycled<LiteralMatcher, NoReset> lm;
   // Derive occupancy from the active LIT_ENDs
-  LitInfoOccupation occupied=seekOnlySuccess ? LitInfoOccupation() : occupiedPositions();
-  lm->init(*tree, entry, lInfos.array(), linfoCnt, seekOnlySuccess, occupied);
+  lm->init(*tree, entry, lInfos.array(), linfoCnt, occupied);
   lms.push(std::move(lm));
 }
 
@@ -779,7 +736,7 @@ bool ClauseCodeTree::ClauseMatcher::checkCandidate(Clause* cl, int& resolvedQuer
 {
   unsigned clen=cl->length();
   //the last matcher in mls is the one that yielded the SUCCESS operation
-  ASS_EQ(clen, lms.size()-1);
+  ASS_EQ(clen, lms.size());
   ASS_EQ(clen, lms[clen-1]->op->getILS()->depth+1);
 
   if(clen<=1) {
@@ -789,15 +746,15 @@ bool ClauseCodeTree::ClauseMatcher::checkCandidate(Clause* cl, int& resolvedQuer
     if(sres && clen==1) {
       size_t matchCnt=lms[0]->getILS()->matchCnt;
       for(size_t i=0;i<matchCnt;i++) {
-	MatchInfo* mi=lms[0]->getILS()->getMatch(i);
-	if(lInfos[mi->liIndex].opposite) {
-	  resolvedQueryLit=lInfos[mi->liIndex].litIndex;
-	}
-	else {
-	  //we prefer subsumption to subsumption resolution
-	  resolvedQueryLit=-1;
-	  break;
-	}
+        MatchInfo* mi=lms[0]->getILS()->getMatch(i);
+        if(lInfos[mi->liIndex].opposite) {
+          resolvedQueryLit=lInfos[mi->liIndex].litIndex;
+        }
+        else {
+          //we prefer subsumption to subsumption resolution
+          resolvedQueryLit=-1;
+          break;
+        }
       }
     }
     return true;
@@ -817,11 +774,11 @@ bool ClauseCodeTree::ClauseMatcher::checkCandidate(Clause* cl, int& resolvedQuer
 
   bool newMatches=false;
   for(int i=clen-1;i>=0;i--) {
-    LiteralMatcher* lm = &*lms[i];
-    if(lm->eagerlyMatched()) {
+    LiteralMatcher& lm = *lms[i];
+    if(lm.eagerlyMatched()) {
       break;
     }
-    if(lm->getILS()->varCnt==0) {
+    if(lm.getILS()->varCnt==0) {
       //If the index term is ground, at most two literals can be matched on
       //it (the second one is the opposite one in case we're performing the
       //subsumption resolution) We are here, so we have matched one already,
@@ -831,7 +788,7 @@ bool ClauseCodeTree::ClauseMatcher::checkCandidate(Clause* cl, int& resolvedQuer
       //matching the rest of the query clause.
       continue;
     }
-    newMatches|=lm->doEagerMatching();
+    newMatches|=lm.doEagerMatching();
   }
   (void)newMatches; // to prevent a warning
   return matchGlobalVars(resolvedQueryLit);
@@ -841,11 +798,7 @@ bool ClauseCodeTree::ClauseMatcher::checkCandidate(Clause* cl, int& resolvedQuer
 bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
 {
   //TODO: perform _set_, not _multiset_ subsumption for subsumption resolution
-
-//  bool verbose=query->number()==58746;
-//#define VERB_OUT(x) if(verbose) {cout<<x<<endl;}
-
-  unsigned clen=lms.size()-1;
+  unsigned clen=lms.size();
 
   //remaining[j,0] contains number of matches for j-th index literal
   //remaining[j,i+1] (for j>i) contains number of matches for j-th
@@ -860,21 +813,7 @@ bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
   for(unsigned j=0;j<clen;j++) {
     ILStruct* ils=lms[j]->getILS();
     remaining.set(j,0,ils->matchCnt);
-
-//    VERB_OUT("matches "<<ils->matches.size()<<" index:"<<j<<" vars:"<<ils->varCnt<<" linfos:"<<lInfos.size());
-//    for(unsigned y=0;y<ils->matches.size();y++) {
-//      LitInfo* linf=&lInfos[ils->matches[y]->liIndex];
-//      VERB_OUT(" match "<<y<<" liIndex:"<<ils->matches[y]->liIndex<<" op: "<<linf->opposite);
-//      VERB_OUT(" hdr: "<<(*linf->ft)[0].number());
-//    }
-//    for(unsigned x=0;x<ils->varCnt;x++) {
-//      VERB_OUT(" glob var: "<<ils->sortedGlobalVarNumbers[x]);
-//      for(unsigned y=0;y<ils->matches.size();y++) {
-//	VERB_OUT(" match "<<y<<" binding: "<<ils->matches[y]->bindings[x]);
-//      }
-//    }
   }
-//  VERB_OUT("secOp:"<<(lms[1]->op-1)->instr()<<" "<<(lms[1]->op-1)->arg());
 
   static DArray<int> matchIndex;
   matchIndex.ensure(clen);
@@ -887,34 +826,34 @@ bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
     if(matchIndex[i]==remaining.get(i,i)) {
       //no more choices at this level, so try going up
       if(i==0) {
-	RSTAT_MCTR_INC("zero level fails at", failLev);
-	return false;
+        RSTAT_MCTR_INC("zero level fails at", failLev);
+        return false;
       }
       i--;
       goto bind_next_match;
     }
     ASS_L(matchIndex[i],remaining.get(i,i));
 
-    ILStruct* bi=lms[i]->getILS(); 		//bound index literal
-    MatchInfo* bq=bi->getMatch(matchIndex[i]);	//bound query literal
+    ILStruct* bi=lms[i]->getILS(); //bound index literal
+    MatchInfo* bq=bi->getMatch(matchIndex[i]); //bound query literal
 
     //propagate the implications of this binding to next literals
     for(unsigned j=i+1;j<clen;j++) {
-      ILStruct* ni=lms[j]->getILS();		//next index literal
+      ILStruct* ni=lms[j]->getILS(); //next index literal
       unsigned rem=remaining.get(j,i);
       unsigned k=0;
       while(k<rem) {
-	MatchInfo* nq=ni->getMatch(k);		//next query literal
-	if(!compatible(bi,bq,ni,nq)) {
-	  rem--;
-	  swap(ni->getMatch(k),ni->getMatch(rem));
-	  continue;
-	}
-	k++;
+        MatchInfo* nq=ni->getMatch(k); //next query literal
+        if(!compatible(bi,bq,ni,nq)) {
+          rem--;
+          swap(ni->getMatch(k),ni->getMatch(rem));
+          continue;
+        }
+        k++;
       }
       if(rem==0) {
-	if(failLev<j) { failLev=j; }
-	goto bind_next_match;
+        if(failLev<j) { failLev=j; }
+        goto bind_next_match;
       }
       remaining.set(j,i+1,rem);
     }
@@ -926,8 +865,8 @@ bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
       ILStruct* ils=lms[i]->getILS();
       MatchInfo* mi=ils->getMatch(matchIndex[i]);
       if(lInfos[mi->liIndex].opposite) {
-	resolvedQueryLit=lInfos[mi->liIndex].litIndex;
-	break;
+        resolvedQueryLit=lInfos[mi->liIndex].litIndex;
+        break;
       }
     }
   }
@@ -966,7 +905,7 @@ bool ClauseCodeTree::ClauseMatcher::compatible(ILStruct* bi, MatchInfo* bq, ILSt
     }
     while(bvars && nvars && *bgvn==*ngvn) {
       if(*bb!=*nb) {
-	return false;
+        return false;
       }
       bvars--;
       bgvn++;

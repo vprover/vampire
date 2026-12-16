@@ -31,9 +31,9 @@ template<class Data>
 class TermOrLiteralCodeTree : public CodeTree
 {
 protected:
-  void onSuccessDestroying(CodeOp* op) override {
-    if (op->isSuccess()) {
-      delete op->getSuccessResult<Data>();
+  void onSuccessDestroying(CodeOp& op) override {
+    if (op.isSuccess()) {
+      delete op.getSuccessResult<Data>();
     }
   }
   void printSuccess(std::ostream& out, const CodeOp& op) const override

@@ -55,8 +55,14 @@ protected:
   * allocated memory "owned" by the particular CodeOp
   * (the details are expected to be descendant specific)
   */
-  virtual void onSuccessDestroying(CodeOp* op) {}
+  virtual void onSuccessDestroying(CodeOp& op) {}
   virtual void printSuccess(std::ostream& out, const CodeOp& op) const {}
+  virtual bool successEqualsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const {
+    ASS_EQ(lhs._instruction(), SUCCESS_OR_FAIL);
+    ASS_EQ(rhs._instruction(), SUCCESS_OR_FAIL);
+    return lhs.content() == rhs.content();
+  }
+  virtual bool isSuccess(const CodeOp& op) const { return op.isSuccess(); }
 
 public:
   virtual ~CodeTree();
@@ -66,6 +72,7 @@ public:
    * the same way they are represented in the code tree.
    */
   static Renaming normalize(TypedTermList t);
+  bool equalsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const;
 
   struct LitInfo
   {
@@ -127,6 +134,7 @@ public:
 
     unsigned depth;
     ILStruct* previous;
+    Clause* clause = nullptr;
 
     unsigned varCnt;
 
@@ -175,13 +183,12 @@ public:
 #if GROUND_TERM_CHECK
     CHECK_GROUND_TERM = FILL,
 #endif
-    LIT_END = 1,
-    CHECK_FUN = 2,
-    ASSIGN_VAR = 3,
-    CHECK_VAR = 4,
-    ASSIGN_VAR_APP = 5,
-    CHECK_VAR_APP = 6,
-    SEARCH_STRUCT = 7,
+    CHECK_FUN = 1,
+    ASSIGN_VAR = 2,
+    CHECK_VAR = 3,
+    ASSIGN_VAR_APP = 4,
+    CHECK_VAR_APP = 5,
+    SEARCH_STRUCT = 6,
   };
   static const unsigned INSTRUCTION_BITS = 3;
   static_assert(SEARCH_STRUCT < 1 << INSTRUCTION_BITS, "Instruction should fit within INSTRUCTION_BITS");
@@ -198,14 +205,11 @@ public:
       ASS(res.isSuccess());
       return res;
     }
-    static CodeOp getLitEnd(ILStruct* ils);
     static CodeOp getTermOp(Instruction i, unsigned num);
     static CodeOp getVarAppOp(Instruction i, VarAppStruct* v);
 #if GROUND_TERM_CHECK
     static CodeOp getGroundTermCheck(const Term* trm);
 #endif
-
-    bool equalsForOpMatching(const CodeOp& o) const;
 
     /**
      * Return true iff CodeOp contains a success instruction
@@ -216,7 +220,6 @@ public:
      */
     inline bool isSuccess() const { static_assert(SUCCESS_OR_FAIL==0); return _instruction()==SUCCESS_OR_FAIL && _content; }
     inline bool isFail() const { static_assert(SUCCESS_OR_FAIL==0); return !_content; }
-    inline bool isLitEnd() const { return _instruction()==LIT_END; }
     inline bool isSearchStruct() const { return _instruction()==SEARCH_STRUCT; }
     inline bool isCheckFun() const { return _instruction()==CHECK_FUN; }
 #if GROUND_TERM_CHECK
@@ -231,8 +234,8 @@ public:
 
     template<class T> inline T* getSuccessResult() const { ASS(isSuccess()); return _data<T>(); }
 
-    inline ILStruct* getILS() { ASS(isLitEnd()); return _data<ILStruct>(); }
-    inline const ILStruct* getILS() const { return _data<ILStruct>(); }
+    inline ILStruct* getILS() { ASS(isSuccess()); return _data<ILStruct>(); }
+    inline const ILStruct* getILS() const { ASS(isSuccess()); return _data<ILStruct>(); }
 
     const SearchStruct* getSearchStruct() const;
     SearchStruct* getSearchStruct();
@@ -254,6 +257,8 @@ public:
     BITFIELD_PTR_GET(T, _data, INSTRUCTION_BITS)
     template<class T>
     BITFIELD_PTR_SET(T, _setData, INSTRUCTION_BITS)
+
+    uint64_t content() const { return _content; }
 
   private:
     // bitfield
@@ -378,7 +383,6 @@ public:
   struct RemovingBase {
     Stack<CodeOp*>* firstsInBlocks;
     size_t initFIBDepth;
-    bool matchingClauses;
     DHSet<unsigned, FnvHash, IdentityHash> range;
   };
 
@@ -427,7 +431,6 @@ public:
     };
 
     inline bool finished() const { return !fresh && !_matched; }
-    inline bool matched() const { return _matched && op->isLitEnd(); }
     inline bool success() const { return _matched && op->isSuccess(); }
 
     bool execute();
@@ -513,12 +516,6 @@ public:
     size_t curLInfo;
 
     /**
-     * First executed LitInfo object.
-     * We need this value to return only once per SUCCESS CodeOp.
-     */
-    size_t firstLInfo;
-
-    /**
      * Bit-Mask indicating which LitInfo objects are occupied.
      */
     LitInfoOccupation occupied;
@@ -566,7 +563,7 @@ public:
   using LitCompiler = Compiler<true>;
   using TermCompiler = Compiler<false>;
 
-  static CodeBlock* buildBlock(CodeStack& code, size_t cnt, ILStruct* prev);
+  CodeBlock* buildBlock(CodeStack& code, size_t cnt, ILStruct* prev);
   void incorporate(CodeStack& code);
 
   template<SearchStruct::Kind k>

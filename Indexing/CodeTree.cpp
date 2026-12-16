@@ -228,6 +228,9 @@ bool CodeTree::ILStruct::equalsForOpMatching(const ILStruct& o) const
   if(varCnt!=o.varCnt) {
     return false;
   }
+  if (clause != o.clause) {
+    return false;
+  }
   // avoids passing nullptr to memcmp below,
   // which is technically UB
   if(!varCnt)
@@ -300,15 +303,6 @@ const CodeTree::MatchInfo* CodeTree::ILStruct::getMatch(unsigned matchIndex) con
   return matches[matchIndex];
 }
 
-CodeTree::CodeOp CodeTree::CodeOp::getLitEnd(ILStruct* ils)
-{
-  CodeOp res;
-  res._setData(ils);
-  res._setInstruction(LIT_END);
-  ASS(res.isLitEnd());
-  return res;
-}
-
 CodeTree::CodeOp CodeTree::CodeOp::getTermOp(Instruction i, unsigned num)
 {
   ASS(i==CHECK_FUN || i==CHECK_VAR || i==ASSIGN_VAR);
@@ -347,25 +341,24 @@ CodeTree::CodeOp CodeTree::CodeOp::getGroundTermCheck(const Term* trm)
  * Return true iff @b o is equal to the object for the purpose
  * of operation matching during cide insertion into the tree
  */
-bool CodeTree::CodeOp::equalsForOpMatching(const CodeOp& o) const
+bool CodeTree::equalsForOpMatching(const CodeOp& lhs, const CodeOp& rhs) const
 {
-  if(_instruction()!=o._instruction()) {
+  if(lhs._instruction()!=rhs._instruction()) {
     return false;
   }
-  switch(_instruction()) {
-  case LIT_END:
-    return getILS()->equalsForOpMatching(*o.getILS());
+  switch(lhs._instruction()) {
   case SUCCESS_OR_FAIL:
+    return successEqualsForOpMatching(lhs, rhs);
 #if GROUND_TERM_CHECK
   case CHECK_GROUND_TERM:
 #endif
   case CHECK_FUN:
   case ASSIGN_VAR:
   case CHECK_VAR:
-    return _content==o._content;
+    return lhs.content()==rhs.content();
   case ASSIGN_VAR_APP:
   case CHECK_VAR_APP:
-    return *_data<const VarAppStruct>()==*o._data<const VarAppStruct>();
+    return *lhs._data<const VarAppStruct>()==*rhs._data<const VarAppStruct>();
   default:
     //SEARCH_STRUCT operations in the tree should be handled separately
     //during insertion into the code tree
@@ -412,9 +405,6 @@ void CodeTree::printOp(std::ostream& out, const CodeTree::CodeOp& op, bool litSt
       } else {
         out << RED << "fail" << CRESET;
       }
-      break;
-    case CodeTree::LIT_END:
-      out << GREEN << "lit end" << CRESET;
       break;
 #if GROUND_TERM_CHECK
     case CodeTree::CHECK_GROUND_TERM:
@@ -512,11 +502,11 @@ CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry& fte
 {
   switch(kind) {
   case FN_STRUCT:
-    return static_cast<FnSearchStruct*>(this)->targetOp<false>(fte.f);
+    return static_cast<FnSearchStruct*>(this)->targetOp<false>(fte.fun);
 #if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
-    if(fte.t.isVar()) { return 0; }
-    return static_cast<GroundTermSearchStruct*>(this)->targetOp<false>(fte.t.term());
+    if(fte.term.isVar()) { return 0; }
+    return static_cast<GroundTermSearchStruct*>(this)->targetOp<false>(fte.term.term());
 #endif
   default:
     ASSERTION_VIOLATION;
@@ -592,36 +582,11 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
     }
     switch(op->_instruction()) {
       case SUCCESS_OR_FAIL:
-        if(op->isFail() || (0 < tp && tp < ft->length())) {
-          shouldBacktrack=true;
-          break;
-        }
-        ASS(tp == 0 || tp == ft->length());
-        if constexpr (removing) {
-          if (!RemovingBase::matchingClauses) {
-            //we are matching terms in a TermCodeTree
-            return true;
-          }
-          //otherwise we can succeed only in certain depth and that will be handled separately
-        } else {
-          //yield successes only in the first round (we don't want to yield the
-          //same thing for each query literal)
-          if(curLInfo==firstLInfo) {
-            return true;
-          }
+        if(op->isSuccess() && (tp == 0 || tp == ft->length())) {
+          return true;
         }
         shouldBacktrack=true;
         break;
-      case LIT_END:
-        if constexpr (removing) {
-          ASS(RemovingBase::matchingClauses);
-        }
-        if (0 < tp && tp < ft->length()) {
-          shouldBacktrack = true;
-          break;
-        }
-        ASS(tp == 0 || tp == ft->length());
-        return true;
       case CHECK_FUN:
         shouldBacktrack=!doCheckFun();
         break;
@@ -642,9 +607,7 @@ bool CodeTree::Matcher<removing, checkRange>::execute()
           //a new value of @b op is assigned, so restart the loop
           continue;
         }
-        else {
-          shouldBacktrack=true;
-        }
+        shouldBacktrack=true;
         break;
 #if GROUND_TERM_CHECK
       case CHECK_GROUND_TERM:
@@ -685,13 +648,11 @@ void CodeTree::Matcher<removing, checkRange>::init(const CodeTree& tree_, CodeOp
   if constexpr (removing) {
     RemovingBase::firstsInBlocks=firstsInBlocks_;
     RemovingBase::initFIBDepth=RemovingBase::firstsInBlocks->size();
-    RemovingBase::matchingClauses=tree->_clauseCodeTree;
   }
 
   fresh=true;
   _matched=false;
   curLInfo=0;
-  firstLInfo=0;
 
   bindings.ensure(tree->_maxVarCnt);
   btStack.reset();
@@ -752,20 +713,20 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
   // in the removing case we are looking for variants
   // and they match only other variables into variables
   if constexpr (removing) {
-    if (fte.t.isTerm()) {
+    if (fte.term.isTerm()) {
       return false;
     }
   }
   if constexpr (checkRange) {
-    if (fte.t.isVar() && !RemovingBase::range.insert(fte.t.var())) {
+    if (fte.term.isVar() && !RemovingBase::range.insert(fte.term.var())) {
       return false;
     }
   }
-  bindings[op->_arg()]=fte.t;
+  bindings[op->_arg()]=fte.term;
   tp += fte.cnt;
   // When dealing with HOL we want to avoid binding to
   // any terms that contain loose DB indices.
-  return !env.higherOrder() || !fte.t.containsLooseDBIndex();
+  return !env.higherOrder() || !fte.term.containsLooseDBIndex();
 }
 
 template<bool removing, bool checkRange>
@@ -781,12 +742,12 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
   // in the removing case we are looking for variants
   // and they match only other variables into variables
   if constexpr (removing) {
-    if (fte.t.isTerm()) {
+    if (fte.term.isTerm()) {
       return false;
     }
   }
   tp += fte.cnt;
-  return bindings[op->_arg()]==fte.t;
+  return bindings[op->_arg()]==fte.term;
 }
 
 template<bool removing, bool checkRange>
@@ -798,7 +759,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
     return false;
   }
 
-  auto qterm = (*ft)[tp].t;
+  auto qterm = (*ft)[tp].term;
   TermList qdom, qres;
 
   // we have a normal (unapplied) variable
@@ -848,7 +809,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doAssignVarApp()
   }
 
   bindings[vs->var] = qterm;
-  FlatTerm::expand(&(*ft)[tp]);
+  FlatTerm::expand((*ft)[tp]);
   tp += qterm.foWeight();
   return true;
 }
@@ -862,7 +823,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
     return false;
   }
 
-  auto qterm = (*ft)[tp].t;
+  auto qterm = (*ft)[tp].term;
 
   // we have a normal (unapplied) variable
   if (qterm.isVar()) {
@@ -882,7 +843,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckVarApp()
   if (bindings[vs->var] != qterm) {
     return false;
   }
-  FlatTerm::expand(&(*ft)[tp]);
+  FlatTerm::expand((*ft)[tp]);
   tp += qterm.foWeight();
   return true;
 }
@@ -896,8 +857,8 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
     return false;
   }
 
-  auto* fte=&(*ft)[tp];
-  if (fte->f!=op->_arg()) {
+  auto& fte=(*ft)[tp];
+  if (fte.fun!=op->_arg()) {
     return false;
   }
   FlatTerm::expand(fte);
@@ -917,7 +878,7 @@ inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
 
   const auto& fte=(*ft)[tp];
   tp += fte.cnt;
-  return TermList(op->getTargetTerm())==fte.t;
+  return TermList(op->getTargetTerm())==fte.term;
 }
 #endif
 
@@ -979,10 +940,7 @@ CodeTree::~CodeTree()
         }
         switch (op->_instruction()) {
           case SUCCESS_OR_FAIL:
-            onSuccessDestroying(op);
-            break;
-          case LIT_END:
-            delete op->getILS();
+            onSuccessDestroying(*op);
             break;
           case ASSIGN_VAR_APP:
           case CHECK_VAR_APP:
@@ -1044,7 +1002,7 @@ void CodeTree::visitAllOps(Visitor visitor) const
         if(op->alternative()) {
           top_ops.emplace(op->alternative(),depth+(cb->length()-rem),litStart);
         }
-        litStart = op->isLitEnd();
+        litStart = _clauseCodeTree && op->isSuccess();
       }
     }
   }
@@ -1056,7 +1014,7 @@ void CodeTree::printOps(std::ostream& out, const CodeTree& ct, const CodeTree::C
   for (const auto& op : st) {
     printOp(out, op, litStart);
     out << std::endl;
-    litStart = op.isLitEnd();
+    litStart = _clauseCodeTree && op.isSuccess();
   }
 }
 
@@ -1259,7 +1217,7 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
     unsigned varCnt = nextVarNum;
     ASS_EQ(varCnt, globalCounterparts.size());
     auto ils = new ILStruct(static_cast<const Literal*>(trm), varCnt, globalCounterparts);
-    code.push(CodeOp::getLitEnd(ils));
+    code.push(CodeOp::getSuccess(ils));
   }
 }
 
@@ -1338,7 +1296,7 @@ CodeTree::CodeBlock* CodeTree::buildBlock(CodeStack& code, size_t cnt, ILStruct*
   for(size_t i=0;i<cnt;i++) {
     CodeOp& op=code[i+sOfs];
     ASS_EQ(op.alternative(),0); //the ops should not have an alternative set yet
-    if(op.isLitEnd()) {
+    if(_clauseCodeTree && op.isSuccess()) {
       ILStruct* ils=op.getILS();
       ils->putIntoSequence(prev);
       prev=ils;
@@ -1395,7 +1353,7 @@ void CodeTree::incorporate(CodeStack& code)
             treeOp = *toPtr;
             continue;
           }
-        } else if (code[i].equalsForOpMatching(*treeOp)) {
+        } else if (equalsForOpMatching(code[i],*treeOp)) {
           //matched, go to the next compiled instruction
           break;
         }
@@ -1445,7 +1403,7 @@ void CodeTree::incorporate(CodeStack& code)
 #endif
       } // for(;;)
 
-      if (treeOp->isLitEnd()) {
+      if (_clauseCodeTree && treeOp->isSuccess()) {
         lastMatchedILS = treeOp->getILS();
       }
 
@@ -1482,9 +1440,7 @@ matching_done:
   code.truncate(matchedCnt);
   //dispose of the unused code
   while(code.isNonEmpty()) {
-    if(code.top().isLitEnd()) {
-      delete code.top().getILS();
-    }
+    onSuccessDestroying(code.top());
     code.pop();
   }
 }
@@ -1599,9 +1555,9 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     ASS_LE(firstOp, op);
     ASS_G(firstOp+firstOpToCodeBlock(firstOp)->length(), op);
 
-    while(op>firstOp && !op->alternative()) { ASS(!op->isSuccess()); op--; }
+    while(op>firstOp && !op->alternative()) { ASS(!isSuccess(*op)); op--; }
 
-    ASS(!op->isSuccess());
+    ASS(!isSuccess(*op));
 
     if(op!=firstOp) {
       ASS(op->alternative());
@@ -1624,15 +1580,9 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     }
 
     CodeOp firstOpCopy= *firstOp;
-
-    if(_clauseCodeTree) {
-      //delete ILStruct objects
-      size_t cbLen=cb->length();
-      for(size_t i=0;i<cbLen;i++) {
-        if((*cb)[i].isLitEnd()) {
-          delete (*cb)[i].getILS();
-        }
-      }
+    size_t cbLen=cb->length();
+    for(size_t i=0;i<cbLen;i++) {
+      onSuccessDestroying((*cb)[i]);
     }
     cb->deallocate(); //from now on we mustn't dereference firstOp
 
@@ -1701,7 +1651,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     pointingOp=prevOp;
 
     pointingOp->setAlternative(alt);
-    if(pointingOp->isSuccess()) {
+    if(pointingOp->isSuccess() || isSuccess(*pointingOp)) {
       return;
     }
 
@@ -1709,7 +1659,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
     while(prevOp!=prevAfterLastOp) {
       ASS_NEQ(prevOp->alternative(),firstOp);
 
-      if(prevOp->alternative() || prevOp->isSuccess()) {
+      if(prevOp->alternative() || isSuccess(*prevOp)) {
         //there is an operation after the pointingOp that cannot be lost
         return;
       }

@@ -35,19 +35,19 @@ public:
   static FlatTerm* copy(const FlatTerm* ft);
 
   struct Entry {
-    TermList t;
-    unsigned f;
-    size_t cnt;
-    bool expanded;
+    TermList term; // the term itself at this position
+    unsigned fun;  // the functor of the term, or UINT_MAX if variable
+    size_t cnt;    // the number of entries this term and its subterms occupy
+    bool expanded; // whether the entries of the term's arguments have been filled out
   };
-  static void expand(Entry* e);
+  static void expand(Entry& e);
 
   inline Entry& operator[](size_t i) { ASS_L(i,_length); return _data[i]; }
   inline const Entry& operator[](size_t i) const { ASS_L(i,_length); return _data[i]; }
 
   void swapCommutativePredicateArguments();
   void changeLiteralPolarity()
-  { _data[0].f = _data[0].f^1; _data[0].t.setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[0].t.term()))); }
+  { _data[0].fun = _data[0].fun^1; _data[0].term.setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[0].term.term()))); }
 
   size_t length() const { return _length; }
 
@@ -65,22 +65,22 @@ private:
       t = t.lhs();
     }
 
-    unsigned f;
+    unsigned fun;
     if (t.isVar()) {
       // for variables set something that doesn't match any function
-      f = std::numeric_limits<unsigned>::max();
+      fun = std::numeric_limits<unsigned>::max();
     } else {
       auto trm = t.term();
       if constexpr (mightBeLiteral) {
-        f = trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor();
+        fun = trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor();
       } else {
         ASS(!trm->isLiteral());
-        f = trm->functor();
+        fun = trm->functor();
       }
     }
     e[pos] = {
-      .t = orig, // set original term with applications
-      .f = f,
+      .term = orig, // set original term with applications
+      .fun = fun,
       .cnt = getEntryCount<mightBeLiteral>(orig),
       .expanded = orig.isVar()
     };
