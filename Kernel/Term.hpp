@@ -940,6 +940,10 @@ protected:
   /* Now FlexibleTail provides an array of arguments of size type arity + term arity + 1.
    * The first argument stores the term weight and the mask (the last two bits are 0) */
 
+private:
+  // Only the sharing table may release a shared term.
+  void deallocate();
+
   friend class TermList;
   friend class Indexing::TermSharing;
   friend class Ordering;

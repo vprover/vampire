@@ -45,17 +45,15 @@ TermSharing::TermSharing()
  */
 TermSharing::~TermSharing()
 {
-#if CHECK_LEAKS
-  for (auto ts : _terms.iter()) {
-    ts->destroy();
+  for (auto term : _terms.iter()) {
+    term->deallocate();
   }
-  for (auto ls : _literals.iter()) {
-    ls->destroy();
+  for (auto literal : _literals.iter()) {
+    literal->deallocate();
   }
-  for (auto ss : _sorts.iter()) {
-    ss->destroy();
+  for (auto sort : _sorts.iter()) {
+    sort->deallocate();
   }
-#endif
 }
 
 void TermSharing::setPoly()
