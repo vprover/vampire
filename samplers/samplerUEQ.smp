@@ -26,11 +26,17 @@ $ins=OTHER > ins ~sgd 0.4,2
 
 # set_of_support
 > sos ~cat off:80,on:27
+
+# sos_total_selection
 sos=on > sosts ~cat off:17,on:10
+
+# sos_affinity_threshold
 sos=on > sosat ~cat assumption:3,conjecture:1,axiom:1
 
 # sine_selection
 > ss ~cat off:1182,on:527
+
+# sine_affinity_threshold
 ss=on > ssat ~cat axiom:135,assumption:300,conjecture:92
 
 # sine_depth
@@ -83,9 +89,10 @@ sa=lrs > lrd ~cat off:1,on:1
 > $nwc ~cat 1:2,666:1
 $nwc=1 > nwc ~cat 1:1
 $nwc!=1 > nwc ~uf 0.5,15.0
-$nwc!=1 > nwat ~cat conjecture:2,assumption:3,axiom:1
 # TODO: we will most likely want a new distribution here for ($nwc!=1) just above!
 
+# nongoal_weight_affinity_threshold
+$nwc!=1 > nwat ~cat conjecture:2,assumption:3,axiom:1
 
 # literal_maximality_aftercheck
 > lma ~cat off:500,on:83
