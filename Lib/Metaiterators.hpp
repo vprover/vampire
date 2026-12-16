@@ -1577,19 +1577,13 @@ public:
   auto takeWhile(Pred p)
   { return iterTraits(TakeWhileIter<Iter, Pred>(std::move(_iter), std::move(p))); }
 
-  template<class Hash, class Equal = std::equal_to<ElementType>>
+  template<class Hash = std::hash<ElementType>, class Equal = std::equal_to<ElementType>>
   auto unique()
-  { 
-    Map<ElementType, std::tuple<>, Hash, Equal> found;
-    return iterTraits(std::move(*this)
-        .filterMap([found = std::move(found)](ElementType next) mutable {
-          if (found.tryGet(next).isSome()) {
-            return Option<ElementType>();
-          } else {
-            found.insert(next, std::make_tuple());
-            return Option<ElementType>(std::move(next));
-          }
-        })); 
+  {
+    return std::move(*this).filterMap(
+        [found = Set<ElementType, Hash, Equal>()](ElementType next) mutable {
+          return found.insert(next) ? Option<ElementType>(std::move(next)) : Option<ElementType>();
+        });
   }
 
   auto persistent()

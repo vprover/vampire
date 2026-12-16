@@ -22,7 +22,6 @@
 #include "Forwards.hpp"
 
 #include "Lib/Map.hpp"
-#include "Lib/MultiSet.hpp"
 #include "Lib/Stack.hpp"
 
 #include "Kernel/Inference.hpp"
@@ -86,8 +85,6 @@ private:
   struct SMTCheckPrinter;
 
   AbstractProofPrinter* createProofPrinter(std::ostream& out);
-
-  Lib::MultiSet<unsigned, FnvHash> _nextClIds;
 
   Map<unsigned, Literal*, FnvHash> _splittingNameLiterals;
 

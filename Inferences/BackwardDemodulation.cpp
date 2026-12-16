@@ -12,7 +12,7 @@
  * Implements class BackwardDemodulation.
  */
 
-#include "Lib/MultiSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Lib/Random.hpp"
@@ -68,7 +68,7 @@ struct Applicator : SubstApplicator {
 template<bool higherOrder>
 struct BackwardDemodulation<higherOrder>::ResultFn
 {
-  typedef Lib::MultiSet<unsigned, FnvHash> ClauseSet;
+  typedef Lib::Set<unsigned, FnvHash> ClauseSet;
 
   ResultFn(Clause* cl, BackwardDemodulation& parent, const DemodulationHelper& helper)
   : _cl(cl), _helper(helper), _ordering(parent._ord)

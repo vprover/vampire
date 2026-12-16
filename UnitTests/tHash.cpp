@@ -142,13 +142,16 @@ TEST_FUN(numericAndPolynomialHashes)
   checkPolynomial(RealConstantType(RationalConstantType(7, 3)), 2);
 }
 
-TEST_FUN(uniqueIteratorsWithExplicitHashes)
+TEST_FUN(uniqueIterators)
 {
   Stack<unsigned> values;
   values.pushMany(3u, 1u, 3u, 2u, 1u);
   auto checkPersistent = [](auto iter) {
+    ALWAYS(iter.hasNext());
     ASS_EQ(iter.next(), 2u);
+    ALWAYS(iter.hasNext());
     ASS_EQ(iter.next(), 1u);
+    ALWAYS(iter.hasNext());
     ASS_EQ(iter.next(), 3u);
     ASS(!iter.hasNext());
   };
@@ -156,9 +159,13 @@ TEST_FUN(uniqueIteratorsWithExplicitHashes)
   auto inner = values.iterFifo();
   checkPersistent(getUniquePersistentIteratorFromPtr<FnvHash>(&inner));
 
-  auto unique = iterTraits(values.iterFifo()).unique<FnvHash>();
-  ASS_EQ(unique.next(), 3u);
-  ASS_EQ(unique.next(), 1u);
-  ASS_EQ(unique.next(), 2u);
-  ASS(!unique.hasNext());
+  auto checkUnique = [](auto iter) {
+    for (unsigned expected : {3u, 1u, 2u}) {
+      ALWAYS(iter.hasNext());
+      ASS_EQ(iter.next(), expected);
+    }
+    ASS(!iter.hasNext());
+  };
+  checkUnique(iterTraits(values.iterFifo()).unique<FnvHash>());
+  checkUnique(iterTraits(values.iterFifo()).unique());
 }
