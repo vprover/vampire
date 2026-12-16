@@ -355,7 +355,7 @@ public:
     Stack<CodeOp*>* firstsInBlocks;
     size_t initFIBDepth;
     bool matchingClauses;
-    DHSet<unsigned, FnvHash, IdentityHash> range;
+    Set<unsigned, FnvHash> range;
   };
 
   struct NonRemovingBase {};

@@ -167,9 +167,9 @@ TEST_FUN(uniqueIteratorsWithExplicitHashes)
     ASS_EQ(iter.next(), 3u);
     ASS(!iter.hasNext());
   };
-  checkPersistent(getUniquePersistentIterator<FnvHash, IdentityHash>(values.iterFifo()));
+  checkPersistent(getUniquePersistentIterator<FnvHash>(values.iterFifo()));
   auto inner = values.iterFifo();
-  checkPersistent(getUniquePersistentIteratorFromPtr<FnvHash, IdentityHash>(&inner));
+  checkPersistent(getUniquePersistentIteratorFromPtr<FnvHash>(&inner));
 
   auto unique = iterTraits(values.iterFifo()).unique<FnvHash>();
   ASS_EQ(unique.next(), 3u);

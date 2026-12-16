@@ -14,7 +14,7 @@
 
 #include "Debug/TimeProfiling.hpp"
 
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Stack.hpp"
 
@@ -38,7 +38,7 @@ void collectUsedSymbols(ClauseIterator clauses, DArray<bool>& usedFunctions, DAr
   usedFunctions.init(env.signature->functions(),false);
   usedPredicates.init(env.signature->predicates(),false);
 
-  DHSet<Term*, SharedTermHash, PtrIdentityHash> seen;
+  Set<Term*, SharedTermHash> seen;
   Stack<Term*> todo;
 
   while (clauses.hasNext()) {

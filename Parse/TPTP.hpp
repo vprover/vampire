@@ -841,7 +841,7 @@ private:
 
   /* If ivars is non-null, the function collects into it the
    * implicit (non-quantified) type variables (needed in $lets). */
-  OperatorType* constructOperatorType(Type* t, VList* vars = 0, DHSet<unsigned, FnvHash, IdentityHash>* ivars = nullptr);
+  OperatorType* constructOperatorType(Type* t, VList* vars = 0, Set<unsigned, FnvHash>* ivars = nullptr);
 
 public:
 
@@ -899,7 +899,7 @@ private:
   /** This field stores names of input units (and their file names) */
   static DHMap<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash, IdentityHash> _axiomNames;
   /** The numbers of the model definition units, see isModelDefinition() */
-  static DHSet<unsigned, FnvHash, IdentityHash> _modelDefinitionUnits;
+  static Set<unsigned, FnvHash> _modelDefinitionUnits;
 
   /**
    * During question parsing, we store the mapping from int variables

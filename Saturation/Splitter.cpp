@@ -16,7 +16,7 @@
 
 #include "Debug/RuntimeStatistics.hpp"
 
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/IntUnionFind.hpp"
 #include "Lib/Metaiterators.hpp"
@@ -1736,7 +1736,7 @@ void Splitter::removeComponents(const SplitLevelStack& toRemove)
  */
 UnitList* Splitter::preprendCurrentlyAssumedComponentClauses(UnitList* clauses)
 {
-  DHSet<unsigned, FnvHash, IdentityHash> seen;
+  Set<unsigned, FnvHash> seen;
 
   // to keep the nice order
   UnitList::FIFO res;

@@ -535,7 +535,7 @@ TermList SMTLIB2::parseSort(LExpr* sExpr)
 
 TermStack SMTLIB2::normalizeFunctionSorts(TermStack& argSorts, TermList& resSort)
 {
-  DHSet<TermList, TermListHash, TermListHash2> varsSeen;
+  Set<TermList, TermListHash> varsSeen;
   for (auto sort : argSorts) {
     varsSeen.loadFromIterator(VariableIterator(sort));
   }

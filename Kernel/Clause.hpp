@@ -53,7 +53,7 @@ private:
   void operator delete(void* ptr) = delete;
 
   template<class VarIt>
-  void collectVars2(DHSet<unsigned, FnvHash, IdentityHash>& acc);
+  void collectVars2(Set<unsigned, FnvHash>& acc);
 public:
   using ElementType = Literal*;
 
@@ -366,7 +366,7 @@ public:
   unsigned splitWeight() const;
   unsigned getNumeralWeight() const;
 
-  void collectVars(DHSet<unsigned, FnvHash, IdentityHash>& acc);
+  void collectVars(Set<unsigned, FnvHash>& acc);
 
 
   unsigned varCnt();

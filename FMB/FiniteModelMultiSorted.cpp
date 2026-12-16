@@ -572,7 +572,7 @@ void FiniteModelMultiSorted::eliminateSortFunctionsAndPredicates(const Stack<uns
     ASS_EQ(elim_symb->arity(),1)
     unsigned srt = elim_symb->type()->result().term()->functor();
 
-    DHSet<unsigned, FnvHash, IdentityHash> f_range;
+    Set<unsigned, FnvHash> f_range;
     DHMap<unsigned,unsigned, FnvHash, IdentityHash> new_to_old;
     DHMap<unsigned,unsigned, FnvHash, IdentityHash> old_to_new;
 

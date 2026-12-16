@@ -288,7 +288,7 @@ private:
 
   bool computableOrVarHelper(const Term* t, DHMap<unsigned, unsigned, FnvHash, IdentityHash>* recAncestors) const;
 
-  void getNeededUnits(Clause* refutation, ClauseStack& premiseClauses, Stack<Unit*>& conjectures, DHSet<unsigned, FnvHash, IdentityHash>& allProofUnitNums);
+  void getNeededUnits(Clause* refutation, ClauseStack& premiseClauses, Stack<Unit*>& conjectures, Set<unsigned, FnvHash>& allProofUnitNums);
 
   Formula* getConditionFromClause(Clause* cl);
 
@@ -317,9 +317,9 @@ private:
 
   // Sets of <functor, isPredicate> pairs representing symbols that are:
   // 1. Marked as uncomputable in the input file
-  DHSet<std::pair<unsigned, bool>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> _annotatedUncomputable;
+  Set<std::pair<unsigned, bool>, PairHash<FnvHash,FnvHash>> _annotatedUncomputable;
   // 2. symbols introduced during proving, yet computable
-  DHSet<std::pair<unsigned, bool>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> _introducedComputable;
+  Set<std::pair<unsigned, bool>, PairHash<FnvHash,FnvHash>> _introducedComputable;
 };
 
 }

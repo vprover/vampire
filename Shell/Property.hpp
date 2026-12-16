@@ -23,7 +23,7 @@
 #include "Forwards.hpp"
 #include "Lib/DArray.hpp"
 #include "Lib/Array.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Kernel/Term.hpp"
 #include "Kernel/Theory.hpp"
 #include "SMTLIBLogic.hpp"
@@ -289,7 +289,7 @@ public:
   unsigned _maxTypeConArity;
 
   /** shared terms the clause walk has already been through; see Property::scan(Clause*) */
-  Lib::DHSet<Kernel::Term*, Kernel::SharedTermHash, Lib::PtrIdentityHash> _scannedTerms;
+  Lib::Set<Kernel::Term*, Kernel::SharedTermHash> _scannedTerms;
 
   /** Bitwise OR of all properties of this problem */
   uint64_t _props;

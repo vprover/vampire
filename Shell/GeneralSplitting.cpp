@@ -14,7 +14,7 @@
 
 #include "GeneralSplitting.hpp"
 
-#include "Lib/DHMultiset.hpp"
+#include "Lib/MultiSet.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Set.hpp"
 
@@ -116,8 +116,8 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
 
   Set<unsigned, FnvHash> vars;
   //only edges from lower to higher variable are included
-  DHMultiset<pair<unsigned, unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash> > connections;
-  DHMultiset<unsigned, FnvHash, IdentityHash> degrees;
+  Lib::MultiSet<pair<unsigned, unsigned>, PairHash<FnvHash,FnvHash>> connections;
+  Lib::MultiSet<unsigned, FnvHash> degrees;
 
 
   for(unsigned i=0;i<clen;i++) {
@@ -205,7 +205,7 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
   DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
   SortHelper::collectVariableSorts(cl, varSorts);
 
-  DHMultiset<unsigned, FnvHash, IdentityHash>::SetIterator nivit(degrees); //iterating just over non-isolated vars
+  Lib::MultiSet<unsigned, FnvHash>::SetIterator nivit(degrees); //iterating just over non-isolated vars
   while(nivit.hasNext()) {
     unsigned var=nivit.next();
     if(minDegVar==var) {

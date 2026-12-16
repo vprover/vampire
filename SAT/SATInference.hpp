@@ -158,7 +158,7 @@ template<typename Receiver>
 void SATInference::visitFOConversions(SATClause* cl, Receiver receive)
 {
   static Stack<SATClause*> toDo;
-  static DHSet<SATClause*, FnvHash, PtrIdentityHash> seen;
+  static Set<SATClause*, FnvHash> seen;
   toDo.reset();
   seen.reset();
 

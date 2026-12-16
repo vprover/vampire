@@ -49,7 +49,7 @@ public:
 
   bool containsAllVariablesOf(TypedTermList other) const {
     Set<TermList, TermListHash> vars;
-    vars.insertFromIterator(varIter());
+    vars.loadFromIterator(varIter());
 
     return iterTraits(other.varIter()).all([&vars](TermList v) {
       return vars.contains(v);

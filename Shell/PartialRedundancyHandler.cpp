@@ -30,7 +30,7 @@ namespace Shell
 template<class T>
 bool checkVars(const TermStack& ts, T s)
 {
-  DHSet<TermList, TermListHash, TermListHash2> vars;
+  Set<TermList, TermListHash> vars;
   for (const auto& t : ts) {
     VariableIterator vit(t);
     while (vit.hasNext()) {
@@ -230,7 +230,7 @@ private:
     });
 #endif
 
-    e->lits.insertFromIterator(lits.iter().map([&r](Literal* lit) {
+    e->lits.loadFromIterator(lits.iter().map([&r](Literal* lit) {
       return r.apply(lit);
     }));
 
@@ -563,7 +563,7 @@ LiteralSet PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::getRemain
 {
   LiteralSet res;
   if constexpr (litC) {
-    res.insertFromIterator(cl->iterLits().filter([lit](Literal* other) {
+    res.loadFromIterator(cl->iterLits().filter([lit](Literal* other) {
       return other != lit && lit->containsAllVariablesOf(other);
     }).map([subs,result](Literal* other) {
       return subs->applyTo(other, result);

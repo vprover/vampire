@@ -22,7 +22,7 @@
 #include "Forwards.hpp"
 
 #include "Lib/DHMap.hpp"
-#include "Lib/DHMultiset.hpp"
+#include "Lib/MultiSet.hpp"
 #include "Lib/Stack.hpp"
 
 #include "Kernel/Inference.hpp"
@@ -87,7 +87,7 @@ private:
 
   AbstractProofPrinter* createProofPrinter(std::ostream& out);
 
-  DHMultiset<unsigned, FnvHash, IdentityHash> _nextClIds;
+  Lib::MultiSet<unsigned, FnvHash> _nextClIds;
 
   DHMap<unsigned, Literal*, FnvHash, IdentityHash> _splittingNameLiterals;
 

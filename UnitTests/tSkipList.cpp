@@ -8,7 +8,7 @@
  * and in the source directory
  */
 #include "Lib/SkipList.hpp"
-#include "Lib/DHMultiset.hpp"
+#include "Lib/MultiSet.hpp"
 #include "Lib/Int.hpp"
 #include "Lib/DArray.hpp"
 
@@ -28,7 +28,7 @@ TEST_FUN(skiplist1)
   SkipList<StoredType, Int> sl1;
   SkipList<StoredType, Int> sl2;
   DArray<StoredType> darr(cnt);
-  DHMultiset<StoredType, FnvHash, IdentityHash> ms;
+  Lib::MultiSet<StoredType, FnvHash> ms;
 
   for(int i=0;i<cnt;i++)
   {

@@ -12,7 +12,7 @@
 #define __DemodulationHelper__
 
 #include "Forwards.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Kernel/SubstHelper.hpp"
 #include "Kernel/Term.hpp"
 #include "Kernel/TermIterators.hpp"
@@ -29,12 +29,12 @@ public:
 
   template<typename Object>
   static bool isRenamingOn(const SubstApplicator* applicator, Object obj) {
-    DHSet<unsigned, FnvHash, IdentityHash> domain;
-    DHSet<unsigned, FnvHash, IdentityHash> range;
+    Set<unsigned, FnvHash> domain;
+    Set<unsigned, FnvHash> range;
     return isRenamingOn(applicator, obj, domain, range);
   }
   template<typename Object>
-  static bool isRenamingOn(const SubstApplicator* applicator, Object obj, DHSet<unsigned, FnvHash, IdentityHash>& domain, DHSet<unsigned, FnvHash, IdentityHash>& range)
+  static bool isRenamingOn(const SubstApplicator* applicator, Object obj, Set<unsigned, FnvHash>& domain, Set<unsigned, FnvHash>& range)
   {
     for (const auto& v : iterTraits(VariableIterator(obj))) {
       ASS(v.isVar());

@@ -19,7 +19,7 @@
 #include "Forwards.hpp"
 
 #include "Lib/DArray.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 
 namespace Shell {
 
@@ -49,7 +49,7 @@ private:
   /** for each function symbol, the number of units it occurs in */
   DArray<unsigned> _perUnitUsageCount;
   /** the function symbols of the unit currently being counted */
-  DHSet<unsigned, FnvHash, IdentityHash> _functorsInUnit;
+  Set<unsigned, FnvHash> _functorsInUnit;
 };
 
 };

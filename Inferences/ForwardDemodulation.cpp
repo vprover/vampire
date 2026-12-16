@@ -12,7 +12,7 @@
  * Implements class ForwardDemodulation.
  */
 
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Lib/Random.hpp"
@@ -71,7 +71,7 @@ bool ForwardDemodulation<higherOrder>::perform(Clause* cl, Clause*& replacement,
   //replace subterms in some special order, like
   //the heaviest first...
 
-  static DHSet<TermList, TermListHash, TermListHash2> attempted;
+  static Set<TermList, TermListHash> attempted;
   attempted.reset();
 
   unsigned cLen=cl->length();

@@ -17,6 +17,7 @@
 
 #include "PartialOrdering.hpp"
 #include "Lib/Stack.hpp"
+#include "Lib/DHMap.hpp"
 #include "Lib/Metaiterators.hpp"
 
 #define RETURN_IF_FAIL(Cond) \

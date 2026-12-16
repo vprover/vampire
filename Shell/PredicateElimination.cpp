@@ -560,7 +560,7 @@ Clause *PredicateElimination::buildResolventEq(Clause *nucleus, Stack<unsigned> 
 Clause *PredicateElimination::assembleClause(LiteralStack &lits, Clause *nucleus,
                                              ClauseStack const &sats, DArray<unsigned> const &choice)
 {
-  static DHSet<Literal *, FnvHash, PtrIdentityHash> seen;
+  static Set<Literal *, FnvHash> seen;
   seen.reset();
 
   static LiteralStack out;
@@ -601,7 +601,7 @@ Clause *PredicateElimination::assembleClause(LiteralStack &lits, Clause *nucleus
   }
 
   // a satellite picked more than once is still just one premise
-  static DHSet<Clause *, UnitHash, UnitNumberHash> premiseSeen;
+  static Set<Clause *, UnitHash> premiseSeen;
   premiseSeen.reset();
   UnitList *premises = UnitList::empty();
   for (unsigned j = 0; j < choice.size(); j++) {

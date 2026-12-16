@@ -83,6 +83,7 @@ private:
   unsigned _used = 0;
   unsigned _generation = 1;
 
+public:
   template<class K>
   static unsigned hashCode(const K& key)
   {
@@ -93,6 +94,7 @@ private:
     }
   }
 
+private:
   // Remember the first tombstone, but continue past it to check for duplicates.
   template<class Matches>
   Entry* probe(unsigned code, Matches matches) const

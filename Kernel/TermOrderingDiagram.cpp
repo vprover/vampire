@@ -591,7 +591,7 @@ TermOrderingDiagram::NodeIterator::NodeIterator(const Ordering&, const SubstAppl
       bps.push({ { { lhs, rhs, Result::LESS    } }, Result::LESS    });
     } else if (lhs.isVar()) {
       ASS(rhs.isTerm());
-      DHSet<TermList, TermListHash, TermListHash2> seen;
+      Set<TermList, TermListHash> seen;
       // x ? t[y_1,...,y_n]
       for (const auto& v : iterTraits(VariableIterator(rhs.term()))) {
         if (!seen.insert(v)) {
@@ -603,7 +603,7 @@ TermOrderingDiagram::NodeIterator::NodeIterator(const Ordering&, const SubstAppl
       }
     } else if (rhs.isVar()) {
       ASS(lhs.isTerm());
-      DHSet<TermList, TermListHash, TermListHash2> seen;
+      Set<TermList, TermListHash> seen;
       // s[x_1,...,x_n] ? y
       for (const auto& v : iterTraits(VariableIterator(lhs.term()))) {
         if (!seen.insert(v)) {
@@ -726,7 +726,7 @@ std::ostream& operator<<(std::ostream& str, const TermOrderingDiagram& tod)
   Stack<std::pair<const TermOrderingDiagram::Branch*, unsigned>> stack;
   stack.push(std::make_pair(&tod._source,0));
   // Note: using this set we get a more compact representation
-  DHSet<TermOrderingDiagram::Node*, FnvHash, PtrIdentityHash> seen;
+  Set<TermOrderingDiagram::Node*, FnvHash> seen;
 
   while (stack.isNonEmpty()) {
     auto kv = stack.pop();

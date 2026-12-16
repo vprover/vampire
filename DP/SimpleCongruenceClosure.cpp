@@ -1003,7 +1003,7 @@ void SimpleCongruenceClosure::getModel(LiteralStack& model)
     
     //cout << "Outputting for class " << r << " with nf " << nf.toString() << endl;
     
-    static DHSet<TermList, TermListHash, TermListHash2> seen;
+    static Set<TermList, TermListHash> seen;
     seen.reset();
     seen.insert(nf); // this way we avoid generating the identity equality
     

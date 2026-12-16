@@ -23,7 +23,7 @@
 #include "Debug/Assertion.hpp"
 
 #include "Lib/Stack.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Map.hpp"
 #include "Lib/List.hpp"
 #include "Lib/DHMap.hpp"
@@ -586,7 +586,7 @@ class Signature
     return _choiceSymbols.contains(fun);
   }
 
-  DHSet<unsigned, FnvHash, IdentityHash>* getChoiceOperators(){
+  Set<unsigned, FnvHash>* getChoiceOperators(){
     return &_choiceSymbols;
   }
 
@@ -594,7 +594,7 @@ class Signature
     _instantiations.insert(inst);
   }
 
-  DHSet<TermList, TermListHash, TermListHash2>* getInstantiations() {
+  Set<TermList, TermListHash>* getInstantiations() {
     return &_instantiations;
   }
 
@@ -913,8 +913,8 @@ private:
   Stack<Symbol*> _typeCons;
 
   // TODO(HOL): these two don't belong in the signature
-  DHSet<unsigned, FnvHash, IdentityHash> _choiceSymbols;
-  DHSet<TermList, TermListHash, TermListHash2> _instantiations;
+  Set<unsigned, FnvHash> _choiceSymbols;
+  Set<TermList, TermListHash> _instantiations;
 
   SymbolMap _funNames;
   SymbolMap _predNames;
@@ -965,7 +965,7 @@ private:
   unsigned _lamFun;
   unsigned _choiceFun;
   unsigned _defPred;
-  DHSet<unsigned, FnvHash, IdentityHash> _fnDefPreds;
+  Set<unsigned, FnvHash> _fnDefPreds;
   DHMap<unsigned,unsigned, FnvHash, IdentityHash> _boolDefPreds;
 
   /**

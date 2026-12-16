@@ -401,7 +401,7 @@ namespace Shell
     void Interpolants::removeConjectureNodesFromRefutation(Unit* refutation)
     {
         Stack<Unit*> todo;
-        DHSet<unsigned, FnvHash, IdentityHash> seen;
+        Set<unsigned, FnvHash> seen;
 
         todo.push(refutation);
         while (todo.isNonEmpty()) {

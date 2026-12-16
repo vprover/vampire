@@ -118,7 +118,7 @@ public:
   DHMap<unsigned,TermList, FnvHash, IdentityHash> _varsReplacingSkolems;
 
   DHMap<unsigned,unsigned, FnvHash, IdentityHash> _renaming; // for renaming free variables
-  DHSet<unsigned, FnvHash, IdentityHash> _renamedFreeVars;
+  Set<unsigned, FnvHash> _renamedFreeVars;
 };
 
 /**

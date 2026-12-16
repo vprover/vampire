@@ -19,7 +19,7 @@
 #include "Forwards.hpp"
 
 #include "Lib/DArray.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Int.hpp"
 #include "Lib/ScopedPtr.hpp"
 #include "Lib/Stack.hpp"
@@ -172,7 +172,7 @@ private:
    * _unsClCnt, when there is more than one way to make clause
    * satisfied.
    */  
-  DHSet<SATClause*, FnvHash, PtrIdentityHash> _satisfiedClauses;
+  Set<SATClause*, FnvHash> _satisfiedClauses;
   
 };
 

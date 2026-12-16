@@ -268,7 +268,7 @@ QuantifiedVariables::QuantifiedVariables(const Unit* unit, Language targetLangua
   } else {
     // The sort collector also visits lambda-bound variables; bind only free variables.
     Set<unsigned, FnvHash> variables;
-    variables.insertFromIterator(FormulaVarIterator(static_cast<const FormulaUnit*>(unit)->formula()));
+    variables.loadFromIterator(FormulaVarIterator(static_cast<const FormulaUnit*>(unit)->formula()));
     collect(pvi(variables.iter()), sorts, targetLanguage);
   }
 }

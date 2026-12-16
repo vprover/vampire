@@ -28,7 +28,7 @@
 #include "Lib/Metaiterators.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Recycled.hpp"
-#include "Lib/DHMultiset.hpp"
+#include "Lib/MultiSet.hpp"
 
 #include "TermSharing.hpp"
 

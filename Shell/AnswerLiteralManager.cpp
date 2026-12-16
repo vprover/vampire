@@ -196,7 +196,7 @@ void AnswerLiteralManager::tryOutputAnswer(Clause* refutation, std::ostream& out
     return;
   }
 
-  DHSet<unsigned, FnvHash, IdentityHash> seenSkolems;
+  Set<unsigned, FnvHash> seenSkolems;
 
   out << "% SZS answers Tuple [";
 
@@ -275,7 +275,7 @@ void AnswerLiteralManager::tryOutputAnswer(Clause* refutation, std::ostream& out
   out << "|_] for " << env.options->problemName << endl;
 
   // recall what the skolems mean:
-  DHSet<unsigned, FnvHash, IdentityHash>::Iterator it(seenSkolems);
+  Set<unsigned, FnvHash>::Iterator it(seenSkolems);
   while (it.hasNext()) {
     unsigned f = it.next();
     const std::pair<unsigned,Unit*>& origin = _skolemsOrigin.get(f);
@@ -440,7 +440,7 @@ std::string PlainALManager::postprocessAnswerString(std::string answer)
 // SynthesisALManager
 //
 
-void SynthesisALManager::getNeededUnits(Clause* refutation, ClauseStack& premiseClauses, Stack<Unit*>& conjectures, DHSet<unsigned, FnvHash, IdentityHash>& allProofUnitNums)
+void SynthesisALManager::getNeededUnits(Clause* refutation, ClauseStack& premiseClauses, Stack<Unit*>& conjectures, Set<unsigned, FnvHash>& allProofUnitNums)
 {
   Stack<Unit*> toDo;
   toDo.push(refutation);
@@ -487,7 +487,7 @@ bool SynthesisALManager::tryGetAnswer(Clause* refutation, Stack<Clause*>& answer
 
   ClauseStack premiseClauses;
   Stack<Unit*> conjectures;
-  DHSet<unsigned, FnvHash, IdentityHash> proofNums;
+  Set<unsigned, FnvHash> proofNums;
   getNeededUnits(refutation, premiseClauses, conjectures, proofNums);
 
   // We iterate through the stored _answerPairs. An answer pair p is relevant if:

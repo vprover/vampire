@@ -20,10 +20,9 @@
 #include "Forwards.hpp"
 #include "Indexing/CodeTreeInterfaces.hpp"
 
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/IntUnionFind.hpp"
 #include "Lib/Metaiterators.hpp"
-#include "Lib/Set.hpp"
 
 #include "Kernel/FormulaUnit.hpp"
 #include "Kernel/NumTraits.hpp"

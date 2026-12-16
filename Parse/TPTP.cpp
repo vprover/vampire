@@ -62,7 +62,7 @@ static VSList* zipVarsSorts(VList* vars, SList* sorts) {
 #define DEBUG_SHOW_UNITS 0
 #define DEBUG_SOURCE 0
 DHMap<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash, IdentityHash> TPTP::_axiomNames;
-DHSet<unsigned, FnvHash, IdentityHash> TPTP::_modelDefinitionUnits;
+Set<unsigned, FnvHash> TPTP::_modelDefinitionUnits;
 DHMap<unsigned, Map<unsigned,std::string, FnvHash>, FnvHash, IdentityHash> TPTP::_questionVariableNames;
 
 //Numbers chosen to avoid clashing with connectives.
@@ -2554,7 +2554,7 @@ void TPTP::endLetTypes()
   std::string name = _strings.pop();
   Type* t = _types.pop();
   // Implicit type variables may appear in $let declarations, see below.
-  DHSet<unsigned, FnvHash, IdentityHash> iTypeVars;
+  Set<unsigned, FnvHash> iTypeVars;
   OperatorType* type = constructOperatorType(t, nullptr, &iTypeVars);
 
   unsigned arity = type->arity();
@@ -4202,7 +4202,7 @@ void TPTP::endTff()
 } // endTff
 
 
-OperatorType* TPTP::constructOperatorType(Type* t, VList* vars, DHSet<unsigned, FnvHash, IdentityHash>* ivars)
+OperatorType* TPTP::constructOperatorType(Type* t, VList* vars, Set<unsigned, FnvHash>* ivars)
 {
   TermList resultSort;
   Stack<TermList> argumentSorts;

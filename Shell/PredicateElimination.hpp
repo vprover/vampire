@@ -21,7 +21,7 @@
 
 #include "Lib/DArray.hpp"
 #include "Lib/DHMap.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Stack.hpp"
 
 #include "Indexing/ClauseCodeTree.hpp"
@@ -111,7 +111,7 @@ private:
 
   // clause set state
   ClauseStack _all;     // all clauses ever seen, in insertion order
-  Lib::DHSet<Clause *, UnitHash, UnitNumberHash> _deleted; // those of _all that have been eliminated
+  Lib::Set<Clause *, UnitHash> _deleted; // those of _all that have been eliminated
   Lib::DArray<PredInfo> _preds;
   size_t _curTotal = 0;
   size_t _origTotal = 0;

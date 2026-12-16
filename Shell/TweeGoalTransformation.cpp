@@ -78,7 +78,7 @@ class Definizator : public BottomUpTermTransformer {
     // a helper function to collect terms variables and their sorts
     // all stored in the above private fields to be looked up by transformSubterm
     void scanVars(Term* t) {
-      static DHSet<unsigned, FnvHash, IdentityHash> varSeen;
+      static Set<unsigned, FnvHash> varSeen;
       varSeen.reset();
       _typeArity = 0;
       _typeVars.reset();

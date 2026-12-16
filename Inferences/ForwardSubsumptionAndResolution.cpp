@@ -44,7 +44,7 @@ ForwardSubsumptionAndResolution::ForwardSubsumptionAndResolution(SaturationAlgor
 {}
 
 /// @brief Set of clauses that were already checked
-static DHSet<unsigned, FnvHash, IdentityHash> checkedClauses;
+static Set<unsigned, FnvHash> checkedClauses;
 
 bool ForwardSubsumptionAndResolution::perform(Clause *cl,
                                               Clause *&replacement,

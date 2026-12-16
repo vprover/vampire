@@ -248,7 +248,7 @@ Clause* DuplicateLiteralRemovalISE::simplify(Clause* c)
     }
   }
   else {
-    static DHSet<Literal*, FnvHash, PtrIdentityHash> seen;
+    static Set<Literal*, FnvHash> seen;
     seen.reset();
     //here we rely on the fact that the iterator traverses the clause from
     //the first to the last literal
@@ -286,9 +286,9 @@ Clause* DuplicateLiteralRemovalISE::simplify(Clause* c)
 
 #if DEBUG_DUPLICATE_LITERALS
   {
-    static DHSet<Literal*, FnvHash, PtrIdentityHash> origLits;
+    static Set<Literal*, FnvHash> origLits;
     origLits.reset();
-    static DHSet<Literal*, FnvHash, PtrIdentityHash> newLits;
+    static Set<Literal*, FnvHash> newLits;
     newLits.reset();
     origLits.loadFromIterator(c->iterLits());
     newLits.loadFromIterator(d->iterLits());

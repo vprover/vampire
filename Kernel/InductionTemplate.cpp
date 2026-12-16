@@ -13,6 +13,7 @@
  */
 
 #include "InductionTemplate.hpp"
+#include "Lib/DHMap.hpp"
 
 #include "Kernel/Term.hpp"
 #include "Kernel/TermIterators.hpp"
@@ -55,7 +56,7 @@ InductionUnit::InductionUnit(TermStack&& F_terms, LiteralStack&& conditions, VSt
   ASS(F_terms.isNonEmpty());
 }
 
-void InductionUnit::collectVariableSorts(const DHSet<unsigned, FnvHash, IdentityHash>& sortVars, const TermStack& sorts, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts) const
+void InductionUnit::collectVariableSorts(const Set<unsigned, FnvHash>& sortVars, const TermStack& sorts, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts) const
 {
   ASS_EQ(sorts.size(), F_terms.size());
   for (unsigned i = 0; i < sorts.size(); i++) {
@@ -108,7 +109,7 @@ InductionTemplate::InductionTemplate(TermStack&& sorts, Stack<InductionCase>&& c
   : sorts(sorts), cases(cases), conclusion(conclusion), rule(rule), maxVar(maxVar)
 {
 #if VDEBUG
-  DHSet<unsigned, FnvHash, IdentityHash> sortVars;
+  Set<unsigned, FnvHash> sortVars;
   for (const auto& s : sorts) {
     iterTraits(VariableIterator(s)).forEach([&](const auto& t) {
       sortVars.insert(t.var());
