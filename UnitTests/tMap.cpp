@@ -12,6 +12,7 @@
 #include "Lib/BiMap.hpp"
 #include "Lib/Hash.hpp"
 #include "Lib/Map.hpp"
+#include "Lib/DHMap.hpp"
 #include "Lib/Perfect.hpp"
 #include "Kernel/BottomUpEvaluation.hpp"
 #include "Test/UnitTesting.hpp"
@@ -53,11 +54,11 @@ TEST_FUN(defaultEqualityWithHashOnly)
 {
   Map<unsigned, unsigned, HashOnly> map;
   for (unsigned i = 0; i < 100; ++i) {
-    ASS_EQ(map.insert(i, i + 1), i + 1);
+    ASS_EQ(map.findOrInsert(i, i + 1), i + 1);
   }
   ASS_EQ(map.size(), 100);
   for (unsigned i = 0; i < 100; ++i) {
-    ASS_EQ(map.insert(i, 999), i + 1);
+    ASS_EQ(map.findOrInsert(i, 999), i + 1);
     ASS_EQ(map.get(i), i + 1);
   }
   ASS(!map.find(100));
@@ -83,7 +84,7 @@ TEST_FUN(customEqualityAcrossMapOperations)
   const auto& constMap = map;
   for (unsigned i = 0; i < 80; ++i) {
     Key key{i + 100};
-    ASS_EQ(map.insert(key, 999), i);
+    ASS_EQ(map.findOrInsert(key, 999), i);
     ASS_EQ(map.get(key), i);
     ASS_EQ(map.tryGet(key).unwrap(), i);
     ASS_EQ(*map.getPtr(key), i);
@@ -183,4 +184,31 @@ TEST_FUN(perfectSharesEqualValues)
   ASS(&*first == &*equal);
   ASS(first == equal);
   ASS(first != different);
+}
+
+namespace {
+template<class M>
+void checkMapContract()
+{
+  M map;
+  ALWAYS(map.insert(Key{1}, 0));
+  NEVER(map.insert(Key{101}, 17));
+  ALWAYS(map.insert(Key{2}, 12));
+  ASS_EQ(map.get(Key{101}), 0);
+  ALWAYS(map.remove(Key{101}));
+  NEVER(map.insert(Key{102}, 99));
+  ASS_EQ(map.get(Key{2}), 12);
+  ALWAYS(map.insert(Key{201}, 3));
+  ASS_EQ(map.size(), 2);
+  M copy(map);
+  map.reset();
+  ASS(map.isEmpty());
+  ASS_EQ(copy.get(Key{1}), 3);
+}
+}
+
+TEST_FUN(mapContract)
+{
+  checkMapContract<Map<Key, unsigned, HashOnly, ModuloEqual>>();
+  checkMapContract<DHMap<Key, unsigned, HashOnly, HashOnly, ModuloEqual>>();
 }

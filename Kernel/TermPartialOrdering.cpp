@@ -147,7 +147,7 @@ const TermPartialOrdering* TermPartialOrdering::set(const TermPartialOrdering* t
 PoComp TermPartialOrdering::getOneExternal(TermList t, size_t idx) const
 {
   PoComp res = PoComp::UNKNOWN;
-  decltype(_nodes)::Iterator it(_nodes);
+  decltype(_nodes)::ConstIterator it(_nodes);
   while (it.hasNext()) {
     auto& e = it.next();
     if (e.value()==idx) {
@@ -214,7 +214,7 @@ PoComp TermPartialOrdering::getTwoExternal(TermList t1, TermList t2) const
   Stack<pair<size_t,Ordering::Result>> t1_rel; // ∃x. t1 rel x
   Stack<pair<size_t,Ordering::Result>> t2_rel; // ∃x. x rel t2
 
-  decltype(_nodes)::Iterator it(_nodes);
+  decltype(_nodes)::ConstIterator it(_nodes);
   while (it.hasNext()) {
     auto& e = it.next();
     auto comp1 = _ord.compare(t1,e.key());
@@ -344,10 +344,10 @@ size_t TermPartialOrdering::getIdExt(TermList t)
 
 ostream& operator<<(ostream& str, const TermPartialOrdering& tpo)
 {
-  typename Map<TermList,size_t, TermListHash>::Iterator it1(tpo._nodes);
+  typename Map<TermList,size_t, TermListHash>::ConstIterator it1(tpo._nodes);
   while (it1.hasNext()) {
     const auto& e1 = it1.next();
-    typename Map<TermList,size_t, TermListHash>::Iterator it2(tpo._nodes);
+    typename Map<TermList,size_t, TermListHash>::ConstIterator it2(tpo._nodes);
     while (it2.hasNext()) {
       const auto& e2 = it2.next();
       if (e1.value() >= e2.value()) {

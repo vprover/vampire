@@ -9,734 +9,504 @@
  */
 /**
  * @file Map.hpp
- * Defines class Map<Key,Val> of arbitrary maps and its companion.
+ * Open addressing with linear probing. Equal keys must have equal hashes.
+ * Insertion can rehash and invalidate all references and iterators. Erasing
+ * an entry only invalidates that entry. Reset destroys all owned objects.
  */
 
 #ifndef __Map__
 #define __Map__
 
-#include <cstdlib>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <type_traits>
+#include <utility>
 
-#include "Debug/Assertion.hpp"
-
-#include "Allocator.hpp"
+#include "Forwards.hpp"
+#include "Hash.hpp"
 #include "Option.hpp"
+#include "VirtualIterator.hpp"
 
 namespace Lib {
 
-/**
- * Class Map implements generic maps with keys of a class Key
- * and values of a class Value If you implement a map with
- * a new class Key. Hash is the class containing a function
- * hash() mapping keys to unsigned integer values.
- *
- * @param Key a pointer or integral value (e.g., integer or long):
- *        anything that can be hashed to an unsigned integer
- *        and compared using Equal
- * @param Val values, can be anything
- * @param Hash class containing the "hash" function for keys
- * @param Equal default-constructible predicate comparing keys (defaults to operator==).
- *        Equal keys must have equal hashes.
- */
-template <typename Key, typename Val, class Hash, class Equal>
+template<typename Key, typename Val, class Hash, class Equal>
 class Map
 {
+  struct Data {
+    Key key;
+    [[no_unique_address]] Val value;
+  };
+
 public:
-
   using HashFn = Hash;
-  class Entry
-  {
+  using Item = std::pair<Key const&, Val const&>;
+
+  class Entry {
     friend class Map;
-  public:
-    /** Create a new entry */
-    inline Entry ()
-      : code(0)
-    {
-    } // Map::Entry::Entry
 
-    inline ~Entry()
+    // Live generations are odd. The following even number marks an erased
+    // slot in the same probe chain. Other generations end the search.
+    unsigned _generation = 0;
+    unsigned _code;
+    union { Data _data; };
+
+    void destroy()
     {
-      if (occupied()) {
-        key().~Key();
-        value().~Val();
-      }
+      _data.~Data();
+      ++_generation;
     }
-    void reset() {
-      if (occupied()) {
-        key().~Key();
-        value().~Val();
-      }
-      code = 0;
-    }
-
-  private:
-    /** Create a new entry */
-    explicit Entry(Entry const& other)
-      : code(0)
-    {
-      if (other.occupied()) {
-        init(Key(other.key()), Val(other.value()), other.code);
-      }
-    } // Map::Entry::Entry
-
-  private:
-
-    /** True if the cell is occupied */
-    inline bool occupied () const
-    { return code; } // Map::Entry::occupied
-
-    /** declared but not defined, to prevent on-heap allocation */
-    void* operator new (size_t);
-
-    /** Hash code, 0 if not occupied */
-    unsigned code;
-
-    /** this wrapper is required in order to leave the storage really unininitialized, which is
-     * 1) a performance boost, and
-     * 2) required in order to make Map work with types that do not have a default-constructor 
-     */
-    template<class T> using MaybeUninit = typename std::aligned_storage<sizeof(T), alignof(T)>::type;
-
-    /** The key of this cell (if any) */
-    MaybeUninit<Key> _key;
-
-    /** The value in this cell (if any) */
-    MaybeUninit<Val> _value;
 
   public:
-    /* unwrap the wrapper type */
-    Val      & value()      & { ASS(code); return *reinterpret_cast<Val*>(&_value); }
-    Val     && value()     && { ASS(code); return std::move(*reinterpret_cast<Val*>(&_value)); }
-    Val const& value() const& { ASS(code); return *reinterpret_cast<Val const*>(&_value); }
-    Key      &   key()      & { ASS(code); return *reinterpret_cast<Key*>(&_key);   }
-    Key     &&   key()     && { ASS(code); return std::move(*reinterpret_cast<Key*>(&_key));   }
-    Key const&   key() const& { ASS(code); return *reinterpret_cast<Key const*>(&_key);   }
-
-    friend std::ostream& operator<<(std::ostream& out, Entry const& self) 
-    { return self.occupied() ? out << self.key() << " -> " << self.value() : out << "<empty entry>";   } 
-
-  private:
-
-    /** initialize value underlying the wrapper type */
-    void init(Key key, Val val, unsigned code)
-    {
-      ASS_REP(this->code == 0, this->code)
-      ASS(code != 0)
-      ::new(&_key  ) Key(std::move(key));
-      ::new(&_value) Val(std::move(val));
-      this->code = code;
+    Entry() {}
+    Entry(const Entry&) = delete;
+    ~Entry() {
+      if constexpr (!std::is_trivially_destructible_v<Data>) {
+        if (_generation & 1) {
+          _data.~Data();
+        }
+      }
     }
-  }; // class Map::Entry
 
-  /** Create a new map */
-  Map ()
-    : _capacity(0),
-      _noOfEntries(0),
-      _entries(0)
+    const Key& key() const { return _data.key; }
+    Val& value() { return _data.value; }
+    const Val& value() const { return _data.value; }
+
+    friend std::ostream& operator<<(std::ostream& out, const Entry& entry)
+    { return out << entry.key() << " -> " << entry.value(); }
+  };
+
+private:
+  std::unique_ptr<Entry[]> _entries;
+  unsigned _capacity = 0;
+  unsigned _size = 0;
+  unsigned _used = 0;
+  unsigned _generation = 1;
+
+  template<class K>
+  static unsigned hashCode(const K& key)
   {
-    expand();
-  } // Map::Map
-
-  explicit Map (Map const& other)
-    : _capacity(other._capacity),
-      _noOfEntries(other._noOfEntries),
-      _entries((Entry*)ALLOC_KNOWN(sizeof(Entry)*_capacity,"Map<>")),
-      _afterLast  (_entries + (other._afterLast - other._entries)),
-      _maxEntries (other._maxEntries)
-  {
-
-    for (int i = 0; i < _capacity; i++) {
-      ::new(&_entries[i]) Entry(other._entries[i]);
+    if constexpr (requires { Hash::hash(key); }) {
+      return Hash::hash(key);
+    } else {
+      return Hash{}(key);
     }
   }
 
-
-  Map (Map && other)
-    : _capacity   (other._capacity),
-      _noOfEntries(other._noOfEntries),
-      _entries    (other._entries),
-      _afterLast  (other._afterLast),
-      _maxEntries (other._maxEntries)
+  // Remember the first tombstone, but continue past it to check for duplicates.
+  template<class Matches>
+  Entry* probe(unsigned code, Matches matches) const
   {
-    other._capacity    = 0;
-    other._noOfEntries = 0;
-    other._entries     = nullptr;
-    other._afterLast   = nullptr;
-    other._maxEntries  = 0;
+    unsigned mask = _capacity - 1;
+    Entry* vacant = nullptr;
+    for (unsigned i = code & mask; ; i = (i + 1) & mask) {
+      auto& entry = _entries[i];
+      if (entry._generation == _generation) {
+        if (entry._code == code && matches(entry.key())) {
+          return &entry;
+        }
+      } else if (entry._generation == _generation + 1) {
+        if (!vacant) {
+          vacant = &entry;
+        }
+      } else {
+        return vacant ? vacant : &entry;
+      }
+    }
   }
 
-  Map& operator=(Map&& other) {
-    _capacity    = other._capacity;
-    _noOfEntries = other._noOfEntries;
-    _entries     = other._entries;
-    _afterLast = other._afterLast;
-    _maxEntries = other._maxEntries;
+  template<class K>
+  Entry* findEntry(const K& key) const
+  {
+    if (!_size) {
+      return nullptr;
+    }
+    auto entry = probe(hashCode(key), [&](const Key& k) { return Equal{}(k, key); });
+    return entry->_generation == _generation ? entry : nullptr;
+  }
 
-    other._capacity    = 0;
-    other._noOfEntries = 0;
-    other._entries     = nullptr;
-    other._afterLast   = nullptr;
-    other._maxEntries  = 0;
+  void rehash(unsigned capacity)
+  {
+    Map fresh;
+    fresh._capacity = capacity;
+    fresh._entries.reset(new Entry[capacity]);
+    for (unsigned i = 0; i < _capacity; ++i) {
+      auto& old = _entries[i];
+      if (old._generation == _generation) {
+        auto slot = fresh.probe(old._code, [](const Key&) { return false; });
+        std::construct_at(&slot->_data, std::move_if_noexcept(old._data));
+        slot->_code = old._code;
+        slot->_generation = fresh._generation;
+      }
+    }
+    fresh._used = fresh._size = _size;
+    swap(*this, fresh);
+  }
 
+  // Keep a quarter of the table empty. Compact in place of growing when
+  // deletions account for most of the pressure on the table.
+  template<class Matches, class CreateKey, class CreateVal>
+  std::pair<Entry*, bool> ensure(unsigned code, Matches matches, CreateKey key, CreateVal val)
+  {
+    if (!_capacity) {
+      rehash(8);
+    }
+    auto slot = probe(code, matches);
+    if (slot->_generation == _generation) {
+      return {slot, false};
+    }
+    if (slot->_generation != _generation + 1 && _used >= _capacity - _capacity / 4) {
+      if (_size >= _capacity / 2 && _capacity > std::numeric_limits<unsigned>::max() / 2) {
+        throw Exception("Map capacity exceeded");
+      }
+      rehash(_size < _capacity / 2 ? _capacity : _capacity * 2);
+      slot = probe(code, [](const Key&) { return false; });
+    }
+    ::new (&slot->_data) Data{key(), Val(val())};
+    _used += slot->_generation != _generation + 1;
+    slot->_generation = _generation;
+    slot->_code = code;
+    ++_size;
+    return {slot, true};
+  }
+
+  template<class Init>
+  std::pair<Entry*, bool> ensure(Key& key, Init init)
+  {
+    return ensure(hashCode(key), [&](const Key& k) { return Equal{}(k, key); },
+        [&]() -> Key&& { return std::move(key); }, std::move(init));
+  }
+
+  void eraseEntry(Entry& entry)
+  {
+    ASS_EQ(entry._generation, _generation);
+    entry.destroy();
+    --_size;
+  }
+
+public:
+  Map() = default;
+  Map(const Map& other) { loadFromMap(other); }
+  Map(Map&& other) noexcept { swap(*this, other); }
+
+  friend void swap(Map& a, Map& b) noexcept
+  {
+    using std::swap;
+    swap(a._entries, b._entries);
+    swap(a._capacity, b._capacity);
+    swap(a._size, b._size);
+    swap(a._used, b._used);
+    swap(a._generation, b._generation);
+  }
+
+  Map& operator=(Map other)
+  {
+    swap(*this, other);
     return *this;
   }
 
-  /** Deallocate the map */
-  inline ~Map ()
-  {
-    clear();
-  } // Map::~Map
+  unsigned size() const { return _size; }
+  bool isEmpty() const { return !_size; }
+  bool keepRecycled() const { return _capacity != 0; }
 
-  /**
-   * True if there is a value stored under this key.
-   * @since 08/08/2008 Manchester
-   */
-  inline bool find(Key const& key) const
-  { return tryGet(key).isSome(); }
+  void clear() { *this = Map(); }
 
-  inline unsigned hashCode(Key const& key) const 
-  { 
-    auto code = Hash::hash(key);
-    return code == 0 ? 1 : code;
-  }
-
-  /**
-   * Find value by the key, and return it if it exists. Return an empty option otherwise
-   * 
-   * @since 25/08/2020 Manchester
-   */
-  Option<Val const&> tryGet(Key const& key) const
-  {
-    using Opt = Option<Val const&>;
-
-    auto code = hashCode(key);
-    Entry* entry;
-    for (entry = firstEntryForCode(code); entry->occupied(); entry = nextEntry(entry)) {
-      if (entry->code == code && Equal{}(entry->key(),key)) {
-        return Opt(entry->value());
-      }
-    }
-
-    return Opt();
-  } // Map::find
-
-  /**
-   * Find value by the key. The result is true if a pair with this key
-   * is in the map. If such a pair is found then its value is
-   * returned in found.
-   *
-   * @since 29/09/2002 Manchester
-   */
-  bool find(Key key, Val& found) const
-  {
-    auto out = tryGet(key);
-    if (out.isSome()) {
-      found = out.unwrap();
-      return true;
-    } else {
-      return false;
-    }
-  } // Map::find
-
-
-  /**
-   * Return the value associated with the key if it is present, or a nullptr otherwise.
-   * (mutable version)
-   *
-   * @since 02/06/2020 Manchester
-   * @author Johannes Schoisswohl
-   */
-  Val* getPtr(const Key& key) 
-  {
-    auto code = hashCode(key);
-    Entry* entry;
-    for (entry = firstEntryForCode(code); entry->occupied(); entry = nextEntry(entry)) {
-      if (entry->code == code && Equal{}(entry->key(),key)) {
-        return &entry->value();
-      }
-    }
-    return nullptr;
-  }// Map::getPtr
-
-  /**
-   * Return the value associated with the key if it is present, or a nullptr otherwise.
-   * (immutable version)
-   *
-   * @since 02/06/2020 Manchester
-   * @author Johannes Schoisswohl
-   */
-  const Val* getPtr(const Key& key) const
-  {
-    auto code = hashCode(key);
-    Entry* entry;
-    for (entry = firstEntryForCode(code); entry->occupied(); entry = nextEntry(entry)) {
-      if (entry->code == code && Equal{}(entry->key(),key)) {
-        return &entry->value();
-      }
-    }
-    return nullptr;
-  } // Map::getPtr
-
-  /** returns the number of entries */
-  int size() const 
-  { return _noOfEntries; }
-
-  /**
-   * Return the value by the key. The value must be stored in the
-   * map already.
-   * @since 26/08/2010 Torrevieja
-   */
-  Val& get(Key key) const
-  {
-    auto code = hashCode(key);
-    Entry* entry;
-    for (entry = firstEntryForCode(code); !Equal{}(entry->key(),key); entry = nextEntry(entry)) {
-      ASS(entry->occupied());
-    }
-    ASS(entry->occupied());
-    return entry->value();
-  } // Map::get
-
-  /**
-   * Return the first entry for @b code.
-   * @since 09/12/2006 Manchester
-   */
-  inline Entry* firstEntryForCode(unsigned code) const
-  {
-    ASS(_entries)
-    // the capacity is always a power of two
-    ASS_EQ(_capacity & (_capacity - 1), 0);
-    return _entries + (code & (_capacity - 1));
-  } // Map::firstEntryForCode
-
-  /**
-   * Return the entry next to @b entry.
-   * @since 09/12/2006 Manchester
-   */
-  inline Entry* nextEntry(Entry* entry) const
-  {
-    entry ++;
-    // check if the entry is a valid one
-    return entry == _afterLast ? _entries : entry;
-  } // nextEntry
-
-  /**
-   * If no value is stored under key @b key, insert pair (key,value) in the map.
-   * Return the value stored under @b key.
-   * @since 29/09/2002 Manchester
-   * @since 09/12/2006 Manchester, reimplemented
-   * @since 23/12/2013 Manchester, documentation changed
-   * @author Andrei Voronkov
-   */
-  inline Val& insert(Key key,Val val)
-  {
-    if (_noOfEntries >= _maxEntries) { // too many entries
-      expand();
-    }
-    auto code = hashCode(key);
-    return insert(std::move(key),std::move(val),code);
-  } // Map::insert
-
-
-private:
-  /**
-   * If no value is stored under key @b key, insert pair (key,value) in the map.
-   * Return the value stored under @b key. @b code is the previously computed
-   * hash code of the value.
-   * The set must have a sufficient capacity
-   * @since 09/12/2006 Manchester, reimplemented
-   * @since 23/12/2013 Manchester, documentation changed
-   * @since 02/06/2020 Manchester, refactor to work with non-copyable types (by Johannes Schoisswohl)
-   * @author Andrei Voronkov
-   */
-  Val& insert(Key&& key, Val&& val,unsigned code)
-  {
-    Entry* entry;
-    for (entry = firstEntryForCode(code); entry->occupied(); entry = nextEntry(entry)) {
-      if (entry->code == code && Equal{}(entry->key(),key)) {
-        return entry->value();
-      }
-    }
-    // entry is not occupied
-    _noOfEntries++;
-    entry->init(std::move(key), std::move(val), code);
-    return entry->value();
-  } // Map::insert
-
-public:
-
-  /**
-   * If no value under key @b key is not contained in the set, insert
-   * pair (key,value) in the map. Otherwise replace the value stored
-   * under @b key by @b val. Returns true iff the value is replaced
-	 * and false if the value is new.
-   * @since 29/09/2002 Manchester
-   * @since 09/12/2006 Manchester, reimplemented
-   */
-  bool replaceOrInsert(Key key,Val val)
-  {
-    if (_noOfEntries >= _maxEntries) { // too many entries
-      expand();
-    }
-    auto code = hashCode(key);
-    Entry* entry;
-    for (entry = firstEntryForCode(code); entry->occupied(); entry = nextEntry(entry)) {
-      if (entry->code == code && Equal{}(entry->key(), key)) {
-        entry->value() = std::move(val);
-        return true;
-      }
-    }
-    // entry is not occupied
-    _noOfEntries++;
-    entry->init(std::move(key), std::move(val), code);
-    return false;
-  } // Map::replaceOrInsert
-
-
-  /**
-   * Replace the value stored under @b key by @b val.
-   * (There must be a value stored under @b key).
-   * @since 29/09/2002 Manchester
-   * @since 09/12/2006 Manchester, reimplemented
-   */
-  void replace(const Key key,const Val val)
-  {
-    if (_noOfEntries >= _maxEntries) { // too many entries
-      expand();
-    }
-    auto code = hashCode(key);
-    Entry* entry;
-    for (entry = firstEntryForCode(code); entry->occupied(); entry = nextEntry(entry)) {
-      if (entry->code == code && Equal{}(entry->key(), key)) {
-        entry->value() = val;
-        return;
-      }
-    }
-#if VDEBUG
-    ASSERTION_VIOLATION;
-#endif
-  } // Map::replace
-
- 
-  /**
-   * Find the entry with key @b key, or initialize it with the function init otherwise.
-   *
-   * @b init must have the signature `Val init() {...}`
-   */
-  template<class InitFn>
-  Val& getOrInit(Key key, InitFn init) 
-  {
-    return updateOrInit(std::move(key), [](Val v) { return std::move(v); }, init);
-  } 
- 
-  /**
-    * like `Val& getOrInit(Key key, InitFn init)`, but uses default constructor for initialization.
-   */
-  Val& getOrInit(Key key) 
-  {
-    return getOrInit(std::move(key), []() { return Val(); });
-  } 
-
-
- 
-  /**
-   * Find the entry with key @b key, and update it with UpdateFn, or initialize the value 
-   * if it was not present before
-   *
-   * @b update must have the signature `Val init(Val) {...}`
-   * @b init must have the signature `Val init() {...}`
-   */
-  template<class UpdateFn, class InitFn>
-  Val& updateOrInit(Key key, UpdateFn update, InitFn init) 
-  {
-    if (_noOfEntries >= _maxEntries) { // too many entries
-      expand();
-    }
-    auto code = hashCode(key);
-    Entry* entry;
-    for (entry = firstEntryForCode(code); entry->occupied(); entry = nextEntry(entry)) {
-      if (entry->code == code && Equal{}(entry->key(), key)) {
-        ASS_NO_EXCEPT(
-          entry->value() = update(std::move(entry->value()));
-        )
-        return entry->value();
-      }
-    }
-    // entry is not occupied
-    _noOfEntries++;
-    ASS_NO_EXCEPT(
-      entry->init(std::move(key), init(), code);
-    )
-    return entry->value();
-  } 
-
-
-  /**
-   * Assign pointer to value stored under @b key into @b pval.
-   * If nothing was previously stored under @b key, initialize
-   * the value with @b initial, and return true. Otherwise,
-   * return false.
-   */
-  bool getValuePtr(const Key& key, Val*& pval, const Val& initial)
-  {
-    if (_noOfEntries >= _maxEntries) { // too many entries
-      expand();
-    }
-    auto code = hashCode(key);
-    Entry* entry;
-    for (entry = firstEntryForCode(code); entry->occupied(); entry = nextEntry(entry)) {
-      if (entry->code == code && Equal{}(entry->key(), key)) {
-        pval = &entry->value();
-        return false;
-      }
-    }
-    // entry is not occupied
-    _noOfEntries++;
-    entry->init(Key(key), Val(initial), code);
-    pval = &entry->value();
-    return true;
-  }
-  
-
-  void clear()
-  {
-    if (_entries) {
-      array_delete(_entries, _capacity);
-      DEALLOC_KNOWN(_entries,sizeof(Entry)*_capacity,"Map<>");
-    }
-    _capacity    = 0;
-    _noOfEntries = 0;
-    _entries     = nullptr;
-    _afterLast   = nullptr;
-    _maxEntries  = 0;
-  }
-  
-  /**
-   * resets every entry in the map keeping the memory of _entries allocated
-   */
   void reset()
   {
-    if (_noOfEntries == 0) {
-      return;
-    }
-    for (int i = _capacity-1;i >= 0;i--) {
-      _entries[i].reset();
-    }
-    _noOfEntries = 0;
-  } // reset
-
- 
-  /**
-   * Delete all entries.
-   * @since 07/08/2005 Redmond
-   * @warning Works only for maps where the value type is a pointer.
-   */
-  void deleteAll()
-  {
-    for (int i = _capacity-1;i >= 0;i--) {
-      Entry& e = _entries[i];
-      if (e.occupied()) {
-        delete e.value();
+    if constexpr (!std::is_trivially_destructible_v<Data>) {
+      for (unsigned i = 0; i < _capacity && _size; ++i) {
+        if (_entries[i]._generation == _generation) {
+          eraseEntry(_entries[i]);
+        }
       }
     }
-  } // deleteAll
-
-  /** Return the number of elements */
-  inline int numberOfElements()
-  {
-    return _noOfEntries;
+    // Trivially destructible entries need no per-slot work until wraparound.
+    _size = _used = 0;
+    _generation += 2;
+    if (_generation == std::numeric_limits<unsigned>::max()) {
+      for (unsigned i = 0; i < _capacity; ++i) {
+        _entries[i]._generation = 0;
+      }
+      _generation = 1;
+    }
   }
 
-  /**
-   * Destroy all entries by applying destroy() to them.
-   * @since 03/12/2006 Haifa
-   * @warning Works only for maps where the value type is a pointer
-   *          and having method destroy()
-   */
-  void destroyAll()
+  template<class K>
+  const Key* findKey(const K& key) const
   {
-    for (int i = _capacity-1;i >= 0;i--) {
-      Entry& e = _entries[i];
-      if (e.occupied()) {
-        e.value->destroy();
-      }
-    }
-  } // destroyAll
+    auto entry = findEntry(key);
+    return entry ? &entry->key() : nullptr;
+  }
 
-  /** the current capacity */
-  int _capacity;
-  /** the current number of entries */
-  int _noOfEntries;
-  /** the array of entries */
-  Entry* _entries;
-  /** the entry after the last one, required since the
-   *  array of entries is logically a ring */
-  Entry* _afterLast; // entry after the last one
-  /** the maximal number of entries for this capacity */
-  int _maxEntries;
-
-  void expand()
+  Val* getPtr(const Key& key)
   {
-    size_t oldCapacity = _capacity;
-    _capacity = _capacity ? _capacity * 2 : 32;
+    auto entry = findEntry(key);
+    return entry ? &entry->value() : nullptr;
+  }
 
-    Entry* oldEntries = _entries;
+  const Val* getPtr(const Key& key) const
+  {
+    auto entry = findEntry(key);
+    return entry ? &entry->value() : nullptr;
+  }
 
-    void* mem = ALLOC_KNOWN(sizeof(Entry)*_capacity,"Map<>");
-    _entries = array_new<Entry>(mem, _capacity);
+  Option<Val&> find(const Key& key)
+  {
+    auto p = getPtr(key);
+    return p ? Option<Val&>(*p) : Option<Val&>();
+  }
 
-    _afterLast = _entries + _capacity;
-    _maxEntries = (int)(_capacity * 0.8);
-    // experiments using (a) random numbers (b) consecutive numbers
-    // and (1) int->int 20M allocations (2) string->int 10M allocations
-    // and 30,000,000 allocations
-    // 0.6 : 6.80 4.87 20.8 14.9 32.6 14
-    // 0.7 : 6.58 5.61 23.1 15.2 35.2 16.6
-    // 0.8 : 6.36 5.77 24.0 15.4 36.0 17.4
-    // 0.9 : 7.54 6.04 25.4 15.2 37.0 18.4
-    // copy old entries
-    Entry* current = oldEntries;
-    int remaining = _noOfEntries;
-    _noOfEntries = 0;
-    while (remaining != 0) {
-      // find first occupied entry
-      while (! current->occupied()) {
-        current ++;
+  Option<const Val&> find(const Key& key) const
+  {
+    auto p = getPtr(key);
+    return p ? Option<const Val&>(*p) : Option<const Val&>();
+  }
+
+  Option<const Val&> tryGet(const Key& key) const { return find(key); }
+
+  bool find(const Key& key, Val& out) const
+  {
+    if (auto p = getPtr(key)) {
+      out = *p;
+      return true;
+    }
+    return false;
+  }
+
+  Val& get(const Key& key) { auto p = getPtr(key); ASS(p); return *p; }
+  const Val& get(const Key& key) const { auto p = getPtr(key); ASS(p); return *p; }
+
+  Val get(const Key& key, Val fallback) const
+  {
+    auto p = getPtr(key);
+    return p ? *p : std::move(fallback);
+  }
+
+  /** Return true only if a new entry was created. */
+  bool insert(Key key, Val val)
+  { return ensure(key, [&]() -> Val&& { return std::move(val); }).second; }
+
+  Val& findOrInsert(Key key, Val val)
+  { return getOrInit(std::move(key), [&]() -> Val&& { return std::move(val); }); }
+
+  bool findOrInsert(Key key, Val& out, const Val& initial)
+  {
+    auto [slot, inserted] = ensure(key, [&]() -> const Val& { return initial; });
+    out = slot->value();
+    return inserted;
+  }
+
+  /** Used by structural sharing. Only construct a key on a miss. */
+  template<class Create, class Matches>
+  const Key& rawFindOrInsert(Create create, unsigned code, Matches matches, bool& inserted)
+  {
+    auto [slot, fresh] = ensure(code, matches, create, [] { return Val(); });
+    inserted = fresh;
+    ASS_EQ(hashCode(slot->key()), code);
+    return slot->key();
+  }
+
+  template<class Init>
+  Val& getOrInit(Key key, Init init)
+  { return ensure(key, std::move(init)).first->value(); }
+
+  Val& getOrInit(Key key)
+  { return getOrInit(std::move(key), [] { return Val(); }); }
+
+  template<class Update, class Init>
+  Val& updateOrInit(Key key, Update update, Init init)
+  {
+    auto [slot, inserted] = ensure(key, std::move(init));
+    if (!inserted) {
+      slot->value() = update(std::move(slot->value()));
+    }
+    return slot->value();
+  }
+
+  bool getValuePtr(Key key, Val*& out, Val initial)
+  {
+    auto [slot, inserted] = ensure(key, [&]() -> Val&& { return std::move(initial); });
+    out = &slot->value();
+    return inserted;
+  }
+
+  bool getValuePtr(Key key, Val*& out)
+  {
+    auto [slot, inserted] = ensure(key, [] { return Val(); });
+    out = &slot->value();
+    return inserted;
+  }
+
+  bool set(Key key, Val val)
+  {
+    auto [slot, inserted] = ensure(key, [&]() -> Val&& { return std::move(val); });
+    if (!inserted) {
+      slot->value() = std::move(val);
+    }
+    return inserted;
+  }
+
+  /** Return true if an existing entry was replaced. */
+  bool replaceOrInsert(Key key, Val val) { return !set(std::move(key), std::move(val)); }
+  void replace(const Key& key, Val val) { get(key) = std::move(val); }
+
+  bool erase(const Key& key)
+  {
+    if (auto entry = findEntry(key)) {
+      eraseEntry(*entry);
+      return true;
+    }
+    return false;
+  }
+
+  Option<std::pair<Key, Val>> remove(const Key& key)
+  {
+    auto entry = findEntry(key);
+    if (!entry) {
+      return {};
+    }
+    std::pair<Key, Val> result(std::move(entry->_data.key), std::move(entry->value()));
+    eraseEntry(*entry);
+    return some(std::move(result));
+  }
+
+  bool pop(const Key& key, Val& out)
+  {
+    if (auto entry = findEntry(key)) {
+      out = std::move(entry->value());
+      eraseEntry(*entry);
+      return true;
+    }
+    return false;
+  }
+
+  template<bool Const>
+  class BasicIterator {
+    using Parent = std::conditional_t<Const, const Map, Map>;
+    Parent* _map = nullptr;
+    unsigned _next = 0;
+  public:
+    using ElementType = std::conditional_t<Const, const Entry&, Entry&>;
+    BasicIterator() = default;
+    explicit BasicIterator(Parent& map) : _map(&map) {}
+
+    bool hasNext()
+    {
+      while (_map && _next < _map->_capacity) {
+        if (_map->_entries[_next]._generation == _map->_generation) {
+          return true;
+        }
+        ++_next;
       }
-      // now current is occupied
-      insert(std::move(current->key()),std::move(current->value()),current->code);
-      current ++;
-      remaining --;
+      return false;
     }
-    if (oldEntries) {
-      array_delete(oldEntries, oldCapacity);
-      DEALLOC_KNOWN(oldEntries,sizeof(Entry)*oldCapacity,"Map<>");
+
+    ElementType next()
+    {
+      ASS(hasNext());
+      return _map->_entries[_next++];
     }
-  } // Map::expand
+
+    Key nextKey() { return next().key(); }
+    void next(Key& key, Val& value)
+    {
+      auto& entry = next();
+      key = entry.key();
+      value = entry.value();
+    }
+
+    auto& nextRef(Key& key)
+    {
+      auto& entry = next();
+      key = entry.key();
+      return entry.value();
+    }
+  };
+
+  using Iterator = BasicIterator<false>;
+  using ConstIterator = BasicIterator<true>;
+
+  Iterator iter() { return Iterator(*this); }
+  ConstIterator iter() const { return ConstIterator(*this); }
+
+  class DelIterator {
+    Map& _map;
+    Iterator _it;
+    Entry* _current = nullptr;
+
+    Entry& advance() { _current = &_it.next(); return *_current; }
+  public:
+    explicit DelIterator(Map& map) : _map(map), _it(map) {}
+    bool hasNext() { return _it.hasNext(); }
+    Key nextKey() { return advance().key(); }
+    Val& next() { return advance().value(); }
+    void next(Key& key, Val& value)
+    {
+      auto& entry = advance();
+      key = entry.key();
+      value = entry.value();
+    }
+
+    void del()
+    {
+      ASS(_current);
+      _map.eraseEntry(*_current);
+      _current = nullptr;
+    }
+  };
+
+  Key getOneKey() const
+  {
+    auto it = iter();
+    ALWAYS(it.hasNext());
+    return it.nextKey();
+  }
+
+  void loadFromMap(const Map& other)
+  {
+    auto it = other.iter();
+    while (it.hasNext()) {
+      auto& entry = it.next();
+      ALWAYS(insert(entry.key(), entry.value()));
+    }
+  }
+
+private:
+  template<class T, class Project>
+  VirtualIterator<T> project(Project fn) const
+  {
+    struct Projection : IteratorCore<T> {
+      ConstIterator it;
+      Project fn;
+      Projection(const Map& map, Project fn) : it(map), fn(fn) {}
+      bool hasNext() override { return it.hasNext(); }
+      T next() override { return fn(it.next()); }
+    };
+    return vi(new Projection(*this, fn));
+  }
 
 public:
+  VirtualIterator<Key> domain() const
+  { return project<Key>([](const Entry& e) { return e.key(); }); }
+  VirtualIterator<Val> range() const
+  { return project<Val>([](const Entry& e) { return e.value(); }); }
+  VirtualIterator<Item> items() const
+  { return project<Item>([](const Entry& e) { return Item(e.key(), e.value()); }); }
 
-  /**
-   * Class to allow iteration over keys and values stored in the map.
-   * @since 13/08/2005 Novotel, Moscow
-   */
-  class Iterator {
-  public:
-    using ElementType = Entry&;
-
-    /** Create a new iterator */
-    inline Iterator(const Map& map)
-      : _next(map._entries), _last(map._afterLast)
-    { } // Map::Iterator
-
-    /**
-     * True if there exists next element
-     * @since 13/08/2005 Novotel, Moscow
-     */
-    bool hasNext()
-    {
-      while (_next != _last) {
-        if (_next->occupied()) {
-          return true;
-        }
-        _next++;
-      }
-      return false;
-    }
-
-    /**
-     * Return the next value
-     * @since 13/08/2005 Novotel, Moscow
-     * @warning hasNext() must have been called before
-     */
-    Entry& next()
-    {
-      ASS(_next != _last);
-      ASS(_next->occupied());
-      Entry& result = *_next;
-      _next++;
-      return result;
-    }
-
-  private:
-    /** iterator will look for the next occupied cell starting with this one */
-    Entry* _next;
-    /** iterator will stop looking for the next cell after reaching this one */
-    Entry* _last;
-  };
-
-
-  /**
-   * Class to allow iteration over keys and values stored in the map.
-   * @since 28/08/2020 Johannes Schoisswohl, Manchester
-   */
-  class ConstIterator {
-  public:
-    /** Create a new iterator */
-    inline ConstIterator(Map const& map)
-      : _next(map._entries), _last(map._afterLast)
-    { } // Map::ConstIterator
-
-    /**
-     * True if there exists next element
-     * @since 13/08/2005 Novotel, Moscow
-     */
-    bool hasNext()
-    {
-      while (_next != _last) {
-        if (_next->occupied()) {
-          return true;
-        }
-        _next++;
-      }
-      return false;
-    }
-
-    /**
-     * Return the next entry
-      * @since 28/08/2020 Johannes Schoisswohl, Manchester
-     * @warning hasNext() must have been called before
-     */
-    Entry const& next()
-    {
-      ASS(_next != _last);
-      ASS(_next->occupied());
-      Entry& result = *_next;
-      _next++;
-      return result;
-    }
-
-  private:
-    /** iterator will look for the next occupied cell starting with this one */
-    Entry* _next;
-    /** iterator will stop looking for the next cell after reaching this one */
-    Entry* _last;
-  };
-
-  bool keepRecycled() const { return size() != 0; }
-
-
-  Iterator iter() 
-  { return Iterator(*this); }
-
-  ConstIterator iter() const
-  { return ConstIterator(*this); }
-
-  friend std::ostream& operator<<(std::ostream& out, Map const& self) 
-  { 
+  friend std::ostream& operator<<(std::ostream& out, const Map& map)
+  {
     out << "{";
-    auto iter = self.iter();
-    if (iter.hasNext()) {
-      out << iter.next();
-      while (iter.hasNext()) {
-        out << ", " << iter.next();
+    auto it = map.iter();
+    while (it.hasNext()) {
+      out << it.next();
+      if (it.hasNext()) {
+        out << ", ";
       }
     }
     return out << "}";
   }
-}; // class Map
+};
 
 } // namespace Lib
 
 #endif // __Map__
-

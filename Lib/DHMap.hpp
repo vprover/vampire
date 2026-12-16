@@ -114,7 +114,7 @@ inline constexpr unsigned DHMapTableNextExpansions[] = {
  *	  will be used when collision occurs. Otherwise it will not be
  *	  enumerated.
  */
-template <typename Key, typename Val, class Hash1, class Hash2>
+template <typename Key, typename Val, class Hash1, class Hash2, class Equal>
 class DHMap
 {
 public:
@@ -611,7 +611,7 @@ private:
     if(res->_info.timestamp != _timestamp ) {
       return 0;
     }
-    if(res->_key==key) {
+    if(Equal{}(res->_key, key)) {
       return res->_info.deleted ? 0 : res;
     }
 
@@ -630,13 +630,13 @@ private:
     do {
       pos=nextPos(pos, h2);
       res=&_entries[pos];
-    } while (res->_info.timestamp == _timestamp && res->_key!=key);
+    } while (res->_info.timestamp == _timestamp && !Equal{}(res->_key, key));
 
     if(res->_info.timestamp != _timestamp ) {
       return 0;
     }
 
-    ASS(res->_key==key);
+    ASS(Equal{}(res->_key, key));
     return res->_info.deleted ? 0 : res;
   }
 
@@ -650,7 +650,7 @@ private:
     unsigned h1=Hash1::hash(key);
     unsigned pos=reduce(h1);
     Entry* res=&_entries[pos];
-    if(res->_info.timestamp != _timestamp || res->_key==key) {
+    if(res->_info.timestamp != _timestamp || Equal{}(res->_key, key)) {
       return res;
     }
 
@@ -666,7 +666,7 @@ private:
     do {
       pos=nextPos(pos, h2);
       res=&_entries[pos];
-    } while (res->_info.timestamp == _timestamp && res->_key!=key);
+    } while (res->_info.timestamp == _timestamp && !Equal{}(res->_key, key));
     return res;
   }
 

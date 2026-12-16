@@ -1730,7 +1730,7 @@ void TPTP::holTerm()
       break;
     }
     case T_VAR:{
-      unsigned var = _vars.insert(name, _vars.size());
+      unsigned var = _vars.findOrInsert(name, _vars.size());
       _termLists.push(TermList(var, false)); // dummy arity to indicate a variable
       break;
     }
@@ -2709,7 +2709,7 @@ void TPTP::symbolDefinition()
     resetToks();
     for (;;) {
       if (getTok(0).tag == T_VAR) {
-        unsigned var = _vars.insert(getTok(0).content, _vars.size());
+        unsigned var = _vars.findOrInsert(getTok(0).content, _vars.size());
         vars.push(var);
         resetToks();
       } else {
@@ -3081,7 +3081,7 @@ void TPTP::varList()
     if (tok.tag != T_VAR) {
       PARSE_ERROR_TOK("variable expected",tok);
     }
-    unsigned var = _vars.insert(tok.content, _vars.size());
+    unsigned var = _vars.findOrInsert(tok.content, _vars.size());
     if (_isQuestion) {
       _curQuestionVarNames.insert(var,tok.content);
     }
@@ -3244,7 +3244,7 @@ void TPTP::endTerm()
 
   if (arity == -1) {
     // it was a variable
-    unsigned var = _vars.insert(name, _vars.size());
+    unsigned var = _vars.findOrInsert(name, _vars.size());
     _termLists.push(TermList(var, false));
     return;
   }
@@ -3320,7 +3320,7 @@ void TPTP::formulaInfix()
 
   if (arity == -1) {
     // that was a variable
-    unsigned var = _vars.insert(name, _vars.size());
+    unsigned var = _vars.findOrInsert(name, _vars.size());
     _termLists.push(TermList(var, false));
     _states.push(END_TERM_AS_FORMULA);
     return;
@@ -4709,7 +4709,7 @@ TermList TPTP::readSort()
   case T_VAR:
     {
       std::string vname = tok.content;
-      unsigned var = _vars.insert(vname, _vars.size());
+      unsigned var = _vars.findOrInsert(vname, _vars.size());
       return  TermList(var, false);
     }
 
