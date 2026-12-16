@@ -289,3 +289,64 @@ TEST_FUN(defaultHashAndConstLookup)
   ASS_EQ(std::as_const(map).get("x"), 5u);
   ASS_EQ(map.get("missing", 42), 42u);
 }
+
+TEST_FUN(initialValueSurvivesGrowth)
+{
+  Map<unsigned, std::string> map;
+  const std::string value(128, 'x');
+  for (unsigned i = 0; i < 6; ++i) {
+    ALWAYS(map.insert(i, value));
+  }
+  std::string out;
+  ALWAYS(map.findOrInsert(6, out, map.get(0)));
+  ASS_EQ(out, value);
+  ASS_EQ(map.get(6), value);
+}
+
+TEST_FUN(callbacksCanInsertIntoTheSameMap)
+{
+  Map<unsigned, unsigned, HashOnly> map;
+  auto init = [&] {
+    map.insert(1, 11);
+    return 22u;
+  };
+  ASS_EQ(map.getOrInit(2, init), 22u);
+  ASS_EQ(map.get(1), 11u);
+  ASS_EQ(map.getOrInit(3, [&] {
+    map.insert(3, 33);
+    return 44u;
+  }), 33u);
+  auto update = [&](unsigned&& previous) {
+    for (unsigned i = 4; i < 64; ++i) {
+      map.insert(i, i);
+    }
+    return previous + 1;
+  };
+  ASS_EQ(map.updateOrInit(1, update, init), 12u);
+  ASS_EQ(map.get(1), 12u);
+  ASS_EQ(map.size(), 63u);
+}
+
+TEST_FUN(failedExtractionPreservesKey)
+{
+  struct Value {
+    bool fail = false;
+    Value() = default;
+    Value(Value&& other) noexcept(false) : Value(other) {}
+    Value(const Value& other) {
+      if (other.fail) {
+        throw Exception("copy failed");
+      }
+    }
+  };
+  Map<std::string, Value> map;
+  const std::string key(128, 'k');
+  map.getOrInit(key).fail = true;
+  try {
+    map.remove(key);
+    ASSERTION_VIOLATION;
+  } catch (const Exception&) {
+    ASS_EQ(map.size(), 1u);
+    ASS(map.get(key).fail);
+  }
+}

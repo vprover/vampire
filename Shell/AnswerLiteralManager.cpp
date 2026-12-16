@@ -974,29 +974,28 @@ bool SynthesisALManager::computableOrVarHelper(const Term* t, Map<unsigned, unsi
   }
 
   // Top functor is computable, now recurse.
-  unsigned* idx = nullptr;
-  if (isRecTerm(t)) {
-    if (!recAncestors->getValuePtr(f, idx, -1)) {
-      // TODO: investigate if we need to deal with answer literal in which
-      // nested rec-term (of the same rec-function) occurs in some special way.
-      // E.g., maybe we can replace "ans(rec(X0,rec(X1,sK2,X2),X3))"
-      // by "X0 != X1 | sK2 != rec(X1,sK2,X2) | ans(rec(X0,sK2,X3))"
-      return false;
-    }
+  const bool recursive = isRecTerm(t);
+  if (recursive && !recAncestors->insert(f, unsigned(-1))) {
+    // TODO: investigate if we need to deal with answer literal in which
+    // nested rec-term (of the same rec-function) occurs in some special way.
+    // E.g., maybe we can replace "ans(rec(X0,rec(X1,sK2,X2),X3))"
+    // by "X0 != X1 | sK2 != rec(X1,sK2,X2) | ans(rec(X0,sK2,X3))"
+    return false;
   }
   for (unsigned i = 0; i < t->numTermArguments(); i++) {
     const TermList tl = t->termArg(i);
     if (tl.isTerm()) { // else we have a variable, which needs no check
-      if (idx) {
-        *idx = i;
+      if (recursive) {
+        // A recursive call can rehash the map between arguments.
+        recAncestors->get(f) = i;
       }
       if (!computableOrVarHelper(tl.term(), recAncestors)) {
         return false;
       }
     }
   }
-  if (idx) {
-    recAncestors->remove(f);
+  if (recursive) {
+    recAncestors->erase(f);
   }
 
   return true;

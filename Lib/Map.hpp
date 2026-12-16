@@ -24,6 +24,7 @@
 #include <utility>
 
 #include "Forwards.hpp"
+#include "Exception.hpp"
 #include "Hash.hpp"
 #include "Option.hpp"
 #include "VirtualIterator.hpp"
@@ -129,6 +130,11 @@ private:
 
   void rehash(unsigned capacity)
   {
+    // A throwing move of a move-only value may leave moved-from values,
+    // but every key must still match its cached hash.
+    static_assert(std::is_nothrow_move_constructible_v<Data> ||
+                  std::is_copy_constructible_v<Data> ||
+                  std::is_trivially_move_constructible_v<Key>);
     Map fresh;
     fresh._capacity = capacity;
     fresh._entries.reset(new Entry[capacity]);
@@ -289,16 +295,16 @@ public:
   { return ensure(key, [&]() -> Val&& { return std::move(val); }).second; }
 
   Val& findOrInsert(Key key, Val val)
-  { return getOrInit(std::move(key), [&]() -> Val&& { return std::move(val); }); }
+  { return ensure(key, [&]() -> Val&& { return std::move(val); }).first->value(); }
 
-  bool findOrInsert(Key key, Val& out, const Val& initial)
+  bool findOrInsert(Key key, Val& out, Val initial)
   {
-    auto [slot, inserted] = ensure(key, [&]() -> const Val& { return initial; });
+    auto [slot, inserted] = ensure(key, [&]() -> Val&& { return std::move(initial); });
     out = slot->value();
     return inserted;
   }
 
-  /** Used by structural sharing. Only construct a key on a miss. */
+  /** Only construct a key on a miss. Neither callback may modify this map. */
   template<class Create, class Matches>
   const Key& rawFindOrInsert(Create create, unsigned code, Matches matches, bool& inserted)
   {
@@ -310,17 +316,30 @@ public:
 
   template<class Init>
   Val& getOrInit(Key key, Init init)
-  { return ensure(key, std::move(init)).first->value(); }
+  {
+    if (auto value = getPtr(key)) {
+      return *value;
+    }
+    // The initializer can insert into this map, even at the same key.
+    return findOrInsert(std::move(key), init());
+  }
 
   Val& getOrInit(Key key)
-  { return getOrInit(std::move(key), [] { return Val(); }); }
+  { return ensure(key, [] { return Val(); }).first->value(); }
 
   template<class Update, class Init>
   Val& updateOrInit(Key key, Update update, Init init)
   {
-    auto [slot, inserted] = ensure(key, std::move(init));
+    auto current = getPtr(key);
+    if (!current) {
+      return findOrInsert(std::move(key), init());
+    }
+    // Keep the argument alive if update triggers a rehash.
+    Val previous(std::move(*current));
+    Val next(update(std::move(previous)));
+    auto [slot, inserted] = ensure(key, [&]() -> Val&& { return std::move(next); });
     if (!inserted) {
-      slot->value() = update(std::move(slot->value()));
+      slot->value() = std::move(next);
     }
     return slot->value();
   }
@@ -367,7 +386,9 @@ public:
     if (!entry) {
       return {};
     }
-    std::pair<Key, Val> result(std::move(entry->_data.key), std::move(entry->value()));
+    auto&& data = std::move_if_noexcept(entry->_data);
+    std::pair<Key, Val> result(std::forward<decltype(data)>(data).key,
+                               std::forward<decltype(data)>(data).value);
     eraseEntry(*entry);
     return some(std::move(result));
   }
