@@ -32,6 +32,8 @@
 //#define LOG_OP(x) std::cout<<x<<std::endl
 //#define LOG_OP(x) if(TimeCounter::isBeingMeasured(TC_FORWARD_SUBSUMPTION)) { std::cout<<x<<std::endl; }
 
+#define GROUND_TERM_CHECK 0
+
 namespace Indexing {
 
 using namespace Lib;
@@ -264,7 +266,7 @@ public:
      * Returns code op in the structure matching the content
      * of flat term entry @b ftPos.
      */
-    CodeOp* getTargetOp(const FlatTerm::Entry* ftPos);
+    CodeOp* getTargetOp(const FlatTerm::Entry& fte);
     inline size_t length() const { return targets.size(); }
 
     enum Kind
