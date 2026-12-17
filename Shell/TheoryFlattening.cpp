@@ -97,37 +97,37 @@ bool TheoryFlattening::apply(ClauseList*& clauses)
  *
  * @author Giles
  */
-Clause* TheoryFlattening::apply(Clause*& cl,Stack<Literal*>& target)
+Clause* TheoryFlattening::apply(Clause*& cl,LiteralStack& target)
 {
   // Find the max variable. This will be used to introduce new variables.
   unsigned maxVar = cl->maxVar();
 
   // The resultant lits
-  Stack<Literal*> result;
+  LiteralStack result;
   bool updated = false;
 
   // literals to be processed, start with those in clause
-  Stack<Literal*> lits;
+  LiteralStack lits;
   for(int i= cl->length()-1; i>=0;i--){
-    Literal* lit = (*cl)[i];
+    auto lit = (*cl)[i];
     if(target.isEmpty() || target.find(lit)){
       lits.push(lit);
     }
     else{ result.push(lit); }
   }
   
-  DHMap<Term*,unsigned, FnvHash, PtrIdentityHash> abstracted;
+  DHMap<const Term*,unsigned, FnvHash, PtrIdentityHash> abstracted;
 
   // process lits
   while(!lits.isEmpty()){
-    Literal* lit = lits.pop();
+    auto lit = lits.pop();
     if(lit->arity()==0){
       result.push(lit);
       continue;
     }
 
-    Stack<Literal*> newLits;
-    Literal* nlit = replaceTopTerms(lit,newLits,maxVar,abstracted);
+    LiteralStack newLits;
+    auto nlit = replaceTopTerms(lit,newLits,maxVar,abstracted);
     if(nlit==lit){
       ASS(newLits.isEmpty());
       result.push(lit);
@@ -138,11 +138,11 @@ Clause* TheoryFlattening::apply(Clause*& cl,Stack<Literal*>& target)
       updated=true;
       if(_recursive){
         lits.push(nlit);
-        lits.loadFromIterator(Stack<Literal*>::Iterator(newLits));
+        lits.loadFromIterator(LiteralStack::Iterator(newLits));
       }
       else{
         result.push(nlit);
-        result.loadFromIterator(Stack<Literal*>::Iterator(newLits));
+        result.loadFromIterator(LiteralStack::Iterator(newLits));
       }
     } 
   }
@@ -157,8 +157,8 @@ Clause* TheoryFlattening::apply(Clause*& cl,Stack<Literal*>& target)
  *
  * @author Giles
  */
- Literal* TheoryFlattening::replaceTopTerms(Literal* lit, Stack<Literal*>& newLits,unsigned& maxVar,
-                                            DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted)
+const Literal* TheoryFlattening::replaceTopTerms(const Literal* lit, LiteralStack& newLits,unsigned& maxVar,
+                                                 DHMap<const Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted)
 {
   //cout << "replaceTopTerms " << lit->toString() << endl;
 
@@ -167,7 +167,7 @@ Clause* TheoryFlattening::apply(Clause*& cl,Stack<Literal*>& target)
   bool equalityWithNumber = false;
   if(lit->isEquality()){
     interpreted=false;
-    for(TermList* ts = lit->args(); ts->isNonEmpty(); ts = ts->next()){
+    for(auto ts = lit->args(); ts->isNonEmpty(); ts = ts->next()){
       if(ts->isTerm() 
           && (
             env.signature->getFunction(ts->term()->functor())->interpreted()
@@ -188,13 +188,13 @@ Clause* TheoryFlattening::apply(Clause*& cl,Stack<Literal*>& target)
 
   Stack<TermList> args;
 
-  for(TermList* ts = lit->args(); ts->isNonEmpty(); ts = ts->next()){
+  for(auto ts = lit->args(); ts->isNonEmpty(); ts = ts->next()){
     //Don't search for interpreted stuff in a sort
     if(ts->isVar() || ts->term()->isSort()){
       args.push(*ts);
       continue;
     }
-    Term* t = ts->term();
+    auto t = ts->term();
 
     //cout << "term " << t->toString() << " has interp=" << env.signature->getFunction(t->functor())->interpreted() << endl;
 
@@ -221,14 +221,14 @@ Clause* TheoryFlattening::apply(Clause*& cl,Stack<Literal*>& target)
       args.push(TermList(newVar,false));
       if(create){
         TermList sort = SortHelper::getResultSort(t);
-        Literal* lit = Literal::createEquality(false,TermList(t),TermList(newVar,false),sort);
+        auto lit = Literal::createEquality(false,TermList(t),TermList(newVar,false),sort);
         newLits.push(lit);
         abstracted.insert(t,newVar);
       }
       updated=true;
     } 
     else{
-      Term* tt = replaceTopTermsInTerm(t,newLits,maxVar,interpreted,abstracted);
+      auto tt = replaceTopTermsInTerm(t,newLits,maxVar,interpreted,abstracted);
       if(tt!=t){ updated=true; }
       //cout << "recurse in  " << tt->toString() << endl;
       args.push(TermList(tt));
@@ -243,9 +243,9 @@ Clause* TheoryFlattening::apply(Clause*& cl,Stack<Literal*>& target)
  *
  * @author Giles
  */
- Term* TheoryFlattening::replaceTopTermsInTerm(Term* term, Stack<Literal*>& newLits,
-                                               unsigned& maxVar,bool interpreted,
-                                               DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted)
+const Term* TheoryFlattening::replaceTopTermsInTerm(const Term* term, LiteralStack& newLits,
+                                                    unsigned& maxVar,bool interpreted,
+                                                    DHMap<const Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted)
 {
   //cout << "replaceTopTermsInTerm " << term->toString() << endl;
 
@@ -253,13 +253,13 @@ Clause* TheoryFlattening::apply(Clause*& cl,Stack<Literal*>& target)
   Stack<TermList> args;
   bool updated=false;
 
-  for(TermList* ts = term->args(); ts->isNonEmpty(); ts = ts->next()){
+  for(auto ts = term->args(); ts->isNonEmpty(); ts = ts->next()){
     //Don't search for interpreted stuff in a sort    
     if(ts->isVar() || ts->term()->isSort()){
       args.push(*ts);
       continue;
     }
-    Term* t = ts->term();
+    auto t = ts->term();
 
     bool interpretedStatus = env.signature->getFunction(t->functor())->interpreted(); 
 
@@ -290,14 +290,14 @@ Clause* TheoryFlattening::apply(Clause*& cl,Stack<Literal*>& target)
       args.push(TermList(newVar,false));
       if(create){
         TermList sort = SortHelper::getResultSort(t);
-        Literal* lit = Literal::createEquality(false,TermList(t),TermList(newVar,false),sort);
+        auto lit = Literal::createEquality(false,TermList(t),TermList(newVar,false),sort);
         newLits.push(lit);
         abstracted.insert(t,newVar);
       }
       updated=true;
     }   
     else{
-      Term* tt = replaceTopTermsInTerm(t,newLits,maxVar,interpreted,abstracted);
+      auto tt = replaceTopTermsInTerm(t,newLits,maxVar,interpreted,abstracted);
       if(tt!=t){ updated=true; }
       args.push(TermList(tt));
     }

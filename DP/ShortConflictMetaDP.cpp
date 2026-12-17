@@ -31,7 +31,7 @@ unsigned ShortConflictMetaDP::getCoreSize(const LiteralStack& core)
   unsigned res = 0;
   LiteralStack::ConstIterator cit(core);
   while(cit.hasNext()) {
-    Literal* lit = cit.next();
+    auto lit = cit.next();
     SATLiteral sl = _sat2fo.toSAT(lit);
     ASS(_solver.trueInAssignment(sl));
     bool zeroImplied = _solver.isZeroImplied(sl.var());

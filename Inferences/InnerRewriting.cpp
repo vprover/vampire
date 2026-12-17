@@ -33,20 +33,20 @@ Clause* InnerRewriting::simplify(Clause* cl)
   // look for the first equality which rewrites something and rewrite everything with it (check for EqTaut as you go)
   unsigned len = cl->length();
   for (unsigned i = 0; i < len; i++) {
-    Literal* rwLit=(*cl)[i];
+    auto rwLit=(*cl)[i];
     TermList lhs, rhs;
     if (rwLit->isEquality() && rwLit->isNegative() && EqHelper::hasGreaterEqualitySide(rwLit,_ord,lhs,rhs)) {
       for (unsigned j = 0; j < len; j++) {
         if (i != j) {
-          Literal* lit = (*cl)[j];
-          Literal* nLit = EqHelper::replace(lit,lhs,rhs);
+          auto lit = (*cl)[j];
+          auto nLit = EqHelper::replace(lit,lhs,rhs);
           if (nLit != lit) {
             if(EqHelper::isEqTautology(nLit)) {
               env.statistics->innerRewritesToEqTaut++;
               return nullptr;
             }
 
-            RStack<Literal*> resLits;
+            RStack<const Literal*> resLits;
 
             for (unsigned k = 0; k < len; k++) {
               if (k == i) {
@@ -56,8 +56,8 @@ Clause* InnerRewriting::simplify(Clause* cl)
               } else if (k == j) {
                 resLits->push(nLit);
               } else {
-                Literal* oLit = (*cl)[k];
-                Literal* rLit = EqHelper::replace(oLit,lhs,rhs);
+                auto oLit = (*cl)[k];
+                auto rLit = EqHelper::replace(oLit,lhs,rhs);
                 if(EqHelper::isEqTautology(rLit)) {
                   env.statistics->innerRewritesToEqTaut++;
                   return nullptr;

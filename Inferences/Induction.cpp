@@ -54,9 +54,9 @@ using namespace std;
 using namespace Kernel;
 using namespace Lib;
 
-Term* ActiveOccurrenceIterator::next()
+const Term* ActiveOccurrenceIterator::next()
 {
-  Term* t = _stack.pop();
+  auto t = _stack.pop();
   auto templ = _fnDefHandler.getRecursionTemplate(t);
   auto actPos = templ ? &templ->inductionPositions() : nullptr;
   for (unsigned i = t->numTypeArguments(); i < t->arity(); i++) {
@@ -67,9 +67,9 @@ Term* ActiveOccurrenceIterator::next()
   return t;
 }
 
-Term* getPlaceholderForTerm(const Stack<Term*>& ts, unsigned i)
+const Term* getPlaceholderForTerm(const Stack<const Term*>& ts, unsigned i)
 {
-  static DHMap<pair<TermList,unsigned>,Term*, PairHash<TermListHash,FnvHash>, PairHash<TermListHash2,IdentityHash>> placeholders;
+  static DHMap<pair<TermList,unsigned>,const Term*, PairHash<TermListHash,FnvHash>, PairHash<TermListHash2,IdentityHash>> placeholders;
   TermList srt = SortHelper::getResultSort(ts[i]);
   auto p = make_pair(srt,i);
   if(!placeholders.find(p)){
@@ -260,10 +260,10 @@ InductionContext InductionContext::transform(Fun fn) const
   return InductionContext(_indTerms, std::move(cls));
 }
 
-std::unordered_map<Term*,TermList> InductionContext::getReplacementMap(const std::vector<TermList>& r, RobSubstitution* subst) const
+std::unordered_map<const Term*,TermList> InductionContext::getReplacementMap(const std::vector<TermList>& r, RobSubstitution* subst) const
 {
   ASS_EQ(r.size(), _indTerms.size());
-  std::unordered_map<Term*,TermList> replacementMap;
+  std::unordered_map<const Term*,TermList> replacementMap;
   for (unsigned i = 0; i < _indTerms.size(); i++) {
     auto ph = getPlaceholderForTerm(_indTerms,i);
     replacementMap.insert(make_pair(ph,r[i]));
@@ -275,9 +275,9 @@ std::unordered_map<Term*,TermList> InductionContext::getReplacementMap(const std
   return replacementMap;
 }
 
-std::unordered_map<Term*,TermList> getContextReplacementMap(const InductionContext& context, bool inverse = false)
+std::unordered_map<const Term*,TermList> getContextReplacementMap(const InductionContext& context, bool inverse = false)
 {
-  std::unordered_map<Term*,TermList> m;
+  std::unordered_map<const Term*,TermList> m;
   for (unsigned i = 0; i < context._indTerms.size(); i++) {
     auto ph = getPlaceholderForTerm(context._indTerms,i);
     m.insert(make_pair(inverse ? ph : context._indTerms[i], inverse ? context._indTerms[i] : ph));
@@ -293,7 +293,7 @@ InductionContext ContextReplacement::next()
 {
   ASS(hasNext());
   _used = true;
-  return _context.transform([&](Literal* lit) {
+  return _context.transform([&](const Literal* lit) {
     return transformLiteral(lit);
   });
 }
@@ -325,12 +325,12 @@ InductionContext ActiveOccurrenceContextReplacement::next()
 {
   ASS(hasNext());
   _used = true;
-  return _context.transform([&](Literal* lit) {
+  return _context.transform([&](const Literal* lit) {
     for (unsigned i = 0; i < _iteration.size(); i++) {
       _iteration[i] = 0;
       _matchCount[i] = 0;
     }
-    Stack<pair<Term*,bool>> stack(8);
+    Stack<pair<const Term*,bool>> stack(8);
     stack.push({ lit, true });
     while (stack.isNonEmpty()) {
       auto [t,active] = stack.pop();
@@ -448,7 +448,7 @@ InductionContext ContextSubsetReplacement::next()
     _matchCount[i] = 0;
   }
   _ready = false;
-  return _context.transform([&](Literal* lit) -> Literal* {
+  return _context.transform([&](const Literal* lit) -> const Literal* {
     auto tlit = transformLiteral(lit);
     // check if tlit has placeholders
     for (unsigned i = 0; i < _context._indTerms.size(); i++) {
@@ -512,7 +512,7 @@ void InductionClauseIterator::processClause(Clause* premise)
   // The premise should either contain a literal on which we want to apply induction,
   // or it should be an integer constant comparison we use as a bound.
   if (InductionHelper::isInductionClause(premise)) {
-    for (Literal* lit : premise->iterLits()) {
+    for (auto lit : premise->iterLits()) {
       if (!lit->isAnswerLiteral()) {
         processLiteral(premise, lit);
       }
@@ -540,9 +540,9 @@ void InductionClauseIterator::processClause(Clause* premise)
  */
 struct InductionContextFn
 {
-  InductionContextFn(Clause* premise, Literal* lit) : _premise(premise), _lit(lit) {}
+  InductionContextFn(Clause* premise, const Literal* lit) : _premise(premise), _lit(lit) {}
 
-  VirtualIterator<InductionContext> operator()(pair<Stack<Term*>, VirtualIterator<GenSubstitutionQR<TermLiteralClause>>> arg) {
+  VirtualIterator<InductionContext> operator()(pair<Stack<const Term*>, VirtualIterator<GenSubstitutionQR<TermLiteralClause>>> arg) {
     auto indDepth = _premise->inference().inductionDepth();
     // heuristic 2
     if (indDepth) {
@@ -603,7 +603,7 @@ struct InductionContextFn
     } else {
       std::unordered_map<Clause*, LiteralStack> clauseLitMap;
       clauseLitMap.insert({ _premise, { _lit } });
-      Set<Literal*,SharedTermHash> lits;
+      Set<const Literal*,SharedTermHash> lits;
       lits.insert(_lit);
       while (arg.second.hasNext()) {
         auto& tqr = *arg.second.next().data;
@@ -627,10 +627,10 @@ struct InductionContextFn
   }
 private:
   Clause* _premise;
-  Literal* _lit;
+  const Literal* _lit;
 };
 
-void InductionClauseIterator::processLiteral(Clause* premise, Literal* lit)
+void InductionClauseIterator::processLiteral(Clause* premise, const Literal* lit)
 {
   if(_opt.showInduction()){
     std::cout << "[Induction] process " << lit->toString() << " in " << premise->toString() << endl;
@@ -641,11 +641,11 @@ void InductionClauseIterator::processLiteral(Clause* premise, Literal* lit)
   }
 
   if (_opt.questionAnswering() != Options::QuestionAnsweringMode::SYNTHESIS) {
-    Set<Term*,SharedTermHash> int_terms;
+    Set<const Term*,SharedTermHash> int_terms;
     typedef std::set<const InductionTemplate*> TemplateTypeArgsSet;
-    std::map<Stack<Term*>,TemplateTypeArgsSet> ta_terms;
+    std::map<Stack<const Term*>,TemplateTypeArgsSet> ta_terms;
 
-    VirtualIterator<Term*> it;
+    VirtualIterator<const Term*> it;
     if (_opt.inductionOnActiveOccurrences()) {
       it = vi(new ActiveOccurrenceIterator(lit, _fnDefHandler));
     } else {
@@ -654,13 +654,13 @@ void InductionClauseIterator::processLiteral(Clause* premise, Literal* lit)
     for (const auto& t : iterTraits(std::move(it))) {
       if (!t->isLiteral() && InductionHelper::isInductionTerm(t)){
         if(InductionHelper::isStructInductionOn() && InductionHelper::isStructInductionTerm(t)){
-          ta_terms.emplace(Stack<Term*>{ t }, TemplateTypeArgsSet());
+          ta_terms.emplace(Stack<const Term*>{ t }, TemplateTypeArgsSet());
         }
         if(InductionHelper::isIntInductionOn() && InductionHelper::isIntInductionTermListInLiteral(t, lit)){
           int_terms.insert(t);
         }
       }
-      Stack<Term*> indTerms;
+      Stack<const Term*> indTerms;
       auto templ = _fnDefHandler.matchesTerm(t, indTerms);
       if (templ) {
         auto it = ta_terms.emplace(std::move(indTerms), TemplateTypeArgsSet()).first;
@@ -669,9 +669,9 @@ void InductionClauseIterator::processLiteral(Clause* premise, Literal* lit)
     }
 
     if (InductionHelper::isInductionLiteral(lit)) {
-      Set<Term*,SharedTermHash>::Iterator citer1(int_terms);
+      Set<const Term*,SharedTermHash>::Iterator citer1(int_terms);
       while(citer1.hasNext()){
-        Term* t = citer1.next();
+        auto t = citer1.next();
         auto leBound = iterTraits(_helper.getLess(t)).collect<Stack>();
         auto grBound = iterTraits(_helper.getGreater(t)).collect<Stack>();
         auto indLitsIt = contextReplacementInstance(InductionContext({ t }, lit, premise), _opt, _fnDefHandler);
@@ -721,13 +721,13 @@ void InductionClauseIterator::processLiteral(Clause* premise, Literal* lit)
       }
     }
     // collect term queries for each induction term
-    auto sideLitsIt = VirtualIterator<pair<Stack<Term*>, VirtualIterator<GenSubstitutionQR<TermLiteralClause>>>>::getEmpty();
+    auto sideLitsIt = VirtualIterator<pair<Stack<const Term*>, VirtualIterator<GenSubstitutionQR<TermLiteralClause>>>>::getEmpty();
     if (_opt.nonUnitInduction()) {
       sideLitsIt = pvi(iterTraits(getSTLIterator(ta_terms.begin(), ta_terms.end()))
         .map([](const auto& kv){
           return kv.first;
         })
-        .map([this](Stack<Term*> ts) {
+        .map([this](Stack<const Term*> ts) {
           auto res = VirtualIterator<GenSubstitutionQR<TermLiteralClause>>::getEmpty();
           for (const auto& t : ts) {
             res = pvi(concatIters(std::move(res), _structInductionTermIndex->getGeneralizations(t)));
@@ -839,7 +839,7 @@ void InductionClauseIterator::processLiteral(Clause* premise, Literal* lit)
   }
 }
 
-void InductionClauseIterator::processIntegerComparison(Clause* premise, Literal* lit)
+void InductionClauseIterator::processIntegerComparison(Clause* premise, const Literal* lit)
 {
   ASS((theory->interpretPredicate(lit) == Theory::INT_LESS) && lit->ground());
 
@@ -1048,7 +1048,7 @@ Clause* resolveClausesHelper(const InductionContext& context, const InductionIns
 
   // This replaces the placeholder terms with the terms we induct on in the result literals.
   TermReplacement tr(getContextReplacementMap(context, /*inverse=*/true));
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   // The clauses in eIt contain the same literals that will *not*
   // be resolved, so we just take the first and find these literals.
@@ -1057,7 +1057,7 @@ Clause* resolveClausesHelper(const InductionContext& context, const InductionIns
     bool shouldResolveLit = iterTraits(range(0, context._cls.size()))
       .any([&](unsigned i) {
         return iterTraits(context._cls[i].second.iter())
-          .any([&](Literal* lit) {
+          .any([&](const Literal* lit) {
             return Literal::complementaryLiteral(clit) == indInst.subst.apply(lit, NUM_SPECIAL_BANKS + i);
           });
       });
@@ -1072,7 +1072,7 @@ Clause* resolveClausesHelper(const InductionContext& context, const InductionIns
     const auto& [cl, lits] = context._cls[i];
     for (const auto& clit : *cl) {
       bool shouldResolveLit = iterTraits(lits.iter())
-        .any([&](Literal* lit) {
+        .any([&](const Literal* lit) {
           return clit == tr.transformLiteral(lit);
         });
       if (!shouldResolveLit) {
@@ -1271,7 +1271,7 @@ void InductionClauseIterator::performStructInductionFreeVar(const InductionConte
 
   // Synthesis specific:
   SynthesisALManager* synthMan = static_cast<SynthesisALManager*>((env.options->questionAnswering() == Options::QuestionAnsweringMode::SYNTHESIS) ? SynthesisALManager::getInstance() : nullptr);
-  std::vector<Term*> fnHeads;
+  std::vector<const Term*> fnHeads;
   vector<Shell::SkolemTracker> skolemTrackers;
 
   unsigned numTypeArgs = sort.term()->arity();
@@ -1323,7 +1323,7 @@ void InductionClauseIterator::performStructInductionFreeVar(const InductionConte
     unsigned u = var++;
     VSList::push({u, freeVarSort}, us);
 
-    Term* tcons = Term::create(con->functor(), (unsigned)argTerms.size(), argTerms.begin());
+    auto tcons = Term::create(con->functor(), (unsigned)argTerms.size(), argTerms.begin());
 
     // Synthesis specific:
     if (synthMan) {
@@ -1372,12 +1372,12 @@ void InductionClauseIterator::performStructInductionFreeVar(const InductionConte
   e->add(std::move(hyp_clauses), std::move(subst));
 }
 
-bool InductionClauseIterator::notDoneInt(InductionContext context, Literal* bound1, Literal* bound2, InductionFormulaIndex::Entry*& e)
+bool InductionClauseIterator::notDoneInt(InductionContext context, const Literal* bound1, const Literal* bound2, InductionFormulaIndex::Entry*& e)
 {
   ASS_EQ(context._indTerms.size(), 1);
   TermList ph(getPlaceholderForTerm(context._indTerms,0));
-  Literal* b1 = nullptr;
-  Literal* b2 = nullptr;
+  const Literal* b1 = nullptr;
+  const Literal* b2 = nullptr;
   if (bound1) {
     b1 = Literal::create2(bound1->functor(), bound1->polarity(),
       bound1->polarity() ? *bound1->nthArgument(0) : ph,
@@ -1394,11 +1394,11 @@ bool InductionClauseIterator::notDoneInt(InductionContext context, Literal* boun
 bool InductionClauseIterator::isValidBound(const InductionContext& context, const Bound& bound)
 {
   ASS_EQ(context._indTerms.size(), 1);
-  Term* pt = getPlaceholderForTerm(context._indTerms,0);
+  auto pt = getPlaceholderForTerm(context._indTerms,0);
   for (const auto& kv : context._cls) {
     for (const auto& lit : kv.second) {
       ASS((lit != nullptr) && (kv.first != nullptr));
-      Term* otherArg = InductionHelper::getOtherTermFromComparison(lit, pt);
+      auto otherArg = InductionHelper::getOtherTermFromComparison(lit, pt);
       if (!bound.match(
             [&](TermLiteralClause const&  bound)
             { return InductionHelper::isValidBound(otherArg, kv.first, bound); },

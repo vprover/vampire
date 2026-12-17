@@ -27,7 +27,7 @@ public:
   Clause* simplify(Clause* premise) override;
 
 private:
-  TermList boolSimplify(Term* term);
+  TermList boolSimplify(const Term* term);
   TermList negate(TermList term);
   bool complementary(TermStack args);
 };

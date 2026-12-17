@@ -96,14 +96,14 @@ void Normalisation::normalise (Unit* unit)
   }
 
   // more than one literal
-  std::vector<Literal *> srt;
+  std::vector<const Literal *> srt;
   for (int i = 0;i < length;i++) {
     srt.push_back(clause[i]);
   }
 
   sort(
     srt.begin(), srt.end(),
-    [this](Literal *l, Literal *k) -> bool { return lessThan(l, k); }
+    [this](const Literal *l, const Literal *k) -> bool { return lessThan(l, k); }
   );
   for (int i=0;i < length;i++) {
     clause[i] = srt[i];
@@ -196,7 +196,7 @@ bool Normalisation::lessThan (Formula* f1, Formula* f2)
  * @since 26/06/2002 Manchester
  * @since 17/07/2003 Manchester, slightly changed
  */
-bool Normalisation::lessThan (Literal* l1, Literal* l2)
+bool Normalisation::lessThan (const Literal* l1, const Literal* l2)
 {
   return compare(l1,l2) == LESS;
 }
@@ -218,8 +218,8 @@ Comparison Normalisation::compare (Formula* fm1, Formula* fm2)
     if (! sf2.hasNext()) {
       return GREATER;
     }
-    Formula* f1 = sf1.next();
-    Formula* f2 = sf2.next();
+    auto f1 = sf1.next();
+    auto f2 = sf2.next();
 
     Comparison comp = compare ((int)f1->connective(),
 			       (int)f2->connective ());
@@ -275,7 +275,7 @@ Comparison Normalisation::compare (Formula* fm1, Formula* fm2)
  * @since 17/07/2003 Manchester, slightly changed
  * @since 03/06/2007 Manchester, changed to new data structures
  */
-Comparison Normalisation::compare (Literal* l1, Literal* l2)
+Comparison Normalisation::compare (const Literal* l1, const Literal* l2)
 {
   if (l1 == l2) {
     return EQUAL;
@@ -353,8 +353,8 @@ Comparison Normalisation::compare (Literal* l1, Literal* l2)
   }
 
   for(unsigned i = 0; i < l1->arity(); i++){
-    TermList* ts1 = l1->nthArgument(i);
-    TermList* ts2 = l2->nthArgument(i);
+    auto ts1 = l1->nthArgument(i);
+    auto ts2 = l2->nthArgument(i);
     comp = compare(*ts1,*ts2);
     if (comp != EQUAL) {
       return comp;
@@ -398,8 +398,8 @@ Comparison Normalisation::compare(TermList ts1, TermList ts2)
   }
   // both non-variables
 
-  Term* t1 = ts1.term();
-  Term* t2 = ts2.term();
+  auto t1 = ts1.term();
+  auto t2 = ts2.term();
   return compare(t1,t2);
 } // Normalisation::compare (const TermList*...)
 
@@ -408,7 +408,7 @@ Comparison Normalisation::compare(TermList ts1, TermList ts2)
  * Compare two non-variable terms.
  * @since 09/06/2007
  */
-Comparison Normalisation::compare(Term* t1, Term* t2)
+Comparison Normalisation::compare(const Term* t1, const Term* t2)
 {
   if (t1 == t2) {
     return EQUAL;
@@ -514,8 +514,8 @@ Comparison Normalisation::compare(Term* t1, Term* t2)
   }
 
   for(unsigned i = 0; i < t1->arity(); i++){
-    TermList* ts1 = t1->nthArgument(i);
-    TermList* ts2 = t2->nthArgument(i);
+    auto ts1 = t1->nthArgument(i);
+    auto ts2 = t2->nthArgument(i);
     comp = compare(*ts1,*ts2);
     if (comp != EQUAL) {
       return comp;

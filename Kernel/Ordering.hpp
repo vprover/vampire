@@ -79,7 +79,7 @@ public:
   virtual ~Ordering() = default;
 
   /** Return the result of comparing @b l1 and @b l2 */
-  virtual Result compare(Literal* l1,Literal* l2) const = 0;
+  virtual Result compare(const Literal* l1,const Literal* l2) const = 0;
 
   /** Return the result of comparing terms (not term lists!)
    * @b t1 and @b t2 */
@@ -139,10 +139,10 @@ public:
   static bool unsetGlobalOrdering();
   static Ordering* tryGetGlobalOrdering();
 
-  Result getEqualityArgumentOrder(Literal* eq) const;
+  Result getEqualityArgumentOrder(const Literal* eq) const;
 protected:
 
-  Result compareEqualities(Literal* eq1, Literal* eq2) const;
+  Result compareEqualities(const Literal* eq1, const Literal* eq2) const;
 
 private:
   /**
@@ -172,7 +172,7 @@ class PrecedenceOrdering
 public:
   PrecedenceOrdering(PrecedenceOrdering&&) = default;
   PrecedenceOrdering& operator=(PrecedenceOrdering&&) = default;
-  Result compare(Literal* l1, Literal* l2) const override;
+  Result compare(const Literal* l1, const Literal* l2) const override;
   void show(std::ostream&) const override;
   virtual void showConcrete(std::ostream&) const = 0;
 
@@ -188,7 +188,7 @@ public:
   int predicatePrecedence(unsigned pred) const;
 protected:
   // l1 and l2 are not equalities and have the same predicate
-  virtual Result comparePredicates(Literal* l1,Literal* l2) const = 0;
+  virtual Result comparePredicates(const Literal* l1,const Literal* l2) const = 0;
   PrecedenceOrdering(const DArray<int>& funcPrec, const DArray<int>& typeConPrec, 
                      const DArray<int>& predPrec, const DArray<int>& predLevels, 
                      bool reverseLCM, bool qkboPrecedence = false);

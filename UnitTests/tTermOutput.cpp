@@ -42,7 +42,7 @@ static void checkPrinted(TermList term, TermList sort, const std::string& expect
 
   auto pred = PredSugar("pred", {sort, sort});
   TermList args[] = {term, wrapped};
-  Literal* literal = Literal::create(pred.functor(), 2, true, args);
+  auto literal = Literal::create(pred.functor(), 2, true, args);
   ASS_EQ(literal->toString(), "pred(" + expected + ",wrap(" + expected + "))");
 }
 

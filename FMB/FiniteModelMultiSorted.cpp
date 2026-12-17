@@ -424,7 +424,7 @@ unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const DHMap<unsigned,
     return subst.get(tl.var());
   }
 
-  Term* term = tl.term();
+  auto term = tl.term();
   unsigned f = term->functor();
   unsigned arity = env.signature->functionArity(f);
   DArray<unsigned> args(arity);
@@ -446,7 +446,7 @@ unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const DHMap<unsigned,
   return _f_interpretation[var];
 }
 
-unsigned FiniteModelMultiSorted::evaluateGroundTerm(Term* term)
+unsigned FiniteModelMultiSorted::evaluateGroundTerm(const Term* term)
 {
   ASS(term->ground());
 
@@ -479,7 +479,7 @@ unsigned FiniteModelMultiSorted::evaluateGroundTerm(Term* term)
   return _f_interpretation[var];
 }
 
-bool FiniteModelMultiSorted::evaluateLiteral(Literal* lit, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst)
+bool FiniteModelMultiSorted::evaluateLiteral(const Literal* lit, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst)
 {
   unsigned p = lit->functor();
   unsigned arity = env.signature->predicateArity(p);
@@ -506,7 +506,7 @@ bool FiniteModelMultiSorted::evaluateLiteral(Literal* lit, const DHMap<unsigned,
   return (res==INTP_TRUE) == (lit->polarity());
 }
 
-bool FiniteModelMultiSorted::evaluateGroundLiteral(Literal* lit)
+bool FiniteModelMultiSorted::evaluateGroundLiteral(const Literal* lit)
 {
   ASS(lit->ground());
 
@@ -1359,7 +1359,7 @@ bool FiniteModelMultiSorted::evaluateOld(Formula* formula,unsigned depth)
     // If it's a literal evaluate that
     case LITERAL:
     {
-      Literal* lit = formula->literal();
+      auto lit = formula->literal();
       if(!lit->ground()){
         USER_ERROR("Was not expecting free variables in "+formula->toString());
       }
@@ -1466,7 +1466,7 @@ bool FiniteModelMultiSorted::evaluateOld(Formula* formula,unsigned depth)
         switch(formula->connective()){
                 case LITERAL:
             {
-                Literal* lit = formula->literal();
+                auto lit = formula->literal();
                 if(!lit->ground()){
                     return formula;
                 }

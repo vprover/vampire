@@ -108,9 +108,9 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
       else {
         ASS(tt->isTerm());
         ASS_REP(tt->term()->shared(), tt->term()->toString());
-        
-        Term* r = tt->term();
-  
+
+        auto r = tt->term();
+
         vars += r->numVarOccs();
         weight += r->weight();
         if (!isApp || i >= t->numTypeArguments()) {
@@ -123,7 +123,7 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
           color = static_cast<Color>(color | r->color());
         }
         if(!hasInterpretedConstants && r->hasInterpretedConstants()) {
-          hasInterpretedConstants=true; 
+          hasInterpretedConstants=true;
         }
       }
     }
@@ -151,7 +151,7 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
     if (!_wellSortednessCheckingDisabled && !_poly && !SortHelper::areImmediateSortsValidMono(t)) {
       USER_ERROR("Immediate (shared) subterms of  term/literal "+t->toString()+" have different types/not well-typed!");
     } else if (!_wellSortednessCheckingDisabled && _poly && !SortHelper::areImmediateSortsValidPoly(t)) {
-      USER_ERROR("Immediate (shared) subterms of  term/literal "+t->toString()+" have different types/not well-typed!");      
+      USER_ERROR("Immediate (shared) subterms of  term/literal "+t->toString()+" have different types/not well-typed!");
     }
 } // TermSharing::insert
 
@@ -175,8 +175,8 @@ void TermSharing::computeAndSetSharedSortData(AtomicSort* sort)
     }
     else {
       ASS_REP(tt->term()->shared(), tt->term()->toString());
-      
-      Term* r = tt->term();
+
+      auto r = tt->term();
 
       vars += r->numVarOccs();
       weight += r->weight();
@@ -190,11 +190,11 @@ void TermSharing::computeAndSetSharedSortData(AtomicSort* sort)
 
   ASS_REP(SortHelper::allTopLevelArgsAreSorts(sort), sort->toString());
   if (!SortHelper::allTopLevelArgsAreSorts(sort)){
-    USER_ERROR("Immediate subterms of sort "+sort->toString()+" are not all sorts as mandated in rank-1 polymorphism!");      
+    USER_ERROR("Immediate subterms of sort "+sort->toString()+" are not all sorts as mandated in rank-1 polymorphism!");
   }
 } // TermSharing::computeAndSetSharedSortData
 
-/** same as `TermSharing::computeAndSetSharedTermData(Term*)` but for literals 
+/** same as `TermSharing::computeAndSetSharedTermData(Term*)` but for literals
  *
  * Equalities between two variables cannot be inserted using this
  * function. @c computeAndSetSharedVarEqData() must be used instead.
@@ -229,7 +229,7 @@ void TermSharing::computeAndSetSharedLiteralData(Literal* t)
       }
       else {
         ASS_REP(tt->term()->shared(), tt->term()->toString());
-        Term* r = tt->term();
+        auto r = tt->term();
         vars += r->numVarOccs();
         weight += r->weight();
         foWeight += r->foWeight();
@@ -314,7 +314,7 @@ void TermSharing::computeAndSetSharedVarEqData(Literal* t, TermList sort)
  * If the sharing structure contains a literal opposite to @b l, return it.
  * Otherwise return 0.
  */
-Literal* TermSharing::tryGetOpposite(Literal* l)
+const Literal* TermSharing::tryGetOpposite(const Literal* l)
 {
   // the complementary literal is shared iff l is shared
   if (!l->shared())
@@ -342,8 +342,8 @@ bool TermSharing::argNormGt(TermList t1, TermList t2)
   if (!t1.isTerm())
     return t1.content()>t2.content();
 
-  Term* trm1=t1.term();
-  Term* trm2=t2.term();
+  auto trm1=t1.term();
+  auto trm2=t2.term();
 
   // if both shared, we can just use ids (can they ever be non-shared here?)
   ASS_REP(trm1->shared(), trm1->toString());

@@ -45,7 +45,7 @@ RationalConstantType rat(int n) { return RationalConstantType(IntegerConstantTyp
 RationalConstantType rat(IntegerConstantType n) { return RationalConstantType(n, IntegerConstantType(1)); };
 template<class T> RationalConstantType rat(T n) { return RationalConstantType(n);    };
 
-QKbo::Result QKbo::compare(Literal* l1, Literal* l2) const 
+QKbo::Result QKbo::compare(const Literal* l1, const Literal* l2) const
 {
   if (l1 == l2) 
     return Result::EQUAL;
@@ -135,7 +135,7 @@ QKbo::Result QKbo::compare(Literal* l1, Literal* l2) const
   }
 }
 
-bool interpretedFun(Term* t) {
+bool interpretedFun(const Term* t) {
   auto f = t->functor();
   return forAnyNumTraits([&](auto numTraits) -> bool {
       return f == numTraits.addF()
@@ -144,7 +144,7 @@ bool interpretedFun(Term* t) {
   });
 }
 
-bool uninterpretedFun(Term* t) 
+bool uninterpretedFun(const Term* t) 
 { return !interpretedFun(t); }
 
 

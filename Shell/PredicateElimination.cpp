@@ -294,14 +294,14 @@ void PredicateElimination::collectPredLiterals(Clause *cl, unsigned pred, bool p
                                                Stack<unsigned> &idxs) const
 {
   for (unsigned i = 0; i < cl->length(); i++) {
-    Literal *lit = (*cl)[i];
+    auto lit = (*cl)[i];
     if (lit->functor() == pred && lit->isPositive() == polarity) {
       idxs.push(i);
     }
   }
 }
 
-Literal *PredicateElimination::findPredLiteral(Clause *cl, unsigned pred, bool polarity) const
+const Literal* PredicateElimination::findPredLiteral(Clause *cl, unsigned pred, bool polarity) const
 {
   for (const auto& lit : *cl) {
     if (lit->functor() == pred && lit->isPositive() == polarity) {
@@ -471,9 +471,9 @@ Clause *PredicateElimination::buildResolventMgu(Clause *nucleus, Stack<unsigned>
 
   static LiteralStack lits;
   lits.reset();
-  pushNucleusRest(lits, nucleus, nucIdxs, [&](Literal *lit) { return subst.apply(lit, 0); });
+  pushNucleusRest(lits, nucleus, nucIdxs, [&](const Literal *lit) { return subst.apply(lit, 0); });
   for (unsigned j = 0; j < choice.size(); j++) {
-    Literal *plit = satLits[choice[j]];
+    auto plit = satLits[choice[j]];
     for (const auto& lit : *sats[choice[j]]) {
       if (lit != plit) {
         lits.push(subst.apply(lit, j + 1));
@@ -491,13 +491,13 @@ Clause *PredicateElimination::buildResolventEq(Clause *nucleus, Stack<unsigned> 
 
   static LiteralStack lits;
   lits.reset();
-  pushNucleusRest(lits, nucleus, nucIdxs, [](Literal *lit) { return lit; });
+  pushNucleusRest(lits, nucleus, nucIdxs, [](const Literal *lit) { return lit; });
 
   // each satellite gets a variable range of its own, disjoint from the nucleus's and the others'
   unsigned off = nucleus->maxVar() + 1;
   for (unsigned j = 0; j < choice.size(); j++) {
-    Literal *nlit = (*nucleus)[nucIdxs[j]];
-    Literal *plit = satLits[choice[j]];
+    auto nlit = (*nucleus)[nucIdxs[j]];
+    auto plit = satLits[choice[j]];
     ASS_EQ(nlit->arity(), plit->arity());
 
     VarShiftApplicator shift{off};
@@ -522,7 +522,7 @@ Clause *PredicateElimination::buildResolventEq(Clause *nucleus, Stack<unsigned> 
   for (bool changed = true; changed;) {
     changed = false;
     for (unsigned idx = 0; idx < lits.size(); idx++) {
-      Literal *l = lits[idx];
+      auto l = lits[idx];
       if (!l->isEquality() || l->isPositive()) {
         continue;
       }
@@ -560,7 +560,7 @@ Clause *PredicateElimination::buildResolventEq(Clause *nucleus, Stack<unsigned> 
 Clause *PredicateElimination::assembleClause(LiteralStack &lits, Clause *nucleus,
                                              ClauseStack const &sats, DArray<unsigned> const &choice)
 {
-  static DHSet<Literal *, FnvHash, PtrIdentityHash> seen;
+  static DHSet<const Literal *, FnvHash, PtrIdentityHash> seen;
   seen.reset();
 
   static LiteralStack out;
@@ -632,7 +632,7 @@ void PredicateElimination::recordElimination(Problem &prb, unsigned pred,
   for (unsigned v = 0; v < ar; v++) {
     hargs.push(TermList::var(v));
   }
-  Literal *head = Literal::create(pred, ar, true, hargs.begin());
+  auto head = Literal::create(pred, ar, true, hargs.begin());
 
   // the primal definition below needs every clause of S_P to be P-free apart from its
   // single P-literal; when that fails, condition 2) guarantees S_~P is all-single instead,
@@ -663,7 +663,7 @@ Formula *PredicateElimination::definitionBody(unsigned pred, ClauseStack const &
 
   FormulaList *juncts = FormulaList::empty();
   for (const auto& c : iterTraits(ClauseStack::ConstIterator(cls))) {
-    Literal *plit = findPredLiteral(c, pred, fromPos);
+    auto plit = findPredLiteral(c, pred, fromPos);
 
     FormulaList *inner = FormulaList::empty();
     for (unsigned i = 0; i < ar; i++) {
@@ -675,7 +675,7 @@ Formula *PredicateElimination::definitionBody(unsigned pred, ClauseStack const &
     }
     for (const auto& lit : *c) {
       if (lit != plit) {
-        Literal *l = SubstHelper::apply(lit, shift);
+        auto l = SubstHelper::apply(lit, shift);
         FormulaList::push(new AtomicFormula(fromPos ? Literal::complementaryLiteral(l) : l), inner);
       }
     }

@@ -48,10 +48,10 @@ struct ExtensionalityResolution::ForwardPairingFn
 {
   ForwardPairingFn (ExtensionalityClauseContainer* extClauses)
   : _extClauses(extClauses) {}
-  VirtualIterator<pair<Literal*, ExtensionalityClause> > operator()(Literal* lit)
+  VirtualIterator<pair<const Literal*, ExtensionalityClause> > operator()(const Literal* lit)
   {
     if (!lit->isEquality() || lit->isPositive()) {
-      return VirtualIterator<pair<Literal*, ExtensionalityClause> >::getEmpty();
+      return VirtualIterator<pair<const Literal*, ExtensionalityClause> >::getEmpty();
     }
 
     TermList s = SortHelper::getEqualityArgumentSort(lit);
@@ -72,14 +72,14 @@ private:
 struct ExtensionalityResolution::ForwardUnificationsFn
 {
   ForwardUnificationsFn() { _subst = RobSubstitutionSP(new RobSubstitution()); }
-  VirtualIterator<pair<pair<Literal*, ExtensionalityClause>, RobSubstitution*> > operator()(pair<Literal*, ExtensionalityClause> arg)
+  VirtualIterator<pair<pair<const Literal*, ExtensionalityClause>, RobSubstitution*> > operator()(pair<const Literal*, ExtensionalityClause> arg)
   {
-    Literal* trmEq = arg.first;
-    Literal* varEq = arg.second.literal;
+    auto trmEq = arg.first;
+    auto varEq = arg.second.literal;
 
     SubstIterator unifs = _subst->unifiers(varEq,0,trmEq,1,true);
     if (!unifs.hasNext()) {
-      return VirtualIterator<pair<pair<Literal*, ExtensionalityClause>, RobSubstitution*> >::getEmpty();
+      return VirtualIterator<pair<pair<const Literal*, ExtensionalityClause>, RobSubstitution*> >::getEmpty();
     }
     return pvi(pushPairIntoRightIterator(arg, std::move(unifs)));
   }
@@ -93,12 +93,12 @@ private:
 struct ExtensionalityResolution::ForwardResultFn
 {
   ForwardResultFn(Clause* otherCl, ExtensionalityResolution& parent) : _otherCl(otherCl), _parent(parent) {}
-  Clause* operator()(pair<pair<Literal*, ExtensionalityClause>, RobSubstitution*> arg)
+  Clause* operator()(pair<pair<const Literal*, ExtensionalityClause>, RobSubstitution*> arg)
   {
     RobSubstitution* subst = arg.second;
-    Literal* otherLit = arg.first.first;
+    auto otherLit = arg.first.first;
     Clause* extCl = arg.first.second.clause;
-    Literal* extLit = arg.first.second.literal;
+    auto extLit = arg.first.second.literal;
 
     return performExtensionalityResolution(extCl, extLit, _otherCl, otherLit, subst,
                                              _parent._salg.getOptions());
@@ -116,7 +116,7 @@ private:
 struct ExtensionalityResolution::NegEqSortFn
 {
   NegEqSortFn (TermList sort) : _sort(sort) {}
-  bool operator()(Literal* lit)
+  bool operator()(const Literal* lit)
   {
     return lit->isEquality() && lit->isNegative() &&
       SortHelper::getEqualityArgumentSort(lit) == _sort;
@@ -132,7 +132,7 @@ private:
 struct ExtensionalityResolution::BackwardPairingFn
 {
   BackwardPairingFn (TermList sort) : _sort(sort) {}
-  VirtualIterator<pair<Clause*, Literal*> > operator()(Clause* cl)
+  VirtualIterator<pair<Clause*, const Literal*> > operator()(Clause* cl)
   {
     return pvi(cl->getSelectedLiteralIterator()
       .filter(NegEqSortFn(_sort))
@@ -149,20 +149,20 @@ private:
  */
 struct ExtensionalityResolution::BackwardUnificationsFn
 {
-  BackwardUnificationsFn(Literal* extLit)
+  BackwardUnificationsFn(const Literal* extLit)
   : _extLit (extLit) { _subst = RobSubstitutionSP(new RobSubstitution()); }
-  VirtualIterator<pair<pair<Clause*, Literal*>, RobSubstitution*> > operator()(pair<Clause*, Literal*> arg)
+  VirtualIterator<pair<pair<Clause*, const Literal*>, RobSubstitution*> > operator()(pair<Clause*, const Literal*> arg)
   {
-    Literal* otherLit = arg.second;
+    auto otherLit = arg.second;
     
     SubstIterator unifs = _subst->unifiers(_extLit,0,otherLit,1,true);
     if (!unifs.hasNext()) {
-      return VirtualIterator<pair<pair<Clause*, Literal*>, RobSubstitution*> >::getEmpty();
+      return VirtualIterator<pair<pair<Clause*, const Literal*>, RobSubstitution*> >::getEmpty();
     }
     return pvi(pushPairIntoRightIterator(arg, std::move(unifs)));
   }
 private:
-  Literal* _extLit;
+  const Literal* _extLit;
   RobSubstitutionSP _subst;
 };
 
@@ -171,19 +171,19 @@ private:
  */
 struct ExtensionalityResolution::BackwardResultFn
 {
-  BackwardResultFn(Clause* extCl, Literal* extLit, ExtensionalityResolution& parent) : _extCl(extCl), _extLit(extLit), _parent(parent) {}
-  Clause* operator()(pair<pair<Clause*, Literal*>, RobSubstitution*> arg)
+  BackwardResultFn(Clause* extCl, const Literal* extLit, ExtensionalityResolution& parent) : _extCl(extCl), _extLit(extLit), _parent(parent) {}
+  Clause* operator()(pair<pair<Clause*, const Literal*>, RobSubstitution*> arg)
   {
     RobSubstitution* subst = arg.second;
     Clause* otherCl = arg.first.first;
-    Literal* otherLit = arg.first.second;
+    auto otherLit = arg.first.second;
 
     return performExtensionalityResolution(_extCl, _extLit, otherCl, otherLit, subst,
                                              _parent._salg.getOptions());
   }
 private:
   Clause* _extCl;
-  Literal* _extLit;
+  const Literal* _extLit;
   ExtensionalityResolution& _parent;
 };
 
@@ -194,8 +194,8 @@ private:
  * extLit) and all literals of @c otherCl (except @c otherLit).
  */
 Clause* ExtensionalityResolution::performExtensionalityResolution(
-  Clause* extCl, Literal* extLit,
-  Clause* otherCl, Literal* otherLit,
+  Clause* extCl, const Literal* extLit,
+  Clause* otherCl, const Literal* otherLit,
   RobSubstitution* subst,
   const Options& opts)
 {
@@ -207,15 +207,15 @@ Clause* ExtensionalityResolution::performExtensionalityResolution(
     return 0;
   }
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
-  for (Literal* curr : extCl->iterLits()) {
+  for (auto curr : extCl->iterLits()) {
     if (curr != extLit) {
       resLits->push(subst->apply(curr, 0));
     }
   }
 
-  for (Literal* curr : otherCl->iterLits()) {
+  for (auto curr : otherCl->iterLits()) {
     if (curr != otherLit) {
       resLits->push(subst->apply(curr, 1));
     }
@@ -233,7 +233,7 @@ ClauseIterator ExtensionalityResolution::generateClauses(Clause* premise)
   ExtensionalityClauseContainer* extClauses = _salg.getExtensionalityClauseContainer();
   ClauseIterator backwardIterator;
 
-  Literal* extLit = extClauses->addIfExtensionality(premise);
+  auto extLit = extClauses->addIfExtensionality(premise);
   
   if (extLit) {
     // Get all <clause,literal> pairs, where clause is an active clause

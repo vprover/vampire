@@ -36,7 +36,7 @@ LiteralList* ELiteralSelector::getMaximalsInOrder(Clause* c, unsigned eligible)
   return res;
 }
 
-unsigned ELiteralSelector::lit_standard_diff(Literal* lit)
+unsigned ELiteralSelector::lit_standard_diff(const Literal* lit)
 {
   if (lit->isEquality()) {
     unsigned w0 = lit->nthArgument(0)->weight();
@@ -51,20 +51,20 @@ unsigned ELiteralSelector::lit_standard_diff(Literal* lit)
  * There is a similar macro in the code of E
  * called by the selections below.
  */
-unsigned ELiteralSelector::lit_sel_diff_weight(Literal* lit)
+unsigned ELiteralSelector::lit_sel_diff_weight(const Literal* lit)
 {
   return 100*lit_standard_diff(lit)+lit->weight();
 }
 
 void ELiteralSelector::doSelection(Clause* c, unsigned eligible)
 {
-  Literal* singleSel = nullptr;
+  const Literal* singleSel = nullptr;
   LiteralList* sel = LiteralList::empty();
 
   switch (_value) {
     case SelectNegativeLiterals: {
       for(int li=((int)eligible)-1; li>=0; li--) {
-        Literal* lit=(*c)[li];
+        auto lit=(*c)[li];
         if(isNegativeForSelection(lit)) {
           LiteralList::push(lit,sel);
         }
@@ -73,7 +73,7 @@ void ELiteralSelector::doSelection(Clause* c, unsigned eligible)
     }
     case SelectPureVarNegLiterals: {
       for(int li=((int)eligible)-1; li>=0; li--) {
-        Literal* lit=(*c)[li];
+        auto lit=(*c)[li];
         if(isNegativeForSelection(lit) && lit->isTwoVarEquality()) {
           singleSel = lit;
           break;
@@ -83,7 +83,7 @@ void ELiteralSelector::doSelection(Clause* c, unsigned eligible)
     }
     case SelectSmallestNegLit: {
       for(int li=((int)eligible)-1; li>=0; li--) {
-        Literal* lit=(*c)[li];
+        auto lit=(*c)[li];
         if(isNegativeForSelection(lit)) {
           if (!singleSel || singleSel->weight() > lit->weight()) {
             singleSel = lit;
@@ -95,7 +95,7 @@ void ELiteralSelector::doSelection(Clause* c, unsigned eligible)
     case SelectDiffNegLit: {
       unsigned bestVal = 0;
       for(int li=((int)eligible)-1; li>=0; li--) {
-        Literal* lit=(*c)[li];
+        auto lit=(*c)[li];
         if(isNegativeForSelection(lit)) {
           unsigned val = lit_sel_diff_weight(lit);
           if (!singleSel || val > bestVal) {
@@ -109,7 +109,7 @@ void ELiteralSelector::doSelection(Clause* c, unsigned eligible)
     case SelectGroundNegLit: {
       unsigned bestVal = 0;
       for(int li=((int)eligible)-1; li>=0; li--) {
-        Literal* lit=(*c)[li];
+        auto lit=(*c)[li];
         if(isNegativeForSelection(lit) && lit->ground()) {
           unsigned val = lit_sel_diff_weight(lit);
           if (!singleSel || val > bestVal) {
@@ -124,7 +124,7 @@ void ELiteralSelector::doSelection(Clause* c, unsigned eligible)
       unsigned bestVal = 0;
       bool bestGround = false;
       for(int li=((int)eligible)-1; li>=0; li--) {
-        Literal* lit=(*c)[li];
+        auto lit=(*c)[li];
         if(isNegativeForSelection(lit) && (!bestGround || lit->ground())) {
           unsigned val = lit_sel_diff_weight(lit);
           if (!singleSel || (!bestGround && lit->ground()) || val > bestVal) {

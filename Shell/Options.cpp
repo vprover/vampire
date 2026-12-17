@@ -427,9 +427,15 @@ struct MayHaveNonUnits : OptionProblemConstraint{
 };
 
 struct NotJustEquality : OptionProblemConstraint{
+  /** A higher-order problem encodes its atoms as equalities t = $true / t != $true, so it looks
+   * like pure equality while having plenty of predicate-like literals. With @b exemptHigherOrder,
+   * such a problem passes, for options that also act on these encoded atoms. */
+  NotJustEquality(bool exemptHigherOrder) : _exemptHigherOrder(exemptHigherOrder) {}
   bool check(Property*p) override{
-    return (p->category()!=Property::PEQ && p->category()!=Property::UEQ);
+    return (p->category()!=Property::PEQ && p->category()!=Property::UEQ) ||
+           (_exemptHigherOrder && p->higherOrder());
   }
+  bool _exemptHigherOrder;
   std::string msg() override{ return " not useful with just equality"; }
 };
 
@@ -441,7 +447,7 @@ static OptionProblemConstraintUP hasEquality(){ return OptionProblemConstraintUP
 static OptionProblemConstraintUP hasHigherOrder(){ return OptionProblemConstraintUP(new HasHigherOrder); }
 static OptionProblemConstraintUP onlyFirstOrder(){ return OptionProblemConstraintUP(new OnlyFirstOrder); }
 static OptionProblemConstraintUP mayHaveNonUnits(){ return OptionProblemConstraintUP(new MayHaveNonUnits); }
-static OptionProblemConstraintUP notJustEquality(){ return OptionProblemConstraintUP(new NotJustEquality); }
+static OptionProblemConstraintUP notJustEquality(bool exemptHigherOrder = false){ return OptionProblemConstraintUP(new NotJustEquality(exemptHigherOrder)); }
 static OptionProblemConstraintUP hasFormulas() { return OptionProblemConstraintUP(new HasFormulas); }
 static OptionProblemConstraintUP hasTheories() { return OptionProblemConstraintUP(new HasTheories); }
 static OptionProblemConstraintUP hasGoal() { return OptionProblemConstraintUP(new HasGoal); }
@@ -1654,11 +1660,13 @@ Options::Options ()
        .description = "Like sine_tolerance but influences sine_to_age, sine_to_pred_levels, and sine_level_split_queue rather than sine_selection."
     " Has special value of -1.0, but otherwise must be greater or equal 1.0.",
        .tag = OptionTag::SATURATION})
-  , _sos("sos",this,Sos::OFF,{"off","on","theory"},
+  , _sos("sos",this,Sos::OFF,{"off","on","theory","type_classes"},
       {.short_name = "sos",
        .description = "Set of support strategy. The set-of-support clauses are put directly among active clauses, without performing any inferences between them."
     " If on, these are the input clauses below sos_affinity_threshold (by default, those not derived from hypotheses or the conjecture)."
-    " If theory, these are the input clauses derived from theory axioms introduced by vampire only (see also sos_theory_limit).",
+    " If theory, these are the input clauses derived from theory axioms introduced by vampire only (see also sos_theory_limit)."
+    " If type_classes (higher-order), these are the input clauses below conjecture affinity consisting of type guards only, i.e. of literals C(T1,...,Tn) = $true/$false"
+    " with C a $o-valued symbol with only type arguments, as the type-class axioms of Sledgehammer's TH1 exports.",
        .tag = OptionTag::PREPROCESSING})
   , _sosTotalSelection("sos_total_selection",this,false,
       {.short_name = "sosts",
@@ -1982,6 +1990,14 @@ Options::Options ()
     " 1666  - Incomplete version of 666\n"
     "Or negated, which means that reversePolarity is true i.e. for selection we treat all negative non-equality literals as "
     "positive and vice versa (can only apply to non-equality literals).\n",
+       .tag = OptionTag::SATURATION})
+  , _typeGuardSelection("type_guard_selection",this,false,
+      {.short_name = "tgs",
+       .description = "Postpone the selection of non-ground type guards (higher-order): a literal C(T1,...,Tn) = $true/$false "
+        "with C a $o-valued symbol with only type arguments (the type-class predicates of Sledgehammer's TH1 exports) and "
+        "some T_i non-ground is only selected if no other literal of the clause can be. Selecting such a guard instantiates "
+        "the type through the class axioms, once for every instance of the class. "
+        "This overrides the selection function and is incomplete.",
        .tag = OptionTag::SATURATION})
   , _inputFile("input_file",this,"",
       {.description = "Problem file to be solved (if not specified, standard input is used)",
@@ -2338,6 +2354,8 @@ Options::Options ()
     _fmbUseSimplifyingSolver.onlyUsefulWith(_saturationAlgorithm.is(equal(SaturationAlgorithm::FINITE_MODEL_BUILDING)));
     _fmbUseSimplifyingSolver.onlyUsefulWith(_satSolver.is(equal(SatSolver::MINISAT)));
     _selection.onlyUsefulWith2(ProperSaturationAlgorithm());
+    _typeGuardSelection.onlyUsefulWith(ProperSaturationAlgorithm());
+    _typeGuardSelection.addProblemConstraint(hasHigherOrder());
 
     _lookaheadDelay.onlyUsefulWith(_selection.isLookAheadSelection());
 
@@ -2616,7 +2634,7 @@ Options::Options ()
     _partialRedundancyLiteralConstraints.onlyUsefulWith(_partialRedundancyCheck.is(equal(true)));
 
     _unitResultingResolution.onlyUsefulWith(ProperSaturationAlgorithm());
-    _unitResultingResolution.addProblemConstraint(notJustEquality());
+    _unitResultingResolution.addProblemConstraint(notJustEquality(/* exemptHigherOrder */ true)); // resolves the encoded atoms
     _unitResultingResolution.addConstraint(If(equal(URResolution::FULL)).then(_splitting.is(equal(true))));
     // If br has already been set off then this will be forced on, if br has not yet been set
     // then setting this to off will force br on

@@ -63,7 +63,7 @@ private:
   void count (FormulaUnit* f,int add) { count(f->formula(), 1, add, f); }
   void count (Clause* cl,int add);
   void count (Unit* u,int add);
-  bool tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* unit);
+  bool tryGetDef(const Literal* lhs, Formula* rhs, FormulaUnit* unit);
 
   FormulaUnit* replacePurePredicates(FormulaUnit* u);
   Formula* replacePurePredicates(Formula* u);

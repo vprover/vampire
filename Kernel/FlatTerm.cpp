@@ -64,7 +64,7 @@ template<bool mightBeLiteral>
 size_t FlatTerm::getEntryCount(TermList t)
 {
   if constexpr (mightBeLiteral) {
-    if (t.isTerm() && t.term()->isLiteral() && static_cast<Literal*>(t.term())->isEquality()) {
+    if (t.isTerm() && t.term()->isLiteral() && static_cast<const Literal*>(t.term())->isEquality()) {
       // the weight is corrected to be conservative in the
       // monomorphic case, we uncorrect it by adding 1
       return t.foWeight()+1;
@@ -123,7 +123,7 @@ void FlatTerm::swapCommutativePredicateArguments()
   DEBUG_CODE(
   auto e = _data[0];
   ASS(e.term.term()->isLiteral());
-  auto lit = static_cast<Literal*>(e.term.term());
+  auto lit = static_cast<const Literal*>(e.term.term());
   ASS(lit->isEquality())
   );
 
@@ -180,8 +180,8 @@ void FlatTerm::expand(Entry& e)
     // If literal is equality, we add a type argument
     // to properly match with two variable equalities.
     // This has to be done also in the code tree.
-    if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-      pushTerm</*mightBeLiteral=*/false>(ptr, pos, SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t)));
+    if (t->isLiteral() && static_cast<const Literal*>(t)->isEquality()) {
+      pushTerm</*mightBeLiteral=*/false>(ptr, pos, SortHelper::getEqualityArgumentSort(static_cast<const Literal*>(t)));
     }
   }
 

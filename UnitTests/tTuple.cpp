@@ -103,7 +103,7 @@ TEST_FUN(isTupleConstructor_of_a_heterogeneous_tuple) {
   // tuple($int, s, i, f(a)) : Tuple($int, s) -- four arguments, of which the
   // first two are the type arguments
   TermStack args = { Int.sugaredExpr(), s.sugaredExpr(), i().sugaredExpr(), f(a).sugaredExpr() };
-  Term* t = Term::create(tupleFunctor, args);
+  auto t = Term::create(tupleFunctor, args);
 
   ASS_EQ(t->arity(), 4u);
   ASS_EQ(t->numTypeArguments(), 2u);
@@ -128,12 +128,12 @@ TEST_FUN(isTupleConstructor_of_a_nested_tuple) {
 
   TermStack tripleArgs = { sSort, sSort, sSort,
                            a().sugaredExpr(), a().sugaredExpr(), a().sugaredExpr() };
-  Term* triple = Term::create(tripleFunctor, tripleArgs);
+  auto triple = Term::create(tripleFunctor, tripleArgs);
 
   // tuple(Tuple(s,s,s), s, triple, a) : Tuple(Tuple(s,s,s), s) -- a pair whose
   // first component is a triple: the arity to look for is the outer one
   TermStack pairArgs = { tripleSort, sSort, TermList(triple), a().sugaredExpr() };
-  Term* pair = Term::create(pairFunctor, pairArgs);
+  auto pair = Term::create(pairFunctor, pairArgs);
 
   ASS(Theory::isTupleConstructor(triple));
   ASS(Theory::isTupleConstructor(pair));

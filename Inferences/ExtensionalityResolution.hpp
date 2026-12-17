@@ -42,8 +42,8 @@ public:
   ClauseIterator generateClauses(Clause* premise) override;
 
   static Clause* performExtensionalityResolution(
-    Clause* extCl, Literal* extLit,
-    Clause* otherCl, Literal* otherLit,
+    Clause* extCl, const Literal* extLit,
+    Clause* otherCl, const Literal* otherLit,
     RobSubstitution* subst,
     const Options& opts);
 private:

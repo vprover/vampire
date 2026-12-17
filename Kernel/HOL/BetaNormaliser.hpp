@@ -40,7 +40,7 @@ struct BetaNormaliser : public BottomUpTermTransformer {
     return transform(RedexReducer().reduce(t.lhs(), t.rhs()));
   }
 
-  bool alreadyTransformed(Term* t) override {
+  bool alreadyTransformed(const Term* t) override {
     return !t->hasBetaRedex();
   }
 };

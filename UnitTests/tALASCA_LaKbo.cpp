@@ -70,7 +70,7 @@ void check___(Ordering& ord, T lhs, Ordering::Result exp, T rhs, bool silent) {
 void check(LaKbo& ord, TermList lhs, LaKbo::Result exp, TermList rhs, bool silent = false)
 { check___(ord, lhs,exp,rhs, silent); }
 
-void check(LaKbo& ord, Literal* lhs, LaKbo::Result exp, Literal* rhs, bool silent = false) 
+void check(LaKbo& ord, const Literal* lhs, LaKbo::Result exp, const Literal* rhs, bool silent = false) 
 { check___(ord, lhs,exp,rhs, silent); }
 
 void check_in_different_contexts(LaKbo& ord, TermList l, LaKbo::Result exp, TermList r, PredSugar ctxt, FuncSugar func) 
