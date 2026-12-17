@@ -427,9 +427,15 @@ struct MayHaveNonUnits : OptionProblemConstraint{
 };
 
 struct NotJustEquality : OptionProblemConstraint{
+  /** A higher-order problem encodes its atoms as equalities t = $true / t != $true, so it looks
+   * like pure equality while having plenty of predicate-like literals. With @b exemptHigherOrder,
+   * such a problem passes, for options that also act on these encoded atoms. */
+  NotJustEquality(bool exemptHigherOrder) : _exemptHigherOrder(exemptHigherOrder) {}
   bool check(Property*p) override{
-    return (p->category()!=Property::PEQ && p->category()!=Property::UEQ);
+    return (p->category()!=Property::PEQ && p->category()!=Property::UEQ) ||
+           (_exemptHigherOrder && p->higherOrder());
   }
+  bool _exemptHigherOrder;
   std::string msg() override{ return " not useful with just equality"; }
 };
 
@@ -441,7 +447,7 @@ static OptionProblemConstraintUP hasEquality(){ return OptionProblemConstraintUP
 static OptionProblemConstraintUP hasHigherOrder(){ return OptionProblemConstraintUP(new HasHigherOrder); }
 static OptionProblemConstraintUP onlyFirstOrder(){ return OptionProblemConstraintUP(new OnlyFirstOrder); }
 static OptionProblemConstraintUP mayHaveNonUnits(){ return OptionProblemConstraintUP(new MayHaveNonUnits); }
-static OptionProblemConstraintUP notJustEquality(){ return OptionProblemConstraintUP(new NotJustEquality); }
+static OptionProblemConstraintUP notJustEquality(bool exemptHigherOrder = false){ return OptionProblemConstraintUP(new NotJustEquality(exemptHigherOrder)); }
 static OptionProblemConstraintUP hasFormulas() { return OptionProblemConstraintUP(new HasFormulas); }
 static OptionProblemConstraintUP hasTheories() { return OptionProblemConstraintUP(new HasTheories); }
 static OptionProblemConstraintUP hasGoal() { return OptionProblemConstraintUP(new HasGoal); }
@@ -2628,7 +2634,7 @@ Options::Options ()
     _partialRedundancyLiteralConstraints.onlyUsefulWith(_partialRedundancyCheck.is(equal(true)));
 
     _unitResultingResolution.onlyUsefulWith(ProperSaturationAlgorithm());
-    _unitResultingResolution.addProblemConstraint(notJustEquality());
+    _unitResultingResolution.addProblemConstraint(notJustEquality(/* exemptHigherOrder */ true)); // resolves the encoded atoms
     _unitResultingResolution.addConstraint(If(equal(URResolution::FULL)).then(_splitting.is(equal(true))));
     // If br has already been set off then this will be forced on, if br has not yet been set
     // then setting this to off will force br on
