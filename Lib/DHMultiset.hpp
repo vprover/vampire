@@ -54,7 +54,7 @@ public:
   /** Create a new DHMultiset */
   DHMultiset()
   : _size(0), _multiplicities(0), _deleted(0), _capacityIndex(0), _capacity(0),
-  _nextExpansionOccupancy(0), _entries(0), _afterLast(0)
+  _capacityMagic(0), _nextExpansionOccupancy(0), _entries(0), _afterLast(0)
   {
     ensureExpanded();
   }
@@ -254,6 +254,7 @@ private:
     _deleted=0;
     _capacityIndex++;
     _capacity = newCapacity;
+    _capacityMagic = FastMod::magic(_capacity);
     _nextExpansionOccupancy = DHMapTableNextExpansions[_capacityIndex];
 
     _entries = array_new<Entry>(mem, _capacity);
@@ -287,7 +288,7 @@ private:
     ASS(_capacity>_size+_deleted);
 
     unsigned h1=Hash1::hash(val);
-    int pos=h1%_capacity;
+    unsigned pos=FastMod::mod(h1, _capacityMagic, _capacity);
     Entry* res=&_entries[pos];
     if(res->isEmpty()) {
       return 0;
@@ -304,12 +305,15 @@ private:
       return 0;
     }
 
-    unsigned h2=Hash2::hash(val)%_capacity;
+    unsigned h2=FastMod::mod(Hash2::hash(val), _capacityMagic, _capacity);
     if(h2==0) {
       h2=1;
     }
     do {
-      pos=(pos+h2)%_capacity;
+      pos+=h2;
+      if(pos>=(unsigned)_capacity) {
+        pos-=_capacity;
+      }
       res=&_entries[pos];
     } while (!res->isEmpty() && res->_val!=val);
 
@@ -328,7 +332,7 @@ private:
     ASS(_capacity>_size+_deleted);
 
     unsigned h1=Hash1::hash(val);
-    int pos=h1%_capacity;
+    unsigned pos=FastMod::mod(h1, _capacityMagic, _capacity);
     Entry* res=&_entries[pos];
     if( (res->_info.multiplicity==0 && res->_info.collision==0) || res->_val==val) {
       return res;
@@ -341,7 +345,7 @@ private:
     //mark the entry where the collision occurred
     res->_info.collision=1;
 
-    unsigned h2=Hash2::hash(val)%_capacity;
+    unsigned h2=FastMod::mod(Hash2::hash(val), _capacityMagic, _capacity);
     if(h2==0) {
       h2=1;
     }
@@ -349,7 +353,10 @@ private:
     if(collisionBefore) {
       Entry* available=0;
       do {
-        pos=(pos+h2)%_capacity;
+        pos+=h2;
+        if(pos>=(unsigned)_capacity) {
+          pos-=_capacity;
+        }
         res=&_entries[pos];
         if(!available && res->_info.multiplicity==0) {
           available=res;
@@ -364,7 +371,10 @@ private:
     } else {
       //val is not present in the multiset
       do {
-        pos=(pos+h2)%_capacity;
+        pos+=h2;
+        if(pos>=(unsigned)_capacity) {
+          pos-=_capacity;
+        }
         res=&_entries[pos];
       } while (res->_info.multiplicity!=0);
     }
@@ -389,6 +399,8 @@ private:
   int _capacityIndex;
   /** Size of the _entries array */
   int _capacity;
+  /** FastMod::magic(_capacity) */
+  uint64_t _capacityMagic;
   /** When _size+_deleted reaches this, expansion will occur */
   int _nextExpansionOccupancy;
 
