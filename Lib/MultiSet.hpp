@@ -70,8 +70,11 @@ public:
       return 0;
     }
     unsigned old = *n;
-    if (--*n == 0) {
+    if (old == 1) {
+      // Leave the count intact if hashing or comparison throws during erase.
       ALWAYS(_counts.erase(val));
+    } else {
+      --*n;
     }
     --_size;
     return old;

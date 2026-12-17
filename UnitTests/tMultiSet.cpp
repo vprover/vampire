@@ -82,6 +82,17 @@ namespace {
 struct SameBucket {
   static unsigned hash(int) { return 7; }
 };
+
+struct ThrowingHash {
+  static inline unsigned callsUntilFailure = 0;
+  static unsigned hash(int key)
+  {
+    if (callsUntilFailure && --callsUntilFailure == 0) {
+      throw Lib::Exception("hash failed");
+    }
+    return key;
+  }
+};
 }
 
 TEST_FUN(multiplicitiesAcrossCollisions)
@@ -143,6 +154,22 @@ TEST_FUN(copyAndMoveAssignment)
   ASS(!copy.find(1));
   copy.insert(2);
   ASS_EQ(copy.size(), 1u);
+}
+
+TEST_FUN(failedErasePreservesLastOccurrence)
+{
+  Lib::MultiSet<int, ThrowingHash> bag;
+  bag.insert(3);
+  ThrowingHash::callsUntilFailure = 2;
+  try {
+    bag.remove(3);
+    ASSERTION_VIOLATION;
+  } catch (const Lib::Exception&) {
+    ASS_EQ(bag.size(), 1u);
+    ASS_EQ(bag.multiplicity(3), 1u);
+    ALWAYS(bag.remove(3));
+    ASS(bag.isEmpty());
+  }
 }
 
 TEST_FUN(zeroAndOverflowLeaveCountsIntact)
