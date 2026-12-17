@@ -41,7 +41,7 @@ inline bool isBool(TermList term) {
  * where C is a $o-valued symbol with n >= 1 type arguments and no term arguments: what an
  * Isabelle type-class predicate becomes in a TH1 Sledgehammer export (`semiring_1 @ A`).
  */
-bool isTypeGuard(Literal* lit);
+bool isTypeGuard(const Literal* lit);
 
 /** Whether every literal of @b cl is a type guard (a type-class axiom, such as tcon_/subcl_/tfree_). */
 bool isTypeClassClause(Kernel::Clause* cl);

@@ -217,7 +217,7 @@ std::string HOL::toString(const Term& term, bool mightNeedParens) {
   return toStringAux(term, mightNeedParens, st);
 }
 
-bool HOL::isTypeGuard(Literal* lit)
+bool HOL::isTypeGuard(const Literal* lit)
 {
   if (!lit->isEquality() || lit->isTwoVarEquality()) {
     return false;
@@ -237,7 +237,7 @@ bool HOL::isTypeClassClause(Kernel::Clause* cl)
   if (cl->isEmpty()) {
     return false;
   }
-  for (Literal* l : cl->iterLits()) {
+  for (auto l : cl->iterLits()) {
     if (!isTypeGuard(l)) {
       return false;
     }
