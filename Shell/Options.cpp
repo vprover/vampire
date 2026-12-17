@@ -2724,7 +2724,8 @@ Options::Options ()
     _satSolver.addHardConstraint(If(equal(SatSolver::Z3)).then(_saturationAlgorithm.is(notEqual(SaturationAlgorithm::FINITE_MODEL_BUILDING))));
 #endif
     _satSolver.onlyUsefulWith(_splitting.is(equal(true)));
-    _satSolverTrailReuse.onlyUsefulWith(And(_splitting.is(equal(true)), _satSolver.is(equal(SatSolver::MINISAT))));
+    // not only with -sas minisat: higher-order runs fall back to MiniSat with -sas z3 (see Splitter)
+    _satSolverTrailReuse.onlyUsefulWith(_splitting.is(equal(true)));
 
 #if VZ3
 

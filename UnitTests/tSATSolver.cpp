@@ -282,16 +282,18 @@ TEST_FUN(testSolvingUnderAssumptions)
  * solve (with and without assumptions), and its models must satisfy all the
  * clauses added so far. The random clauses include units and binaries, so
  * clauses arrive satisfied, unit and conflicting at various decision levels.
+ * Half of the runs also shuffle the clauses, as -rtra on does.
  */
 TEST_FUN(minisatTrailReuse)
 {
   using namespace Minisat;
-  for (unsigned seed = 1; seed <= 100; seed++) {
+  for (unsigned seed = 1; seed <= 200; seed++) {
     unsigned state = seed;
     auto rnd = [&](unsigned n) { state = state * 1103515245u + 12345u; return (state >> 16) % n; };
     const int nVars = 10 + rnd(30);
     Solver plain, kept;
     kept.keep_trail = true;
+    kept.shuffle_clauses = seed > 100; // the second half also shuffles the clauses (as -rtra on does)
     for (int v = 0; v < nVars; v++) {
       plain.newVar();
       kept.newVar();

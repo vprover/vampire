@@ -883,6 +883,10 @@ bool Solver::addClauseKeepingTrail(vec<Lit>& ps)
         return addClause_(ps);
     }
 
+    // as addClause_ does; it also makes the choice among equally good watches below random
+    if (shuffle_clauses)
+        shuffle(ps);
+
     // move the two best watches to the front
     auto rank = [&](Lit l) { return value(l) != l_False ? INT_MAX : level(var(l)); };
     for (int k = 0; k < 2; k++){
