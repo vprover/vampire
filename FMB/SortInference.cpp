@@ -248,7 +248,7 @@ void SortInference::doInference()
     short unsigned num_vars_always_in_equalities = 3; // 3 means we are still open to the possibility of assigning both v1 and v2, but they are uninitialized at the moment
 
     for(unsigned i=0;i<c->length();i++) {
-      Literal* l = (*c)[i];
+      auto l = (*c)[i];
       if(l->isEquality()) {
         // Positive equality means we might be in the { X = t_i } scenario
         if(l->isPositive()) {
@@ -316,7 +316,7 @@ void SortInference::doInference()
         } else {
           ASS(!l->nthArgument(0)->isVar());
           ASS(l->nthArgument(1)->isVar());
-          Term* t = l->nthArgument(0)->term();
+          auto t = l->nthArgument(0)->term();
 
           unsigned f = t->functor();
           unsigned n = offset_f[f];

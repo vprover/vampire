@@ -23,6 +23,7 @@
 #include "Allocator.hpp"
 #include "Exception.hpp"
 #include "Hash.hpp"
+#include "FastMod.hpp"
 #include "VirtualIterator.hpp"
 
 namespace Lib {
@@ -122,12 +123,12 @@ public:
   /** Create a new DHMap */
   DHMap()
   : _timestamp(1), _size(0), _deleted(0), _capacityIndex(0), _capacity(0),
-  _nextExpansionOccupancy(0), _entries(0), _afterLast(0)
+  _capacityMagic(0), _nextExpansionOccupancy(0), _entries(0), _afterLast(0)
   { }
 
   DHMap(const DHMap& obj)
   : _timestamp(1), _size(0), _deleted(0), _capacityIndex(0), _capacity(0),
-  _nextExpansionOccupancy(0), _entries(0), _afterLast(0)
+  _capacityMagic(0), _nextExpansionOccupancy(0), _entries(0), _afterLast(0)
   {
     typename DHMap::IteratorBase iit(obj);
     while(iit.hasNext()) {
@@ -143,6 +144,7 @@ public:
     std::swap(l._deleted, r._deleted);
     std::swap(l._capacityIndex, r._capacityIndex);
     std::swap(l._capacity, r._capacity);
+    std::swap(l._capacityMagic, r._capacityMagic);
     std::swap(l._nextExpansionOccupancy, r._nextExpansionOccupancy);
     std::swap(l._entries, r._entries);
     std::swap(l._afterLast, r._afterLast);
@@ -555,6 +557,7 @@ private:
     _deleted=0;
     _capacityIndex++;
     _capacity = newCapacity;
+    _capacityMagic = FastMod::magic(_capacity);
     _nextExpansionOccupancy = DHMapTableNextExpansions[_capacityIndex];
 
     _entries = array_new<Entry>(mem, _capacity);
@@ -574,6 +577,19 @@ private:
   }
 
 
+  /** @b h % _capacity */
+  unsigned reduce(unsigned h) const
+  { return FastMod::mod(h, _capacityMagic, _capacity); }
+
+  /** (@b pos + @b step) % _capacity for @b pos, @b step < _capacity */
+  unsigned nextPos(unsigned pos, unsigned step) const
+  {
+    ASS_L(pos, (unsigned)_capacity);
+    ASS_L(step, (unsigned)_capacity);
+    pos += step;
+    return pos >= (unsigned)_capacity ? pos - _capacity : pos;
+  }
+
   /** Return pointer to an Entry object which contains specified key,
    * or 0, if there is no such */
   inline
@@ -590,7 +606,7 @@ private:
     ASS(_capacity>_size+_deleted);
 
     unsigned h1=Hash1::hash(key);
-    unsigned pos=h1%_capacity;
+    unsigned pos=reduce(h1);
     Entry* res=&_entries[pos];
     if(res->_info.timestamp != _timestamp ) {
       return 0;
@@ -607,12 +623,12 @@ private:
       return 0;
     }
 
-    unsigned h2=Hash2::hash(key)%_capacity;
+    unsigned h2=reduce(Hash2::hash(key));
     if(h2==0) {
       h2=1;
     }
     do {
-      pos=(pos+h2)%_capacity;
+      pos=nextPos(pos, h2);
       res=&_entries[pos];
     } while (res->_info.timestamp == _timestamp && res->_key!=key);
 
@@ -632,7 +648,7 @@ private:
     ASS(_capacity>_size+_deleted);
 
     unsigned h1=Hash1::hash(key);
-    int pos=h1%_capacity;
+    unsigned pos=reduce(h1);
     Entry* res=&_entries[pos];
     if(res->_info.timestamp != _timestamp || res->_key==key) {
       return res;
@@ -643,12 +659,12 @@ private:
     //mark the entry where the collision occurred
     res->_info.collision=1;
 
-    unsigned h2=Hash2::hash(key)%_capacity;
+    unsigned h2=reduce(Hash2::hash(key));
     if(h2==0) {
       h2=1;
     }
     do {
-      pos=(pos+h2)%_capacity;
+      pos=nextPos(pos, h2);
       res=&_entries[pos];
     } while (res->_info.timestamp == _timestamp && res->_key!=key);
     return res;
@@ -684,6 +700,8 @@ private:
   int _capacityIndex;
   /** Size of the _entries array */
   int _capacity;
+  /** FastMod::magic(_capacity) */
+  uint64_t _capacityMagic;
   /** When _size+_deleted reaches this, expansion will occur */
   int _nextExpansionOccupancy;
 

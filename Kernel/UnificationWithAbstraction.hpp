@@ -39,7 +39,7 @@ public:
   auto iter() const
   { return iterTraits(_cont.iter()); }
 
-  Recycled<Stack<Literal*>> literals(RobSubstitution& s);
+  Recycled<LiteralStack> literals(RobSubstitution& s);
 
   // returns the maximum number of constraints of this stack. this is not equal to the actual number of constraints it will hold, as constraints 
   // might become trivial (i.e. of the form t != t) after applying the substitution, so they will be filtered out when calling literals(RobSubstitution&)
@@ -191,7 +191,7 @@ public:
   }
 
   UnificationConstraintStack& constr() { return *_constr; }
-  Recycled<Stack<Literal*>> computeConstraintLiterals() { return _constr->literals(*_subs); }
+  Recycled<LiteralStack> computeConstraintLiterals() { return _constr->literals(*_subs); }
   unsigned maxNumberOfConstraints() { return _constr->maxNumberOfConstraints(); }
 
   RobSubstitution      & subs()       { return *_subs; }

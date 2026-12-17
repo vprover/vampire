@@ -12,7 +12,6 @@ set(TESTING_SOURCES
     Test/SimplificationTester.hpp
     Test/SyntaxSugar.cpp
     Test/SyntaxSugar.hpp
-    Test/TermIndexTester.hpp
     Test/TestUtils.cpp
     Test/TestUtils.hpp
     Test/UnitTesting.cpp
@@ -98,6 +97,7 @@ set(UNIT_TESTS
     UnitTests/tIterator.cpp
     UnitTests/tKBO.cpp
     UnitTests/tLPO.cpp
+    UnitTests/tLRS.cpp
     UnitTests/tList.cpp
     UnitTests/tMap.cpp
     UnitTests/tOption.cpp
@@ -129,6 +129,7 @@ set(UNIT_TESTS
     UnitTests/HOL/tHOL_BetaReduction.cpp
     UnitTests/HOL/tHOL_EtaReduction.cpp
     UnitTests/HOL/tHOL_TermShifter.cpp
+    UnitTests/HOL/tHOL_TypeGuards.cpp
     UnitTests/HOL/tHOL_SubtermReplacer.cpp
     UnitTests/HOL/tHOL_Unifier.cpp
 )
@@ -376,7 +377,6 @@ set(SOURCES
     Kernel/ALASCA/Index.hpp
     Kernel/ALASCA/Normalization.hpp
     Kernel/ALASCA/Ordering.hpp
-    Kernel/ALASCA/Preprocessor.hpp
     Kernel/ALASCA/SelectionPrimitves.cpp
     Kernel/ALASCA/SelectionPrimitves.hpp
     Kernel/ALASCA/Signature.cpp

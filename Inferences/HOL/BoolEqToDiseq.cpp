@@ -37,7 +37,7 @@ ClauseIterator BoolEqToDiseq::generateClauses(Clause* cl)
 {
   TIME_TRACE("boolean equality to disequality");
   unsigned pos = 0;
-  Literal* newLit = 0;
+  const Literal* newLit = 0;
 
   for (const auto& lit : *cl) {
     ASS(lit->isEquality());
@@ -68,7 +68,7 @@ ClauseIterator BoolEqToDiseq::generateClauses(Clause* cl)
 
 afterLoop:
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   for (unsigned i = 0; i < cl->length(); i++) {
     resLits->push(i == pos ? newLit : (*cl)[i]);

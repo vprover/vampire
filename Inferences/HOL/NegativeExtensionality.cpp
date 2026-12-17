@@ -52,7 +52,7 @@ struct NegExtResultFn
 {
   NegExtResultFn(Clause* cl) : _cl(cl) {}
 
-  Clause* operator() (Literal* lit)
+  Clause* operator() (const Literal* lit)
   {
     ASS(lit->isEquality());
     ASS(lit->isNegative());
@@ -103,7 +103,7 @@ struct NegExtResultFn
       HOL::create::app(alpha1, alpha2, rhs, skolemTerm),
     alpha2);
 
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
 
     for (const auto& curr : *_cl) {
       resLits->push(curr == lit ? newLit : curr);
@@ -118,7 +118,7 @@ private:
 ClauseIterator NegativeExtensionality::generateClauses(Clause* premise)
 {
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l) { return l->isEquality() && l->isNegative(); })
+    .filter([](const Literal* l) { return l->isEquality() && l->isNegative(); })
     .map(NegExtResultFn(premise))
     .filter(NonzeroFn())
     .timeTraced("negative extensionality"));

@@ -200,10 +200,10 @@ public:
 #if GROUND_TERM_CHECK
     inline bool isCheckGroundTerm() const { return _instruction()==CHECK_GROUND_TERM; }
 
-    inline Term* getTargetTerm() const
+    inline const Term* getTargetTerm() const
     {
       ASS(isCheckGroundTerm());
-      return _data<Term>();
+      return _data<const Term>();
     }
 #endif
 

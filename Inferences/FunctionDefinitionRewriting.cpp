@@ -35,8 +35,8 @@ using namespace Kernel;
 using namespace Saturation;
 
 Clause* performRewriting(
-    Clause *rwClause, Literal *rwLit, TermList rwTerm, Clause *eqClause,
-    Literal *eqLit, TermList eqLHS, const GenSubstitution<TermLiteralClause>* subst,
+    Clause *rwClause, const Literal *rwLit, TermList rwTerm, Clause *eqClause,
+    const Literal *eqLit, TermList eqLHS, const GenSubstitution<TermLiteralClause>* subst,
     const DemodulationHelper* helper, bool& isEqTautology, Inference&& inf)
 {
   ASS(!eqLHS.isVar());
@@ -50,17 +50,17 @@ Clause* performRewriting(
     return 0;
   }
 
-  Literal *tgtLitS = EqHelper::replace(rwLit, rwTerm, tgtTermS);
+  auto tgtLitS = EqHelper::replace(rwLit, rwTerm, tgtTermS);
   if (EqHelper::isEqTautology(tgtLitS)) {
     isEqTautology = true;
     return 0;
   }
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   resLits->push(tgtLitS);
 
-  for (Literal *curr : rwClause->iterLits()) {
+  for (auto curr : rwClause->iterLits()) {
     if (curr == rwLit) {
       continue;
     }
@@ -74,11 +74,11 @@ Clause* performRewriting(
     resLits->push(curr);
   }
 
-  for (Literal* curr : eqClause->iterLits()) {
+  for (auto curr : eqClause->iterLits()) {
     if (curr == eqLit) {
       continue;
     }
-    Literal* currAfter = subst->apply(curr);
+    auto currAfter = subst->apply(curr);
 
     if (EqHelper::isEqTautology(currAfter)) {
       isEqTautology = true;
@@ -98,11 +98,11 @@ FunctionDefinitionRewriting::FunctionDefinitionRewriting(SaturationAlgorithm& sa
 Kernel::ClauseIterator FunctionDefinitionRewriting::generateClauses(Clause *premise)
 {
   return pvi(premise->iterLits()
-    .flatMap([](Literal *lit) {
+    .flatMap([](const Literal* lit) {
       NonVariableNonTypeIterator nvi(lit);
       return pvi(pushPairIntoRightIterator(lit, getUniquePersistentIteratorFromPtr<FnvHash, PtrIdentityHash>(&nvi)));
     })
-    .flatMap([this](std::pair<Literal*, Term*> arg){
+    .flatMap([this](std::pair<const Literal*, const Term*> arg){
       return pvi(pushPairIntoRightIterator(arg,
         _salg.getFunctionDefinitionHandler().getGeneralizations(arg.second)));
     })
@@ -122,12 +122,12 @@ FunctionDefinitionDemodulation::FunctionDefinitionDemodulation(SaturationAlgorit
 
 bool FunctionDefinitionDemodulation::perform(Clause* cl, Clause*& replacement, ClauseIterator& premises)
 {
-  static DHSet<Term*, FnvHash, PtrIdentityHash> attempted;
+  static DHSet<const Term*, FnvHash, PtrIdentityHash> attempted;
   attempted.reset();
 
   unsigned cLen = cl->length();
   for (unsigned li = 0; li < cLen; li++) {
-    Literal* lit = (*cl)[li];
+    auto lit = (*cl)[li];
     NonVariableNonTypeIterator it(lit);
     while (it.hasNext()) {
       TypedTermList trm = it.next();

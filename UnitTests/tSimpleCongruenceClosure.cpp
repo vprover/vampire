@@ -34,7 +34,7 @@ LPO ordering(bool reverse = false)
       PrecedenceOrdering::testLevels(), false);
 }
 
-void checkModel(SimpleCongruenceClosure& cc, std::initializer_list<Literal*> expected)
+void checkModel(SimpleCongruenceClosure& cc, std::initializer_list<const Literal*> expected)
 {
   ASS_EQ(cc.getStatus(false), DecisionProcedure::SATISFIABLE);
   LiteralStack model;
@@ -65,7 +65,7 @@ struct Fixture {
     sort = a.sort();
   }
 
-  Literal* eq(TermList lhs, TermList rhs)
+  auto eq(TermList lhs, TermList rhs)
   { return Literal::createEquality(true, lhs, rhs, sort); }
 
   void load(SimpleCongruenceClosure& cc, bool small = false)

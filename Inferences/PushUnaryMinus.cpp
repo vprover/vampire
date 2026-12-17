@@ -102,7 +102,7 @@ Clause* PushUnaryMinus::simplify(Clause* cl_)
     return cl_;
 
   auto& cl = *cl_;
-  Stack<Literal*> out(cl.size());
+  LiteralStack out(cl.size());
 
   bool changed = false;
 

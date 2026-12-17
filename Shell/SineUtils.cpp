@@ -58,11 +58,11 @@ SineSymbolExtractor::SymId SineSymbolExtractor::getSymIdBound()
          max(env.signature->functions()*3, env.signature->typeCons()*3));
 }
 
-void SineSymbolExtractor::addSymIds(Term* term, DHSet<SymId, FnvHash, IdentityHash>& ids)
+void SineSymbolExtractor::addSymIds(const Term* term, DHSet<SymId, FnvHash, IdentityHash>& ids)
 {
   if (!term->shared()) {
     if (term->isSpecial()) {
-      Term::SpecialTermData *sd = term->getSpecialData();
+      auto sd = term->getSpecialData();
       switch (sd->specialFunctor()) {
         case SpecialFunctor::FORMULA:
           extractFormulaSymbols(sd->getFormula(), ids);
@@ -98,7 +98,7 @@ void SineSymbolExtractor::addSymIds(Term* term, DHSet<SymId, FnvHash, IdentityHa
 
     NonVariableIterator nvi(term);
     while (nvi.hasNext()) {
-      Term* t = nvi.next().term();
+      auto t = nvi.next().term();
       if(t->isSort()){
         ids.insert(t->functor() * 3 + 2);
       } else {
@@ -113,7 +113,7 @@ void SineSymbolExtractor::addSymIds(Term* term, DHSet<SymId, FnvHash, IdentityHa
  * @since 04/05/2013 Manchester, argument polarity removed
  * @author Andrei Voronkov
  */
-void SineSymbolExtractor::addSymIds(Literal* lit,DHSet<SymId, FnvHash, IdentityHash>& ids)
+void SineSymbolExtractor::addSymIds(const Literal* lit,DHSet<SymId, FnvHash, IdentityHash>& ids)
 {
   SymId predId=lit->functor()*3;
   ids.insert(predId);
@@ -126,7 +126,7 @@ void SineSymbolExtractor::addSymIds(Literal* lit,DHSet<SymId, FnvHash, IdentityH
   } else {
     NonVariableIterator nvi(lit);
     while (nvi.hasNext()) {
-      Term *t = nvi.next().term();
+      auto t = nvi.next().term();
       if(t->isSort()){
         ids.insert(t->functor() * 3 + 2);
       } else {
@@ -227,7 +227,7 @@ SineSymbolExtractor::SymIdIterator SineSymbolExtractor::extractSymIds(Unit* u)
     Clause* cl=static_cast<Clause*>(u);
     unsigned clen=cl->length();
     for (unsigned i=0;i<clen;i++) {
-      Literal* lit=(*cl)[i];
+      auto lit=(*cl)[i];
       addSymIds(lit,itms);
     }
   } else {

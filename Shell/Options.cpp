@@ -1654,11 +1654,13 @@ Options::Options ()
        .description = "Like sine_tolerance but influences sine_to_age, sine_to_pred_levels, and sine_level_split_queue rather than sine_selection."
     " Has special value of -1.0, but otherwise must be greater or equal 1.0.",
        .tag = OptionTag::SATURATION})
-  , _sos("sos",this,Sos::OFF,{"off","on","theory"},
+  , _sos("sos",this,Sos::OFF,{"off","on","theory","type_classes"},
       {.short_name = "sos",
        .description = "Set of support strategy. The set-of-support clauses are put directly among active clauses, without performing any inferences between them."
     " If on, these are the input clauses below sos_affinity_threshold (by default, those not derived from hypotheses or the conjecture)."
-    " If theory, these are the input clauses derived from theory axioms introduced by vampire only (see also sos_theory_limit).",
+    " If theory, these are the input clauses derived from theory axioms introduced by vampire only (see also sos_theory_limit)."
+    " If type_classes (higher-order), these are the input clauses below conjecture affinity consisting of type guards only, i.e. of literals C(T1,...,Tn) = $true/$false"
+    " with C a $o-valued symbol with only type arguments, as the type-class axioms of Sledgehammer's TH1 exports.",
        .tag = OptionTag::PREPROCESSING})
   , _sosTotalSelection("sos_total_selection",this,false,
       {.short_name = "sosts",
@@ -1983,6 +1985,14 @@ Options::Options ()
     "Or negated, which means that reversePolarity is true i.e. for selection we treat all negative non-equality literals as "
     "positive and vice versa (can only apply to non-equality literals).\n",
        .tag = OptionTag::SATURATION})
+  , _typeGuardSelection("type_guard_selection",this,false,
+      {.short_name = "tgs",
+       .description = "Postpone the selection of non-ground type guards (higher-order): a literal C(T1,...,Tn) = $true/$false "
+        "with C a $o-valued symbol with only type arguments (the type-class predicates of Sledgehammer's TH1 exports) and "
+        "some T_i non-ground is only selected if no other literal of the clause can be. Selecting such a guard instantiates "
+        "the type through the class axioms, once for every instance of the class. "
+        "This overrides the selection function and is incomplete.",
+       .tag = OptionTag::SATURATION})
   , _inputFile("input_file",this,"",
       {.description = "Problem file to be solved (if not specified, standard input is used)",
        .tag = OptionTag::INPUT,
@@ -2050,13 +2060,6 @@ Options::Options ()
             "s != 0 ==> s > 0 \\/ -s  > 0\n"
             "\n",
        .tag = OptionTag::INFERENCES})
-  , _alascaIntegerConversion("alasca_integer_conversion",this,false,
-      {.short_name = "alascai",
-       .description = "enables converting integer problems into LIRA problems where there is only the sort of reals by"
-            "replacing integer variables with floor functions and transforming the signature appropriately"
-            "\n",
-       .tag = OptionTag::INFERENCES,
-       .experimental = true})
   , _alascaAbstraction("alasca_abstraction",this,false,
       {.short_name = "alascaa",
        .description = "Enables the alasca abstraction rule. This is an experimental rule not yet finished."
@@ -2136,6 +2139,17 @@ Options::Options ()
       {.short_name = "e2e",
        .description = "Equality between boolean terms changed to equivalence \n"
       "t1 : $o = t2 : $o is changed to t1 <=> t2"})
+  , _holFoDefinitions("hol_fo_definitions",this,false,
+      {.short_name = "hfd",
+       .description = "Give lambda-definitions a first-order-like form: an input formula that is, under its universal prefix, "
+        "a positive equality c = ^[X1,...,Xn]: t between a constant c (possibly with type arguments) and a lambda (either side) "
+        "is changed to ![X1,...,Xn]: c @ X1 @ ... @ Xn = t, which is equivalent under extensionality. "
+        "If t is itself a lambda, its variables are added to the same quantifier, and so on until the body is not a lambda. "
+        "Together with equality_to_equiv, a Boolean body then becomes ![X1,...,Xn]: c @ X1 @ ... @ Xn <=> t. "
+        "Applies both to genuine definitions and to eta-reduced facts such as times = ^[A,B]: times @ B @ A. "
+        "Runs before function_definition_elimination, which then neither inlines nor removes the expanded definitions. "
+        "Not applied under the lazy variants of cnf_on_the_fly, which proxify input formulas instead.",
+       .tag = OptionTag::HIGHER_ORDER})
   , _complexBooleanReasoning("complex_bool_reasoning",this,true,
       {.short_name = "cbe",
        .description = "Switches on primitive instantiation and elimination of leibniz equality",
@@ -2334,6 +2348,8 @@ Options::Options ()
     _fmbUseSimplifyingSolver.onlyUsefulWith(_saturationAlgorithm.is(equal(SaturationAlgorithm::FINITE_MODEL_BUILDING)));
     _fmbUseSimplifyingSolver.onlyUsefulWith(_satSolver.is(equal(SatSolver::MINISAT)));
     _selection.onlyUsefulWith2(ProperSaturationAlgorithm());
+    _typeGuardSelection.onlyUsefulWith(ProperSaturationAlgorithm());
+    _typeGuardSelection.addProblemConstraint(hasHigherOrder());
 
     _lookaheadDelay.onlyUsefulWith(_selection.isLookAheadSelection());
 
@@ -2476,9 +2492,6 @@ Options::Options ()
     _alascaDemodulation.onlyUsefulWith(_alasca.is(equal(true)));
 
     _alascaStrongNormalization.onlyUsefulWith(_alasca.is(equal(true)));
-
-    _alascaIntegerConversion.onlyUsefulWith(_alasca.is(equal(true)));
-    addRecommendationConstraint(_alascaIntegerConversion, _unificationWithAbstraction.is(equal(UnificationWithAbstraction::ALASCA_MAIN_FLOOR)));
 
     _alascaAbstraction.onlyUsefulWith(_alasca.is(equal(true)));
 
@@ -2639,6 +2652,7 @@ Options::Options ()
     _piSet.addProblemConstraint(hasHigherOrder());
 
     _complexBooleanReasoning.addProblemConstraint(hasHigherOrder());
+    _holFoDefinitions.addProblemConstraint(hasHigherOrder());
 
     _heuristicInstantiation.onlyUsefulWith(ProperSaturationAlgorithm());
     _heuristicInstantiation.addProblemConstraint(hasHigherOrder());   

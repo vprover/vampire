@@ -29,7 +29,7 @@ using namespace Shell;
  * Compare arguments of non-equality literals l1 and l2 and return the
  * result of the comparison.
  */
-Ordering::Result LPO::comparePredicates(Literal* l1, Literal *l2) const
+Ordering::Result LPO::comparePredicates(const Literal* l1, const Literal *l2) const
 {
   ASS(l1->shared());
   ASS(l2->shared());

@@ -82,7 +82,7 @@ bool ForwardSubsumptionAndResolution::perform(Clause *cl,
   // M = b v C where σ(a) = b is a given from the index
   // Therefore L subsumes M
   for (unsigned li = 0; li < clen; li++) {
-    Literal *lit = (*cl)[li];
+    auto lit = (*cl)[li];
     auto it = _unitIndex->getGeneralizations(lit, false);
     if (it.hasNext()) {
       mcl = it.next().data->clause;
@@ -107,7 +107,7 @@ bool ForwardSubsumptionAndResolution::perform(Clause *cl,
   // Only when it has been checked that subsumption is not possible does the conclusion of
   // subsumption resolution become relevant
   for (unsigned li = 0; li < clen; li++) {
-    Literal *lit = (*cl)[li];
+    auto lit = (*cl)[li];
     auto it = _fwIndex->getGeneralizations(lit, false);
     while (it.hasNext()) {
       mcl = it.next().data->clause;
@@ -168,7 +168,7 @@ bool ForwardSubsumptionAndResolution::perform(Clause *cl,
   // The intuition for this problem is that the intermediate clauses can sometimes be useful.
   // This is why we do not chain subsumption resolutions.
   for (unsigned li = 0; li < clen; li++) {
-    Literal *lit = (*cl)[li];
+    auto lit = (*cl)[li];
     auto it = _unitIndex->getGeneralizations(lit, true);
     if (it.hasNext()) {
       if (rsi && Random::getDouble(0.0,1.0) < RSI_SKIP_PROB) {
@@ -187,7 +187,7 @@ bool ForwardSubsumptionAndResolution::perform(Clause *cl,
   /*******************************************************/
   // Check for the last clauses that are negatively matched in the index.
   for (unsigned li = 0; li < clen; li++) {
-    Literal *lit = (*cl)[li];
+    auto lit = (*cl)[li];
     auto it = _fwIndex->getGeneralizations(lit, true);
     while (it.hasNext()) {
       mcl = it.next().data->clause;

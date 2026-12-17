@@ -39,7 +39,7 @@ public:
   InterpretedLiteralEvaluator(bool doNormalize = true, bool cacheNormalForms = false);
   ~InterpretedLiteralEvaluator() override;
 
-  bool evaluate(Literal* lit, bool& isConstant, Literal*& resLit, bool& resConst);
+  bool evaluate(const Literal* lit, bool& isConstant, const Literal*& resLit, bool& resConst);
   TermList evaluate(TermList);
 protected:
   class Evaluator;
@@ -55,40 +55,40 @@ protected:
 
   typedef Stack<Evaluator*> EvalStack;
   TermList transformSubterm(TermList trm) override;
-  bool alreadyTransformed(Term* t) override;
+  bool alreadyTransformed(const Term* t) override;
   Evaluator* getFuncEvaluator(unsigned func);
   Evaluator* getPredEvaluator(unsigned pred);
   EvalStack _evals;
   DArray<Evaluator*> _funEvaluators;
   DArray<Evaluator*> _predEvaluators;
 
-  bool balancable(Literal* lit);
-  bool balance(Literal* lit,Literal*& res);
+  bool balancable(const Literal* lit);
+  bool balance(const Literal* lit,const Literal*& res);
   
   // take AplusB, A and C and let result=C-B, AplusB might actually be BplusA
-  bool balancePlus(Interpretation plus, Interpretation unaryMinus, Term* AplusB, TermList A, TermList C, TermList& result);
+  bool balancePlus(Interpretation plus, Interpretation unaryMinus, const Term* AplusB, TermList A, TermList C, TermList& result);
 
   // take AmultiplyB, A and C and let result=C/B if B!=0, AmultiplyB might actually be BmultiplyA
   // rat and real versions only
   // note when using this we might need to add a side condition that B is positive if this is under lesseq, or B is negative if we switch the polarity
   template<typename ConstantType>
   bool balanceMultiply(Interpretation divide,ConstantType zero,
-                       Term* AmultiplyB, TermList A, TermList C, TermList& result,
+                       const Term* AmultiplyB, TermList A, TermList C, TermList& result,
                        bool& swap);
 
-  bool balanceIntegerMultiply(Term* AmultiplyB, TermList A, TermList C, TermList& result, bool& swap);
+  bool balanceIntegerMultiply(const Term* AmultiplyB, TermList A, TermList C, TermList& result, bool& swap);
 
   // take AoverB, A and C and let result=C*B, AoverB must be that way round
   // ignore the case of BoverA for now
   // rat and real versions only
   // like above, need to consider polairty of B
-  bool balanceDivide(Interpretation multiply, Term* AmultiplyB, TermList A, TermList C, TermList& result, bool& swap);
+  bool balanceDivide(Interpretation multiply, const Term* AmultiplyB, TermList A, TermList C, TermList& result, bool& swap);
   
 private:
   template<class Fn>
   Evaluator* getEvaluator(unsigned func, DArray<Evaluator*>& evaluators, Fn canEval);
   /** records in the terms themselves that we have nothing to do on them, @see the constructor */
-  void rememberEvalNormalForm(Term* t);
+  void rememberEvalNormalForm(const Term* t);
   const bool _normalize;
   const bool _cacheNormalForms;
 };

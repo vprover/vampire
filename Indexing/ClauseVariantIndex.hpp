@@ -35,7 +35,7 @@ public:
 
   virtual void insert(Clause* cl) = 0;
 
-  virtual ClauseIterator retrieveVariants(Literal* const * lits, unsigned length) = 0;
+  virtual ClauseIterator retrieveVariants(const Literal* const * lits, unsigned length) = 0;
   ClauseIterator retrieveVariants(Clause* cl)
   {
     // std::cout << "retrieveVariants for " <<  cl->toString() << std::endl;
@@ -53,7 +53,7 @@ public:
 
   void insert(Clause* cl) override;
 
-  ClauseIterator retrieveVariants(Literal* const * lits, unsigned length) override;
+  ClauseIterator retrieveVariants(const Literal* const * lits, unsigned length) override;
 
 private:
   struct VariableIgnoringComparator;
@@ -88,10 +88,10 @@ private:
     return FnvHash::hash(varHash, hash_begin);
   }
 
-  unsigned computeHashAndCountVariables(TermList* tl, VarCounts& varCnts, unsigned hash_begin);
-  unsigned computeHashAndCountVariables(Literal* l, VarCounts& varCnts, unsigned hash_begin);
+  unsigned computeHashAndCountVariables(const TermList* tl, VarCounts& varCnts, unsigned hash_begin);
+  unsigned computeHashAndCountVariables(const Literal* l, VarCounts& varCnts, unsigned hash_begin);
 
-  unsigned computeHash(Literal* const * lits, unsigned length);
+  unsigned computeHash(const Literal* const * lits, unsigned length);
 
   DHMap<unsigned, ClauseList*, FnvHash, IdentityHash> _entries;
 };

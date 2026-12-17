@@ -155,7 +155,7 @@ concept DisjunctIterator = std::copy_constructible<I> && requires(I it) {
   { disjunct(it.next()) } -> Output::Printable;
 };
 
-/** The elements of a clause (Literal* or SAT literals), joined by " | ", or $false if there
+/** The elements of a clause (const Literal* or SAT literals), joined by " | ", or $false if there
  * are none. The clause must remain alive until this is inserted. */
 template<DisjunctIterator Literals>
 struct Disjunction {
