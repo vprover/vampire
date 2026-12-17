@@ -19,7 +19,6 @@
 #include "Kernel/Inference.hpp"
 
 #include "Lib/Stack.hpp"
-#include "Lib/VirtualIterator.hpp"
 
 #include "ClauseFlattening.hpp"
 
@@ -27,10 +26,10 @@ namespace FMB{
 
 using namespace std;
 
-bool ClauseFlattening::isShallow(Literal* lit)
+bool ClauseFlattening::isShallow(const Literal* lit)
 {
   // The term to check for variable arguments
-  Term* check = 0;
+  const Term* check = 0;
 
   if(lit->isEquality()){
    // equalities between vars are shallow if positive
@@ -48,7 +47,7 @@ bool ClauseFlattening::isShallow(Literal* lit)
   // non-equality predicates should have variable arguments
   else check = lit;
 
-  TermList* a = check->args();
+  auto a = check->args();
   while(!a->isEmpty()){ 
     if(!a->isVar()) return false; 
     a = a->next();
@@ -91,7 +90,7 @@ Clause* ClauseFlattening::resolveNegativeVariableEqualities(Clause* cl)
   while (true) {
     // scan cl from where we ended last time and look for a new negative two variable equality
     while(idx < n) {
-      Literal* lit = (*cl)[idx];
+      auto lit = (*cl)[idx];
       if (lit->isEquality() && lit->isNegative() && lit->nthArgument(0)->isVar() && lit->nthArgument(1)->isVar()) {
         subst.bind(lit->nthArgument(0)->var(),lit->nthArgument(1)->var());
         break;
@@ -100,7 +99,7 @@ Clause* ClauseFlattening::resolveNegativeVariableEqualities(Clause* cl)
     }
     if (idx < n) { // we found one
       // new clause one lit shorter
-      RStack<Literal*> resLits;
+      RStack<const Literal*> resLits;
       for (unsigned i = 0; i < n; i++) {
         if (i != idx) { // skipping literal found at idx
           resLits->push(subst.isId() ? (*cl)[i] : SubstHelper::apply((*cl)[i],subst));
@@ -131,7 +130,7 @@ Clause* ClauseFlattening::flatten(Clause* cl)
   unsigned maxVar = cl->maxVar();
 
   // literals to be processed, start with those in clause
-  Stack<Literal*> lits;
+  LiteralStack lits;
   for(int i= cl->length()-1; i>=0;i--){
     lits.push((*cl)[i]);
   }
@@ -142,14 +141,14 @@ Clause* ClauseFlattening::flatten(Clause* cl)
   //Map<Term*,unsigned> _variableMap;
 
   // The resultant args
-  Stack<Literal*> result;
+  LiteralStack result;
 
   //If already flat updated will be false
   bool updated=false;
 
   // process lits
   while(!lits.isEmpty()){
-    Literal* lit = lits.pop();
+    auto lit = lits.pop();
     //cout << "Flattening " << lit->toString() << endl;
     // Could combine check and flattening
     if(isShallow(lit)){
@@ -164,11 +163,11 @@ Clause* ClauseFlattening::flatten(Clause* cl)
 
         TermList litArgSort = SortHelper::getEqualityArgumentSort(lit);
 
-        TermList* lhs = lit->nthArgument(0);
-        TermList* rhs = lit->nthArgument(1);
+        auto lhs = lit->nthArgument(0);
+        auto rhs = lit->nthArgument(1);
 
         //ensure var is on left if there is a var, cannot both be var
-        if(rhs->isVar()){ TermList* tmp = lhs; lhs=rhs; rhs=tmp; }
+        if(rhs->isVar()){ auto tmp = lhs; lhs=rhs; rhs=tmp; }
         ASS(!rhs->isVar());
 
         if(!lhs->isVar()){
@@ -193,10 +192,10 @@ Clause* ClauseFlattening::flatten(Clause* cl)
         }
         ASS(lhs->isVar());
         // Now lhs is a var and rhs is not
-        Term* t = rhs->term();
+        auto t = rhs->term();
         // Let's flatten rhs
         Stack<TermList> args;
-        for(TermList* ts = t->args(); ts->isNonEmpty(); ts = ts->next()){
+        for(auto ts = t->args(); ts->isNonEmpty(); ts = ts->next()){
           if(ts->isVar()){
             args.push(*ts);
           }
@@ -208,7 +207,7 @@ Clause* ClauseFlattening::flatten(Clause* cl)
           }
         }
         // construct the function for t
-        Term* nt = Term::create(t->functor(),args.length(),args.begin());
+        auto nt = Term::create(t->functor(),args.length(),args.begin());
         // add the resulting equality, which will be flat
         lits.push(Literal::createEquality(lit->polarity(),*lhs,TermList(nt),litArgSort)); 
       }
@@ -217,7 +216,7 @@ Clause* ClauseFlattening::flatten(Clause* cl)
         // not shallow predicate, so there are non-variable arguments
         // this should be lifted
         Stack<TermList> args;
-        for(TermList* ts = lit->args();ts->isNonEmpty(); ts = ts->next()){
+        for(auto ts = lit->args();ts->isNonEmpty(); ts = ts->next()){
           if(ts->isVar()){
             args.push(*ts);
           }

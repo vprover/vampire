@@ -76,14 +76,14 @@ bool ForwardDemodulation<higherOrder>::perform(Clause* cl, Clause*& replacement,
 
   unsigned cLen=cl->length();
   for(unsigned li=0;li<cLen;li++) {
-    Literal* lit=(*cl)[li];
+    auto lit=(*cl)[li];
     if (lit->isAnswerLiteral()) {
       continue;
     }
     if (_skipNonequationalLiterals && !lit->isEquality()) {
       continue;
     }
-    RewritableSubtermIterator<higherOrder> it(lit);
+    RewritableSubtermIterator<higherOrder, /*insideLambdasToo=*/true> it(lit);
     while(it.hasNext()) {
       TypedTermList trm = it.next();
       if(!attempted.insert(trm)) {
@@ -151,18 +151,18 @@ bool ForwardDemodulation<higherOrder>::perform(Clause* cl, Clause*& replacement,
           continue;
         }
 
-        Literal* resLit = EqHelper::replace(lit,trm,rhsS);
+        auto resLit = EqHelper::replace(lit,trm,rhsS);
         if(EqHelper::isEqTautology(resLit)) {
           env.statistics->forwardDemodulationsToEqTaut++;
           premises = pvi( getSingletonIterator(qr.data->clause));
           return true;
         }
 
-        RStack<Literal*> resLits;
+        RStack<const Literal*> resLits;
         resLits->push(resLit);
 
         for(unsigned i=0;i<cLen;i++) {
-          Literal* curr=(*cl)[i];
+          auto curr=(*cl)[i];
           if(curr!=lit) {
             resLits->push(curr);
           }

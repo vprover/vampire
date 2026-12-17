@@ -12,7 +12,6 @@ set(TESTING_SOURCES
     Test/SimplificationTester.hpp
     Test/SyntaxSugar.cpp
     Test/SyntaxSugar.hpp
-    Test/TermIndexTester.hpp
     Test/TestUtils.cpp
     Test/TestUtils.hpp
     Test/UnitTesting.cpp
@@ -50,6 +49,7 @@ set(UNIT_TESTS
     UnitTests/tDeque.cpp
     UnitTests/tDisagreement.cpp
     UnitTests/tDynamicHeap.cpp
+    UnitTests/tFoLikeWeight.cpp
     UnitTests/tFunctionDefinitionHandler.cpp
     UnitTests/tHash.cpp
     UnitTests/tIndexManager.cpp
@@ -97,10 +97,12 @@ set(UNIT_TESTS
     UnitTests/tIterator.cpp
     UnitTests/tKBO.cpp
     UnitTests/tLPO.cpp
+    UnitTests/tLRS.cpp
     UnitTests/tList.cpp
     UnitTests/tMap.cpp
     UnitTests/tOption.cpp
     UnitTests/tPredicateElimination.cpp
+    UnitTests/tProofOutput.cpp
     UnitTests/tOptionConstraints.cpp
     UnitTests/tQKbo.cpp
     UnitTests/tQuotientE.cpp
@@ -110,9 +112,11 @@ set(UNIT_TESTS
     UnitTests/tSATSolver.cpp
     UnitTests/tSATSubsumptionResolution.cpp
     UnitTests/tSet.cpp
+    UnitTests/tSimpleCongruenceClosure.cpp
     UnitTests/tSkipList.cpp
     UnitTests/tSignature.cpp
     UnitTests/tStack.cpp
+    UnitTests/tStringUtilsNumerals.cpp
     UnitTests/tSyntaxSugar.cpp
     UnitTests/tTermAlgebra.cpp
     UnitTests/tTermIndex.cpp
@@ -125,6 +129,7 @@ set(UNIT_TESTS
     UnitTests/HOL/tHOL_BetaReduction.cpp
     UnitTests/HOL/tHOL_EtaReduction.cpp
     UnitTests/HOL/tHOL_TermShifter.cpp
+    UnitTests/HOL/tHOL_TypeGuards.cpp
     UnitTests/HOL/tHOL_SubtermReplacer.cpp
     UnitTests/HOL/tHOL_Unifier.cpp
 )
@@ -372,7 +377,6 @@ set(SOURCES
     Kernel/ALASCA/Index.hpp
     Kernel/ALASCA/Normalization.hpp
     Kernel/ALASCA/Ordering.hpp
-    Kernel/ALASCA/Preprocessor.hpp
     Kernel/ALASCA/SelectionPrimitves.cpp
     Kernel/ALASCA/SelectionPrimitves.hpp
     Kernel/ALASCA/Signature.cpp
@@ -767,8 +771,11 @@ set(SOURCES
     Shell/SymbolDefinitionInlining.hpp
     Shell/SymbolOccurrenceReplacement.cpp
     Shell/SymbolOccurrenceReplacement.hpp
+    Shell/TPTPConstants.hpp
     Shell/TPTPPrinter.cpp
     Shell/TPTPPrinter.hpp
+    Shell/TPTPProofPrinter.cpp
+    Shell/TPTPProofPrinter.hpp
     Shell/TermAlgebra.cpp
     Shell/TermAlgebra.hpp
     Shell/TheoryAxioms.cpp

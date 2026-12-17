@@ -21,7 +21,6 @@
 #include "SubformulaIterator.hpp"
 #include "Term.hpp"
 #include "TermIterators.hpp"
-#include "Substitution.hpp"
 #include "SubstHelper.hpp"
 
 #include "SortHelper.hpp"
@@ -43,9 +42,9 @@ struct CollectTask {
   CollectWhat fncTag;
   union {
     TermList ts;
-    Term* t; // shared by TERM and SPECIALTERM
-    Formula* f;
-    VSList* vars; // to bind/unbind by BIND/UNBIND
+    const Term* t; // shared by TERM and SPECIALTERM
+    const Formula* f;
+    const VSList* vars; // to bind/unbind by BIND/UNBIND
   };
   TermList contextSort; // only used by TERMLIST and SPECIALTERM
 };
@@ -74,17 +73,6 @@ static OperatorType* getType(Term const* t)
 static bool mayBeShared(TermList t)
 { return !t.isSpecialVar() && (!t.isTerm() || t.term()->shared()); }
 
-/** whether a sort built out of @c t's first @c typeArity arguments may be shared */
-static bool typeArgsMayBeShared(const Term* t, unsigned typeArity)
-{
-  for(unsigned i = 0; i < typeArity; i++){
-    if(!mayBeShared(*t->nthArgument(i))){
-      return false;
-    }
-  }
-  return true;
-}
-
 /**
  * The substitution that instantiates a symbol's declared sorts at a particular term is
  * always the same shape: OperatorType::quantifiedVar(i) is simply variable i, and it goes
@@ -99,23 +87,19 @@ private:
   const Term* _t;
 };
 
-bool SortHelper::getTypeSub(const Term* t, Substitution& subst)
+void SortHelper::getTypeSub(const Term* t, Substitution& subst)
 {
   OperatorType* ot       = getType(t);
   unsigned typeArgsArity = ot->numTypeArguments();
 
-  bool resultShared = true;
-  auto *typeArg = const_cast<TermList *>(t->args());
+  auto typeArg = t->args();
   for(unsigned i = 0; i < typeArgsArity; i++){
     TermList var = ot->quantifiedVar(i);
     ASS_REP(var.isVar(), t->toString());
-    if (!mayBeShared(*typeArg))
-      resultShared = false;
 
     subst.bindUnbound(var.var(), *typeArg);
     typeArg = typeArg->next();
   }
-  return resultShared;
 } // getTypeSub
 
 /** Instantiate @c declaredSort, one of @c t's symbol's declared sorts, at @c t. */
@@ -128,7 +112,7 @@ static TermList instantiate(TermList declaredSort, const Term* t, unsigned typeA
     return declaredSort;
   }
   TypeArgApplicator applicator(t);
-  return SubstHelper::apply(declaredSort, applicator, !typeArgsMayBeShared(t, typeArity));
+  return SubstHelper::apply(declaredSort, applicator);
 }
 
 /**
@@ -142,11 +126,14 @@ static TermList instantiate(TermList declaredSort, const Term* t, unsigned typeA
  */
 TermList SortHelper::getResultSort(const Term* t)
 {
-  ASS(!t->isSpecial());
   ASS(!t->isLiteral());
 
   if(t->isSort()){
     return TermList(AtomicSort::superSort());
+  }
+
+  if (t->isSpecial()) {
+    return t->getSpecialData()->getSort();
   }
 
   // vAPP : !>[X0,X1]: ((X0 > X1) * X0) > X1, so an application's result sort is its
@@ -170,25 +157,13 @@ TermList SortHelper::getResultSortMono(const Term* t)
   return sym->type()->result();
 }
 
-/**
- * Try get result sort of a term.
- *
- * This function can be applied also to special terms such as if-then-else.
- */
-bool SortHelper::tryGetResultSort(const Term* t, TermList& result)
-{
-  ASS(!t->isLiteral());
-
-  TermList masterVar;
-  return getResultSortOrMasterVariable(t, result, masterVar);
-}
-
 bool SortHelper::tryGetResultSort(const TermList t, TermList& result)
 {
   if (t.isVar()) {
     return false;
   }
-  return tryGetResultSort(t.term(), result);
+  result = getResultSort(t.term());
+  return true;
 }
 
 /**
@@ -196,62 +171,10 @@ bool SortHelper::tryGetResultSort(const TermList t, TermList& result)
  */
 TermList SortHelper::getResultSort(TermList t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts)
 {
-  TermList res;
-  TermList masterVar;
-  if (!getResultSortOrMasterVariable(t, res, masterVar)) {
-    ASS(masterVar.isOrdinaryVar());
-    res = varSorts.get(masterVar.var());
-  }
-  return res;
-}
-
-/**
- * If sort of term @c t depends on a variable, assign the variable into
- * @c resultVar and return false. Otherwise assign the sort of the term
- * into @c resultSort and return true.
- */
-bool SortHelper::getResultSortOrMasterVariable(const Term* t, TermList& resultSort, TermList& resultVar)
-{
-  if(t->isSort()){
-    resultSort = AtomicSort::superSort();
-    return true;
-  }
-
-  if (!t->isSpecial()) {
-      resultSort = getResultSort(t);
-      return true;
-  }
-
-  switch(t->specialFunctor()) {
-    case SpecialFunctor::LET:
-    case SpecialFunctor::ITE:
-    case SpecialFunctor::MATCH:
-      resultSort = t->getSpecialData()->getSort();
-      return true;
-    case SpecialFunctor::FORMULA:
-      resultSort = AtomicSort::boolSort();
-      return true;
-    case SpecialFunctor::LAMBDA: {
-      resultSort = t->getSpecialData()->getSort();
-      return true;
-    }
-  }
-  ASSERTION_VIOLATION
-  
-} // SortHelper::getResultSortOrMasterVariable
-
-/**
- * If sort of term @c t depends on a variable, assign the variable into
- * @c resultVar and return false. Otherwise assign the sort of the term
- * into @c resultSort and return true.
- */
-bool SortHelper::getResultSortOrMasterVariable(const TermList t, TermList& resultSort, TermList& resultVar)
-{
   if (t.isVar()) {
-    resultVar = t;
-    return false;
+    return varSorts.get(t.var());
   }
-  return getResultSortOrMasterVariable(t.term(), resultSort, resultVar);
+  return getResultSort(t.term());
 }
 
 /**
@@ -324,7 +247,7 @@ TermList SortHelper::getEqualityArgumentSort(const Literal* lit)
  *
  * Variable @c var must occur in @c t.
  */
-TermList SortHelper::getVariableSort(TermList var, Term* t)
+TermList SortHelper::getVariableSort(TermList var, const Term* t)
 {
   TermList res;
   ALWAYS(tryGetVariableSortTerm(var, t, res, true));
@@ -336,21 +259,19 @@ TermList SortHelper::getVariableSort(TermList var, Term* t)
  *
  * The variable
  */
-bool SortHelper::tryGetVariableSort(unsigned var, Formula* f, TermList& res)
+bool SortHelper::tryGetVariableSort(unsigned var, const Formula* f, TermList& res)
 {
   TermList varTerm(var, false);
 
-  SubformulaIterator sfit(f);
-  while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(f))) {
     if (sf->connective() == LITERAL){
 
-      Literal* lit = sf->literal();
+      auto lit = sf->literal();
 
       // first handle the special equality case
       if(lit->isEquality()){
-        TermList* left = lit->nthArgument(0);
-        TermList* right = lit->nthArgument(1);
+        auto left = lit->nthArgument(0);
+        auto right = lit->nthArgument(1);
         if ((left->isVar() && left->var()==var) ||
             (right->isVar() && right->var()==var)) {
 
@@ -376,7 +297,7 @@ bool SortHelper::tryGetVariableSort(unsigned var, Formula* f, TermList& res)
         return true;
       }
       if(stt.isTerm()){
-        Term* st = stt.term();
+        auto st = stt.term();
         if(tryGetVariableSortTerm(varTerm,st,res, false)){
           return true;
         } 
@@ -404,23 +325,29 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
 
     switch(task.fncTag) {
       case COLLECT_TERM: {
-        Term* term = task.t;
+        auto term = task.t;
 
         unsigned position = 0;
-        for (TermList* ts = term->args(); ts->isNonEmpty(); ts = ts->next()) {
+        for (auto ts = term->args(); ts->isNonEmpty(); ts = ts->next()) {
           CollectTask newTask(COLLECT_TERMLIST);
           newTask.ts = *ts;
           newTask.contextSort = SortHelper::getArgSort(term, position++);
           todo.push(newTask);
         }
 
+        if (term->isTwoVarEquality()) {
+          CollectTask newTask(COLLECT_TERMLIST);
+          newTask.ts = static_cast<const Literal*>(term)->twoVarEqSort();
+          newTask.contextSort = AtomicSort::superSort();
+          todo.push(newTask);
+        }
       } break;
 
       case COLLECT_TERMLIST: {
         TermList ts = task.ts;
 
         if (ts.isTerm()) {
-          Term* term = ts.term();
+          auto term = ts.term();
 
           CollectTask newTask(term->isSpecial() ? COLLECT_SPECIALTERM : COLLECT_TERM);
           newTask.t = term;
@@ -438,11 +365,11 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
       } break;
 
       case COLLECT_SPECIALTERM: {
-        Term* term = task.t;
+        auto term = task.t;
 
         ASS(term->isSpecial());
 
-        Term::SpecialTermData* sd = term->getSpecialData();
+        auto sd = term->getSpecialData();
 
         switch (term->specialFunctor()) {
           case SpecialFunctor::ITE: {
@@ -511,17 +438,11 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
       } break;
 
       case COLLECT_FORMULA: {
-        Formula* f = task.f;
+        auto f = task.f;
 
         switch (f->connective()) {
           case LITERAL: {
-            Literal* lit = f->literal();
-            if(lit->isTwoVarEquality()){
-              CollectTask newTask(COLLECT_TERMLIST);
-              newTask.ts = lit->twoVarEqSort();
-              newTask.contextSort = AtomicSort::superSort();
-              todo.push(newTask);
-            }
+            auto lit = f->literal();
             CollectTask newTask(COLLECT_TERM);
             newTask.t = lit;
 
@@ -638,7 +559,7 @@ static void collectVariableSortsIter(CollectTask task, DHMap<unsigned,TermList, 
  * @since 15/05/2015 Gothenburg, FOOL support added
  * @author Andrei Voronkov, Evgeny Kotelnikov
  */
-void SortHelper::collectVariableSorts(Term* term, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map)
+void SortHelper::collectVariableSorts(const Term* term, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map)
 {
   CollectTask t(term->isSpecial() ? COLLECT_SPECIALTERM : COLLECT_TERM);
   t.t = term;
@@ -664,10 +585,10 @@ void SortHelper::collectVariableSorts(Formula* f, DHMap<unsigned,TermList, FnvHa
  * is in map already (or appears multiple times), assert that
  * the sorts are equal.
  */
-void SortHelper::collectVariableSorts(Unit* u, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound)
+void SortHelper::collectVariableSorts(const Unit* u, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound)
 {
   if (!u->isClause()) {
-    FormulaUnit* fu = static_cast<FormulaUnit*>(u);
+    auto fu = static_cast<const FormulaUnit*>(u);
 
     CollectTask task(COLLECT_FORMULA);
     task.f = fu->formula();
@@ -677,8 +598,8 @@ void SortHelper::collectVariableSorts(Unit* u, DHMap<unsigned,TermList, FnvHash,
     return;
   }
 
-  Clause* cl = static_cast<Clause*>(u);
-  for (Literal* l : cl->iterLits()) {
+  auto cl = static_cast<const Clause*>(u);
+  for (auto l : cl->iterLits()) {
 
     CollectTask task(COLLECT_TERM);
     task.t = l;
@@ -747,13 +668,13 @@ void SortHelper::normaliseSort(TermStack qVars, TermList& sort)
  *   traverses all subformulas, including those in special terms! If those invocations of tryGetVariableSortTerm
  *   would again go after these subformulas, nested useless calls could arise.
  */
-bool SortHelper::tryGetVariableSortTerm(TermList var, Term* t0, TermList& result, bool recurseToSubformulas)
+bool SortHelper::tryGetVariableSortTerm(TermList var, const Term* t0, TermList& result, bool recurseToSubformulas)
 {
   ASS(var.isVar());
 
   NonVariableIterator sit(t0,true);
   while (sit.hasNext()) {
-    Term* t = sit.next().term();
+    auto t = sit.next().term();
     if(t->isLet()){
       if (recurseToSubformulas) {
         Formula* binding = t->getSpecialData()->getLetBinding();
@@ -820,7 +741,7 @@ bool SortHelper::tryGetVariableSortTerm(TermList var, Term* t0, TermList& result
       continue;
     }
     int idx = 0;
-    TermList* args = t->args();
+    auto args = t->args();
     while (!args->isEmpty()) {
 //      cout << "The arg is " + args->toString() << endl;
 //      cout << "the var is " + var.toString() << endl;
@@ -841,17 +762,17 @@ bool SortHelper::tryGetVariableSortTerm(TermList var, Term* t0, TermList& result
  *
  * @pre Arguments of t must be shared.
  */
-bool SortHelper::areImmediateSortsValidPoly(Term* t)
+bool SortHelper::areImmediateSortsValidPoly(const Term* t)
 {
   ASS(!t->isSuper());  
 
-  if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-    Literal* lit = static_cast<Literal*>(t);
+  if (t->isLiteral() && static_cast<const Literal*>(t)->isEquality()) {
+    auto lit = static_cast<const Literal*>(t);
     TermList eqSrt = getEqualityArgumentSort(lit);
     for (unsigned i=0; i<2; i++) {
       TermList arg = *t->nthArgument(i);
       if (!arg.isTerm()) { continue; }
-      Term* ta = arg.term();
+      auto ta = arg.term();
       TermList argSort = getResultSort(ta);
       if (eqSrt != argSort) {
         return false;
@@ -866,7 +787,7 @@ bool SortHelper::areImmediateSortsValidPoly(Term* t)
   for (unsigned i = 0; i < arity; i++) {
     TermList arg = *t->nthArgument(i);
     if (!arg.isTerm()) { continue; }
-    Term* ta = arg.term();
+    auto ta = arg.term();
     TermList argSort = getResultSort(ta);
     if (instantiate(type->arg(i), t, typeArity) != argSort) {
       return false;
@@ -882,17 +803,17 @@ bool SortHelper::areImmediateSortsValidPoly(Term* t)
  *
  * @pre Arguments of t must be shared.
  */
-bool SortHelper::areImmediateSortsValidMono(Term* t)
+bool SortHelper::areImmediateSortsValidMono(const Term* t)
 {
   ASS(!t->isSuper());  
 
-  if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-    Literal* lit = static_cast<Literal*>(t);
+  if (t->isLiteral() && static_cast<const Literal*>(t)->isEquality()) {
+    auto lit = static_cast<const Literal*>(t);
     TermList eqSrt = getEqualityArgumentSort(lit);
     for (unsigned i=0; i<2; i++) {
       TermList arg = *t->nthArgument(i);
       if (!arg.isTerm()) { continue; }
-      Term* ta = arg.term();
+      auto ta = arg.term();
       TermList argSort = getResultSortMono(ta);
       if (eqSrt != argSort) {
         return false;
@@ -906,7 +827,7 @@ bool SortHelper::areImmediateSortsValidMono(Term* t)
   for (unsigned i=0; i<arity; i++) {
     TermList arg = *t->nthArgument(i);
     if (!arg.isTerm()) { continue; }
-    Term* ta = arg.term();
+    auto ta = arg.term();
     TermList argSort = getResultSortMono(ta);
     if (type->arg(i) != argSort) {
       //cout << "error with expected " << type.arg(i) << " and actual " << argSort << " when functor is " << t->functor() << " and arg is " << arg << endl;
@@ -922,18 +843,11 @@ bool SortHelper::areImmediateSortsValidMono(Term* t)
  *
  * @pre Arguments of sorts must be shared.
  */
-bool SortHelper::allTopLevelArgsAreSorts(AtomicSort* sort)
+bool SortHelper::allTopLevelArgsAreSorts(const AtomicSort* sort)
 {
-  for(unsigned i = 0; i < sort->arity(); i++){
-    TermList arg = *sort->nthArgument(i);
-    if(arg.isVar()){
-      continue;
-    }
-    if(!arg.term()->isSort()){
-      return false;
-    }
-  }
-  return true;
+  return anyArgIter(sort).all([](TermList arg) {
+    return arg.isVar() || arg.term()->isSort();
+  });
 }
 
 TermList SortHelper::getIndexSort(TermList arraySort)
@@ -967,7 +881,7 @@ bool SortHelper::areSortsValid(Clause* cl)
   }
   return true;
 }
-bool SortHelper::areSortsValid(Term* t0)
+bool SortHelper::areSortsValid(const Term* t0)
 {
   DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
   return areSortsValid(t0, varSorts);
@@ -980,13 +894,13 @@ bool SortHelper::areSortsValid(Term* t0)
  * @since 04/05/2013 Manchester, new NonVariableIterator is used
  * @author Andrei Voronkov
  */
-bool SortHelper::areSortsValid(Term* t0, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts)
+bool SortHelper::areSortsValid(const Term* t0, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts)
 {
   NonVariableIterator sit(t0,true);
   while (sit.hasNext()) {
-    Term* t = sit.next().term();
+    auto t = sit.next().term();
     int idx = 0;
-    TermList* args = t->args();
+    auto args = t->args();
     while (!args->isEmpty()) {
       TermList argSrt = getArgSort(t,idx);
       TermList arg = *args;

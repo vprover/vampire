@@ -40,7 +40,7 @@ class InterpretedNormalizer::FunctionTranslator
 public:
   virtual ~FunctionTranslator() {}
 
-  virtual TermList translate(Term* trm) = 0;
+  virtual TermList translate(const Term* trm) = 0;
 };
 
 /**
@@ -57,7 +57,7 @@ public:
 
   }
 
-  TermList translate(Term* trm) override
+  TermList translate(const Term* trm) override
   {
     ASS_EQ(trm->functor(), _origFun);
 
@@ -91,7 +91,7 @@ public:
     _one = TermList(theory->representConstant(IntegerConstantType(1)));
   }
 
-  TermList translate(Term* trm) override
+  TermList translate(const Term* trm) override
   {
     ASS_EQ(trm->functor(), _succFun);
 
@@ -122,7 +122,7 @@ public:
     _uMinusFun = env.signature->getInterpretingSymbol(uMinus);
   }
 
-  TermList translate(Term* trm) override
+  TermList translate(const Term* trm) override
   {
     ASS_EQ(trm->functor(), _bMinusFun);
 
@@ -161,7 +161,7 @@ public:
   /** Predicate that is being rewritten by this object */
   unsigned srcPred() const { return _srcPred; }
 
-  Literal* apply(Literal* lit)
+  const Literal* apply(const Literal* lit)
   {
     ASS_EQ(lit->functor(), _srcPred);
 
@@ -219,7 +219,7 @@ public:
     //addRoundingFunctionTransformer(Theory::REAL_QUOTIENT_F, Theory::REAL_QUOTIENT, Theory::REAL_FLOOR);
   }
 
-  void apply(Literal* lit, bool& constantRes, Literal*& litRes, bool& boolRes)
+  void apply(const Literal* lit, bool& constantRes, const Literal*& litRes, bool& boolRes)
   {
     if (!lit->isEquality() && theory->isInterpretedPredicate(lit->functor()))
     {
@@ -257,18 +257,18 @@ protected:
     if(theory->isInterpretedFunction(trm)) {
       Interpretation itp = theory->interpretFunction(trm);
       if(isTrivialInterpretation(itp)) {
-	Term* t = trm.term();
-	ASS_EQ(t->arity(),1);
-	return t->termArg(0);
+        auto t = trm.term();
+        ASS_EQ(t->arity(),1);
+        return t->termArg(0);
       }
     }
     if(trm.isTerm()) {
-      Term* t = trm.term();
+      auto t = trm.term();
       unsigned func = t->functor();
       FunctionTranslator* transl = getFnTranslator(func);
       if(transl) {
-	trm = transl->translate(t);
-	goto start;
+        trm = transl->translate(t);
+        goto start;
       }
     }
     return trm;
@@ -377,9 +377,9 @@ protected:
    */
   Formula* applyLiteral(Formula* f) override
   {
-    Literal* lit = f->literal();
+    auto lit = f->literal();
     bool isConst;
-    Literal* newLit;
+    const Literal* newLit;
     bool newConst;
     _litTransf->apply(lit, isConst, newLit, newConst);
     if(isConst) {
@@ -467,10 +467,10 @@ Clause* InterpretedNormalizer::apply(Clause* cl)
   bool modified = false;
 
   for(unsigned i=0; i<clen; i++) {
-    Literal* orig = (*cl)[i];
+    auto orig = (*cl)[i];
 
     bool isConst;
-    Literal* newLit;
+    const Literal* newLit;
     bool newConst;
     _litTransf->apply(orig, isConst, newLit, newConst);
 

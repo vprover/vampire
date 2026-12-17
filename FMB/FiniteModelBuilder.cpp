@@ -385,10 +385,10 @@ void FiniteModelBuilder::init()
 
     // Do we have a ground unit equality between constants?
     if(c->length()==1 && c->varCnt()==0){
-      Literal* l = (*c)[0];
+      auto l = (*c)[0];
       if(l->isEquality() && l->isNegative()){
-        TermList* left = l->nthArgument(0);
-        TermList* right = l->nthArgument(1);
+        auto left = l->nthArgument(0);
+        auto right = l->nthArgument(1);
 
         if(left==right){
           // we have discovered unsat
@@ -474,7 +474,7 @@ void FiniteModelBuilder::init()
 
     // cout << "Normalize " << c->toString() <<endl;
     for(unsigned i=0;i<c->length();i++){
-      Literal* l = (*c)[i];
+      auto l = (*c)[i];
       n.normalizeVariables(l);
       (*c)[i] = n.apply(l);
     }
@@ -729,10 +729,10 @@ void FiniteModelBuilder::init()
       DArray<unsigned>* csig = new DArray<unsigned>(c->varCnt()); 
       DArray<bool> csig_set(c->varCnt());
       for(unsigned i=0;i<c->varCnt();i++) csig_set[i]=false;
-      static Stack<Literal*> twoVarEqualities;
+      static LiteralStack twoVarEqualities;
       twoVarEqualities.reset();
       for(unsigned i=0;i<c->length();i++){
-        Literal* lit = (*c)[i];
+        auto lit = (*c)[i];
         if(lit->isEquality()){
           if(lit->isTwoVarEquality()){
              twoVarEqualities.push(lit);
@@ -740,7 +740,7 @@ void FiniteModelBuilder::init()
           }
           ASS(lit->nthArgument(0)->isTerm());
           ASS(lit->nthArgument(1)->isVar());
-          Term* t = lit->nthArgument(0)->term();
+          auto t = lit->nthArgument(0)->term();
           ASS(!del_f[t->functor()]);
           const DArray<unsigned>& fsg = _sortedSignature->functionSignatures[t->functor()];
           ASS_REP(fsg.size() == env.signature->functionArity(t->functor())+1,  fsg.size());
@@ -777,9 +777,9 @@ void FiniteModelBuilder::init()
           }
         }
       }
-      Stack<Literal*>::Iterator tvit(twoVarEqualities);
+      LiteralStack::Iterator tvit(twoVarEqualities);
       while(tvit.hasNext()){
-        Literal* lit = tvit.next();
+        auto lit = tvit.next();
         ASS(lit->isTwoVarEquality());
         unsigned var1 = lit->nthArgument(0)->var();
         unsigned var2 = lit->nthArgument(1)->var();
@@ -1002,7 +1002,7 @@ instanceLabel:
 
         // Ground and translate each literal into a SATLiteral
         for(unsigned lindex=0;lindex<c->length();lindex++){
-          Literal* lit = (*c)[lindex];
+          auto lit = (*c)[lindex];
 
           // check cases where literal is x=y
           if(lit->isTwoVarEquality()){
@@ -1019,7 +1019,7 @@ instanceLabel:
           if(lit->isEquality()){
             ASS(lit->nthArgument(0)->isTerm());
             ASS(lit->nthArgument(1)->isVar());
-            Term* t = lit->nthArgument(0)->term();
+            auto t = lit->nthArgument(0)->term();
             unsigned functor = t->functor();
             unsigned arity = t->arity();
             static DArray<unsigned> use;
@@ -1575,6 +1575,12 @@ MainLoopResult FiniteModelBuilder::runImpl()
         // (as the model found may in fact be smaller than the assumed contour in some of the sort dimensions)
 
         for (unsigned i = 0; i < _distinctSortSizes.size(); i++) {
+          // instances of a monotonic sort are not marked and only its weakest totality is added, under the top (assumed) marker;
+          // the other markers are therefore unconstrained and say nothing about which part of the domain the assignment uses
+          if (_sortedSignature->monotonicSorts[i]) {
+            continue;
+          }
+
           unsigned j = 0;
           for (; j < _distinctSortSizes[i]; j++) {
             if (_solver->trueInAssignment(SATLiteral(marker_offsets[i]+j,0))) {
@@ -1635,8 +1641,8 @@ MainLoopResult FiniteModelBuilder::runImpl()
 
           // cout << "which_sort(var) = " << srt << endl;
 
-          // skip if already maxed
-          if (_distinctSortSizes[srt] == _distinctSortMaxs[srt]) {
+          // skip if already maxed (the constraints below can push a sort past its max)
+          if (_distinctSortSizes[srt] >= _distinctSortMaxs[srt]) {
             continue;
           }
 
@@ -1668,6 +1674,7 @@ MainLoopResult FiniteModelBuilder::runImpl()
 
           { // check distinct sort constraints (until fixpoint)
             bool updated;
+            unsigned rounds = 0;
             do {
               updated = false;
               Stack<std::pair<unsigned,unsigned>>::Iterator it1(_distinct_sort_constraints);
@@ -1680,14 +1687,22 @@ MainLoopResult FiniteModelBuilder::runImpl()
               }
 
               Stack<std::pair<unsigned,unsigned>>::Iterator it2(_strict_distinct_sort_constraints);
-              while (it1.hasNext()) {
-                std::pair<unsigned,unsigned> constr = it1.next();
+              while (it2.hasNext()) {
+                std::pair<unsigned,unsigned> constr = it2.next();
                 if (_distinctSortSizes[constr.first] <= _distinctSortSizes[constr.second]) {
                   _distinctSortSizes[constr.first] = _distinctSortSizes[constr.second]+1;
                   updated = true;
                 }
               }
 
+              // sizes propagate along paths, which settle within this many rounds unless a cycle goes through a strict constraint
+              if (updated && ++rounds >= _distinctSortSizes.size()) {
+                if(outputAllowed()){
+                  addCommentSignForSZS(cout);
+                  cout << "Problem does not have a finite model." << endl;
+                }
+                goto gave_up;
+              }
             } while (updated);
           }
 

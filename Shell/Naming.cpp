@@ -81,6 +81,7 @@ FormulaUnit* Naming::apply(FormulaUnit* unit, UnitList*& defs) {
   }
 
   _defs = UnitList::empty();
+  _affinity = unit->goalAffinity();
 
   // The original recursive call was here:
 
@@ -1056,9 +1057,7 @@ bool Naming::canBeInDefinition(Formula* f, Where where) {
 
   bool unQuant = false;
   bool exQuant = false;
-  SubformulaIterator sfit(f);
-  while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(f))) {
     if (sf->connective() == FORALL) {
       unQuant = true;
     }
@@ -1077,7 +1076,7 @@ bool Naming::canBeInDefinition(Formula* f, Where where) {
   return true;
 }
 
-std::pair<Literal*, const Signature::Symbol*> Naming::getDefinitionLiteral(Formula* f, VList* freeVars) {
+std::pair<const Literal*, const Signature::Symbol*> Naming::getDefinitionLiteral(Formula* f, VList* freeVars) {
   unsigned arity = VList::length(freeVars);
 
   static TermStack termVarSorts;
@@ -1186,7 +1185,7 @@ Formula* Naming::introduceDefinition(Formula* f, bool iff) {
     }
     def = new QuantifiedFormula(FORALL, vsfifo.list(), def);
   }
-  Unit* definition = new FormulaUnit(def, NonspecificInference0(UnitInputType::AXIOM,InferenceRule::PREDICATE_DEFINITION));
+  Unit* definition = new FormulaUnit(def, NonspecificInference0(_affinity,InferenceRule::PREDICATE_DEFINITION));
 
   InferenceStore::instance()->recordIntroducedSymbol(definition, sym);
 

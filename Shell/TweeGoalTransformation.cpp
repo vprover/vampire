@@ -30,7 +30,6 @@
  */
 
 #include "Kernel/Clause.hpp"
-#include "Kernel/FormulaUnit.hpp"
 #include "Kernel/HOL/HOL.hpp"
 #include "Kernel/Problem.hpp"
 #include "Kernel/TermIterators.hpp"
@@ -43,7 +42,6 @@
 #include "TweeGoalTransformation.hpp"
 
 using Kernel::Clause;
-using Kernel::Literal;
 using Kernel::Problem;
 using Kernel::Unit;
 using Kernel::UnitList;
@@ -64,7 +62,7 @@ class Definizator : public BottomUpTermTransformer {
     UnitList* premises;
 
     // for each relevant term, cache the introduced symbol and the corresponding definition
-    DHMap<Term*,std::pair<unsigned,Clause*>, FnvHash, PtrIdentityHash> _cache;
+    DHMap<const Term*,std::pair<unsigned,Clause*>, FnvHash, PtrIdentityHash> _cache;
 
     Definizator(bool groundOnly) : newUnits(UnitList::empty()), _groundOnly(groundOnly) {}
   private:
@@ -78,7 +76,7 @@ class Definizator : public BottomUpTermTransformer {
 
     // a helper function to collect terms variables and their sorts
     // all stored in the above private fields to be looked up by transformSubterm
-    void scanVars(Term* t) {
+    void scanVars(const Term* t) {
       static DHSet<unsigned, FnvHash, IdentityHash> varSeen;
       varSeen.reset();
       _typeArity = 0;
@@ -114,7 +112,7 @@ class Definizator : public BottomUpTermTransformer {
     TermList transformSubterm(TermList trm) override {
       // cout << "tf: " << trm.toString() << endl;
       if (trm.isVar()) return trm;
-      Term* t = trm.term();
+      const Term* t = trm.term();
       if (t->isSort() || t->arity() == 0 || (!t->ground() && _groundOnly)) return trm;
 
       if (env.options->tweeSkipArrows() && SortHelper::getResultSort(t).isArrowSort()) {
@@ -126,7 +124,7 @@ class Definizator : public BottomUpTermTransformer {
         return trm;
       }
 
-      Term* key = t;
+      auto key = t;
       if (!t->ground()) {
         // as we go bottom up, t is never too big (well, it could be wide, but at least not deep)
         static Renaming rnm;
@@ -167,18 +165,9 @@ class Definizator : public BottomUpTermTransformer {
 
           // (we don't care the definition is not rectified, as long as it's correct)
           // it is correct, because the lhs below is t and not key
-          auto equation = Literal::createEquality(true, res, TermList(t), SortHelper::getResultSort(res.term()));
-          Inference inference(NonspecificInference0(UnitInputType::AXIOM,InferenceRule::FUNCTION_DEFINITION));
           Unit* intro;
-
-          // unflip equation first if needed to document original orientation for TSTP
-          if (res == equation->termArg(0)) {
-            newDef = Clause::fromLiterals({ equation }, inference);
-            intro = newDef;
-          } else {
-            intro = new FormulaUnit(new AtomicFormula(equation, /*flipForPrinting=*/true), inference);
-            newDef = Clause::fromLiterals({ equation }, FormulaClauseTransformation(InferenceRule::REORIENT_EQUATIONS, intro));
-          }
+          newDef = Clause::definitionKeepingOrientation(res, TermList(t), SortHelper::getResultSort(res.term()),
+              NonspecificInference0(GoalAffinity::AXIOM,InferenceRule::FUNCTION_DEFINITION), intro);
 
           InferenceStore::instance()->recordIntroducedSymbol(intro, newSym);
         } else {
@@ -220,13 +209,13 @@ class Definizator : public BottomUpTermTransformer {
 
 void Shell::TweeGoalTransformation::apply(Problem &prb, bool groundOnly)
 {
-  Stack<Literal*> newLits;
+  LiteralStack newLits;
   Definizator df(groundOnly);
 
   UnitList::RefIterator uit(prb.units());
   while (uit.hasNext()) {
     Unit* &u = uit.next();
-    if (!u->derivedFromGoal())
+    if (u->goalAffinity() < GoalAffinity::CONJECTURE)
       continue;
 
     ASS(u->isClause());
@@ -236,9 +225,9 @@ void Shell::TweeGoalTransformation::apply(Problem &prb, bool groundOnly)
 
     newLits.reset();
     for (unsigned i = 0; i < c->size(); i++) {
-      Literal* l = c->literals()[i];
+      auto l = c->literals()[i];
       // cout << "L: " << l->toString() << endl;
-      Literal* nl = df.transformLiteral(l);
+      auto nl = df.transformLiteral(l);
       // cout << "NL: " << nl->toString() << endl;
       newLits.push(nl);
     }

@@ -55,7 +55,10 @@ pel!=off > peltl ~uf 0.9,5.0
 tgt!=off > tsa ~cat on:4,off:1
 
 # sine_selection
-intent=unsat > ss ~cat off:1182,included:135,axioms:392
+intent=unsat > ss ~cat off:1182,on:527
+
+# sine_affinity_threshold
+ss=on > ssat ~cat axiom:135,assumption:300,conjecture:92
 
 # sine_depth
 intent=unsat ss!=off > sd ~cat 0:45,1:13,2:12,3:5,4:4,5:4,7:3,10:2,12:1,15:1
@@ -76,7 +79,17 @@ intent=unsat > sa ~cat lrs:600,discount:572,otter:236
 intent=sat > sa ~cat otter:60,discount:28
 
 # set_of_support
-intent=unsat > sos ~cat off:80,on:17,all:10
+intent=unsat > sos ~cat off:80,on:27,type_classes:20
+
+# sos_total_selection
+sos=on > sosts ~cat off:17,on:10
+sos=type_classes > sosts ~cat off:1,on:2
+
+# sos_affinity_threshold
+sos=on > sosat ~cat assumption:3,conjecture:1,axiom:1
+
+# type_guard_selection (new; weights are a guess, not tuned)
+> tgs ~cat off:1,on:1
 
 # lrs_first_time_check
 > $lftc ~cat N:5,Y:1
@@ -127,6 +140,8 @@ $nwc=1 > nwc ~cat 1:1
 $nwc!=1 > nwc ~uf 0.5,15.0
 # TODO: we will most likely want a new distribution here for ($nwc!=1) just above!
 
+# nongoal_weight_affinity_threshold
+$nwc!=1 > nwat ~cat conjecture:2,assumption:3,axiom:1
 
 # literal_maximality_aftercheck
 > lma ~cat off:500,on:83
@@ -369,6 +384,9 @@ avsq=on > avsqr ~u2r -5;3;,
 
 # HIGHER ORDER STUFF
 
+# hol_fo_weight (new; weights are a guess, not tuned)
+> hfw ~cat off:1,on:1
+
 # complex_bool_reasoning
 > cbe ~cat on:100,off:65
 
@@ -399,6 +417,9 @@ cnfonf=conj_eager > hi ~cat off:100,on:5
 # equality_to_equiv
 > e2e ~cat off:222,on:64
 
+# hol_fo_definitions (best together with e2e=on, which turns Boolean bodies into <=>; no effect under the lazy cnfonf variants)
+> hfd ~cat off:1,on:1
+
 # func_ext
 > fe ~cat abstraction:172,off:74,axiom:40
 
@@ -411,6 +432,9 @@ uwa=hol > uwa_fpi ~cat off:1,on:5
 
 # hol_unif_depth
 uwa=hol > hud ~ui 0,25
+
+# hol_unif_max_weight
+uwa=hol > humw ~ui 100,10000
 
 # iff_xor_rewriter
 > ixr ~cat on:100,off:21

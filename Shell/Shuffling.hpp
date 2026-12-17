@@ -39,7 +39,7 @@ using namespace Kernel;
 class Shuffling
 {
 private:
-  typedef Coproduct<Formula*, Literal*, TermList> Shufflable;
+  typedef Coproduct<Formula*, const Literal*, TermList> Shufflable;
 
   static void shuffleIter(Shufflable sh);
 
@@ -55,7 +55,7 @@ public:
   static void shuffle(Clause*);   // shuffling a clause; it assumes literals are shared (i.e. nothing "special" in them anyway) so it does not touch those
 
   static void shuffle(Formula* f) { shuffleIter(Shufflable(f)); }  // shuffling a formula; will try to descend also to the term level, to shuffle around commutative operators and formulas inside terms (if applicable)
-  static void shuffle(Literal* l) { shuffleIter(Shufflable(l)); }
+  static void shuffle(const Literal* l) { shuffleIter(Shufflable(l)); }
   static void shuffle(TermList tl) { shuffleIter(Shufflable(tl)); }
 
   template<typename Arrayish>

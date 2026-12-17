@@ -62,8 +62,8 @@ namespace Shell {
           Expression(Formula* f, int polarity): _tag(FORMULA), _formula(f), _polarity(polarity) {}
           Expression(TermList ts): Expression(ts, 1) {}
           Expression(TermList ts, int polarity): _tag(TERM), _term(ts), _polarity(polarity) {}
-          Expression(Term* t): Expression(TermList(t)) {}
-          Expression(Term* t, int polarity): Expression(TermList(t), polarity) {}
+          Expression(const Term* t): Expression(TermList(t)) {}
+          Expression(const Term* t, int polarity): Expression(TermList(t), polarity) {}
 
           bool isTerm() { return _tag == TERM; }
           TermList getTerm() { ASS(isTerm()); return _term; }
@@ -89,7 +89,7 @@ namespace Shell {
 
       SubexpressionIterator(Formula* f);
       SubexpressionIterator(FormulaList* fs);
-      SubexpressionIterator(Term* t);
+      SubexpressionIterator(const Term* t);
       SubexpressionIterator(TermList ts);
 
     private:

@@ -69,12 +69,12 @@ ClauseIterator FOOLParamodulation::generateClauses(Clause* premise) {
 
   auto literals = premise->getSelectedLiteralIterator();
   while (literals.hasNext()) {
-    Literal* literal = literals.next();
+    auto literal = literals.next();
 
     // we shouldn't touch literals of the form s = false
     if (literal->isEquality() && literal->polarity()) {
-      TermList* lhs = literal->nthArgument(0);
-      TermList* rhs = literal->nthArgument(1);
+      auto lhs = literal->nthArgument(0);
+      auto rhs = literal->nthArgument(1);
       if ((lhs->isTerm() && env.signature->isFoolConstantSymbol(false,lhs->term()->functor())) ||
           (rhs->isTerm() && env.signature->isFoolConstantSymbol(false,rhs->term()->functor()))) {
         literalPosition++;
@@ -85,7 +85,7 @@ ClauseIterator FOOLParamodulation::generateClauses(Clause* premise) {
     // we shouldn't replace variables, hence NonVariableIterator (also NonType, to support polymorphism)
     NonVariableNonTypeIterator nvi(literal);
     while (nvi.hasNext()) {
-      Term* subterm = nvi.next();
+      auto subterm = nvi.next();
       unsigned functor = subterm->functor();
 
       // we shouldn't replace boolean constants
@@ -109,7 +109,7 @@ ClauseIterator FOOLParamodulation::generateClauses(Clause* premise) {
   substitution:
 
   // Found a boolean term! Create the C[true] \/ s = false clause
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   // Copy the literals from the premise except for the one at `literalPosition`,
   // that has the occurrence of `booleanTerm` replaced with false

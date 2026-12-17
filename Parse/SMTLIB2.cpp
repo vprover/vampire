@@ -804,7 +804,7 @@ void SMTLIB2::readDefineFun(const std::string& name, LExpr* iArgs, LExpr* oSort,
   TermStack args = typeVars;
   args.loadFromIterator(TermStack::BottomFirstIterator(termArgs));
 
-  Literal* lit;
+  const Literal* lit;
   if (isTrueFun) {
     TermList lhs(Term::create(symbIdx,args.size(),args.begin()));
     auto p = env.signature->getFnDef(symbIdx);
@@ -828,7 +828,7 @@ void SMTLIB2::readDefineFun(const std::string& name, LExpr* iArgs, LExpr* oSort,
     env.signature->protectPredicate(symbIdx);
   }
 
-  FormulaUnit* fu = new FormulaUnit(fla, FromInput(UnitInputType::ASSUMPTION));
+  FormulaUnit* fu = new FormulaUnit(fla, FromInput(GoalAffinity::AXIOM));
 
   _formulas.pushBack(fu);
 }
@@ -897,7 +897,7 @@ void SMTLIB2::readDefineFunsRec(LExpr* declsExpr, LExpr* defsExpr)
     unsigned symbIdx = decl.sym.first;
     bool isTrueFun = !decl.sym.second;
 
-    Literal* lit;
+    const Literal* lit;
     if (isTrueFun) {
       TermList lhs(Term::create(symbIdx,decl.args.size(),decl.args.begin()));
       auto p = env.signature->getFnDef(symbIdx);
@@ -921,7 +921,7 @@ void SMTLIB2::readDefineFunsRec(LExpr* declsExpr, LExpr* defsExpr)
       env.signature->protectPredicate(symbIdx);
     }
 
-    FormulaUnit* fu = new FormulaUnit(fla, FromInput(UnitInputType::ASSUMPTION));
+    FormulaUnit* fu = new FormulaUnit(fla, FromInput(GoalAffinity::AXIOM));
     _formulas.pushBack(fu);
 
     _lookups.pop();
@@ -1153,7 +1153,7 @@ bool SMTLIB2::ParseResult::asFormula(Formula*& resFrm)
   if (sort == AtomicSort::boolSort()) {
     // can we unwrap instead of wrapping back and forth?
     if (trm.isTerm()) {
-      Term* t = trm.term();
+      auto t = trm.term();
       if (t->isFormula()) {
         resFrm = attachLabelToFormula(t->getSpecialData()->getFormula());
 
@@ -1478,7 +1478,7 @@ void SMTLIB2::parseLetEnd(LExpr* exp)
     }
 
     ASS(exprTerm.isTerm());
-    auto exprT = exprTerm.term();
+    const Term* exprT = exprTerm.term();
     if (exprSort == AtomicSort::boolSort()) { // it has to be formula term, with atomic formula
       exprT = exprT->getSpecialData()->getFormula()->literal();
     }
@@ -1495,7 +1495,7 @@ void SMTLIB2::parseLetEnd(LExpr* exp)
     if (varList) {
       args.loadFromIterator(iterTraits(varList->iter()).map(unsignedToVarFn));
     }
-    Term* lhs;
+    const Term* lhs;
     if (exprSort == AtomicSort::boolSort()) {
       // This solution is ugly, but either := has to be special or we have
       // to wrap this as a formula to preserve the term-formula boundary.
@@ -1644,10 +1644,10 @@ void SMTLIB2::parseMatchEnd(LExpr *exp)
   LOG2("CASE matched ", matchedTerm.toString());
 
   std::map<unsigned, TermAlgebraConstructor *> ctorFunctors;
-  TermAlgebra *ta = env.signature->getTermAlgebraOfSort(matchedTermSort);
-  if (ta == nullptr) {
+  if (!env.signature->isTermAlgebraSort(matchedTermSort)) {
     USER_ERROR_EXPR("Match term '" + matchedTerm.toString() + "' is not of a term algebra type in expression '" + exp->toString() + "'");
   }
+  TermAlgebra *ta = env.signature->getTermAlgebraOfSort(matchedTermSort);
   for (unsigned int i = 0; i < ta->nConstructors(); i++) {
     ctorFunctors.insert({ ta->constructor(i)->functor(), ta->constructor(i) });
   }
@@ -2087,7 +2087,7 @@ bool SMTLIB2::parseAsBuiltinFormulaSymbol(const std::string& id, LExpr* exp)
           TermList second;
           firstParseResult.asTerm(first);
           secondParseResult.asTerm(second);
-          Literal *l = Literal::createEquality(true, first, second, firstParseResult.sort);
+          auto l = Literal::createEquality(true, first, second, firstParseResult.sort);
           lastConjunct = new AtomicFormula(l, first != l->termArg(0));
         }
       } else {
@@ -2125,7 +2125,7 @@ bool SMTLIB2::parseAsBuiltinFormulaSymbol(const std::string& id, LExpr* exp)
             TermList second;
             firstParseResult.asTerm(first);
             secondParseResult.asTerm(second);
-            Literal *l = Literal::createEquality(true, first, second, firstParseResult.sort);
+            auto l = Literal::createEquality(true, first, second, firstParseResult.sort);
             lastConjunct = new AtomicFormula(l, first != l->termArg(0));
           }
         } else {
@@ -2793,7 +2793,7 @@ void SMTLIB2::readAssert(LExpr* body)
     USER_ERROR_EXPR("Asserted expression of non-boolean sort "+body->toString());
   }
 
-  FormulaUnit* fu = new FormulaUnit(fla, FromInput(res.isGoal ? UnitInputType::NEGATED_CONJECTURE : UnitInputType::ASSUMPTION));
+  FormulaUnit* fu = new FormulaUnit(fla, FromInput(res.isGoal ? GoalAffinity::CONJECTURE : GoalAffinity::AXIOM));
   _formulas.pushBack(fu);
 }
 
@@ -2808,7 +2808,7 @@ void SMTLIB2::readAssertClaim(LExpr* body)
 
   static unsigned claim_id = 0;
 
-  FormulaUnit* fu = new FormulaUnit(fla, FromInput(UnitInputType::ASSUMPTION));
+  FormulaUnit* fu = new FormulaUnit(fla, FromInput(GoalAffinity::AXIOM));
   _formulas.pushBack(TPTP::processClaimFormula(fu,fla,"claim"+Int::toString(claim_id++)));
 }
 
@@ -2821,9 +2821,9 @@ void SMTLIB2::readAssertNot(LExpr* body)
     USER_ERROR_EXPR("Asserted expression of non-boolean sort "+body->toString());
   }
 
-  FormulaUnit* fu = new FormulaUnit(fla, FromInput(UnitInputType::CONJECTURE));
+  FormulaUnit* fu = new FormulaUnit(fla, InputConjecture());
   fu = new FormulaUnit(new NegatedFormula(fla),
-                       FormulaClauseTransformation(InferenceRule::NEGATED_CONJECTURE, fu));
+                       FormulaClauseTransformation(InferenceRule::CONJECTURE_NEGATION, fu));
   _formulas.pushBack(fu);
 }
 
@@ -2861,9 +2861,9 @@ void SMTLIB2::readAssertSynth(LExpr* forall, LExpr* exist, LExpr* body)
 
   fla = new QuantifiedFormula(Connective::EXISTS, evarSorts, fla);
   fla = new QuantifiedFormula(Connective::FORALL, fvarSorts, fla);
-  FormulaUnit* fu = new FormulaUnit(fla, FromInput(UnitInputType::CONJECTURE));
+  FormulaUnit* fu = new FormulaUnit(fla, InputConjecture());
   fu = new FormulaUnit(new NegatedFormula(fla),
-                       FormulaClauseTransformation(InferenceRule::NEGATED_CONJECTURE, fu));
+                       FormulaClauseTransformation(InferenceRule::CONJECTURE_NEGATION, fu));
   _formulas.pushBack(fu);
 }
 

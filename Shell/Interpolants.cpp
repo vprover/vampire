@@ -410,7 +410,7 @@ namespace Shell
             continue;
             }
 
-            if (cur->inference().rule() == InferenceRule::NEGATED_CONJECTURE) {
+            if (cur->inference().rule() == InferenceRule::CONJECTURE_NEGATION) {
             VirtualIterator<Unit*> pars = cur->getParents();
 
             // negating the conjecture is not a sound inference,
@@ -427,7 +427,7 @@ namespace Shell
             ASS(!pars.hasNext()); // negating a conjecture should have exactly one parent
 
             cur->inference().destroy();
-            cur->inference() = FromInput(UnitInputType::NEGATED_CONJECTURE); // negated conjecture without a parent (non-standard, but nobody will see it)
+            cur->inference() = FromInput(GoalAffinity::CONJECTURE); // negated conjecture without a parent (non-standard, but nobody will see it)
             }
 
             todo.loadFromIterator(cur->getParents());

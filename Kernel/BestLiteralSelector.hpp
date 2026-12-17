@@ -23,7 +23,6 @@
 #include "Lib/Comparison.hpp"
 #include "Lib/DArray.hpp"
 #include "Lib/Set.hpp"
-#include "Lib/Stack.hpp"
 
 #include "Term.hpp"
 #include "Clause.hpp"
@@ -42,7 +41,7 @@ using namespace Lib;
  * maintain completeness.
  *
  * Objects of the QComparator class must provide a method
- * Lib::Comparison compare(Literal*, Literal*)
+ * Lib::Comparison compare(const Literal*, Literal*)
  * that compares the quality of two literals.
  */
 template<class QComparator>
@@ -60,9 +59,9 @@ protected:
   void doSelection(Clause* c, unsigned eligible) override
   {
     unsigned besti=0;
-    Literal* best=(*c)[0];
+    auto best=(*c)[0];
     for(unsigned i=1;i<eligible;i++) {
-      Literal* lit=(*c)[i];
+      auto lit=(*c)[i];
       if(_comp.compare(best, lit)==LESS) {
         besti=i;
         best=lit;
@@ -101,7 +100,7 @@ protected:
  * best negative literal is selected.
  *
  * Objects of the QComparator class must provide a method
- * Lib::Comparison compare(Literal*, Literal*)
+ * Lib::Comparison compare(const Literal*, const Literal*)
  * that compares the quality of two literals.
  */
 template<class QComparator>
@@ -120,14 +119,14 @@ protected:
   {
     ASS_G(eligible, 1); //trivial cases should be taken care of by the base LiteralSelector
 
-    static DArray<Literal*> litArr(64);
+    static DArray<const Literal*> litArr(64);
     static Set<unsigned, FnvHash> maxTermHeads;
     maxTermHeads.reset();
     litArr.initFromArray(eligible,*c);
     litArr.sortInversed(_comp);
 
     LiteralList* maximals=0;
-    Literal* singleSelected=0; //If equals to 0 in the end, all maximal
+    const Literal* singleSelected=0; //If equals to 0 in the end, all maximal
 
     //literals will be selected.
     bool allSelected=false;
@@ -171,8 +170,8 @@ protected:
       c->setSelected(eligible);
     } else if(!singleSelected) {
       //select multiple maximal literals
-      static Stack<Literal*> replaced(16);
-      Set<Literal*, FnvHash> maxSet;
+      static LiteralStack replaced(16);
+      Set<const Literal*, FnvHash> maxSet;
       unsigned selCnt=0;
 
       for(LiteralList* mit=maximals; mit; mit=mit->tail()) {
@@ -212,11 +211,11 @@ protected:
     ensureSomeColoredSelected(c, eligible);
   }
 
-  void fillMaximals(LiteralList*& maximals, DArray<Literal*>& litArr)
+  void fillMaximals(LiteralList*& maximals, DArray<const Literal*>& litArr)
   {
-    DArray<Literal*>::ReversedIterator rlit(litArr);
+    DArray<const Literal*>::ReversedIterator rlit(litArr);
     while(rlit.hasNext()) {
-      Literal* lit=rlit.next();
+      auto lit=rlit.next();
       LiteralList::push(lit,maximals);
     }
     _ord.removeNonMaximal(maximals);

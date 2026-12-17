@@ -74,7 +74,7 @@ Clause* GlobalSubsumption::perform(Clause* cl, Stack<Unit*>& prems)
   assumps.reset();
 
   // lookup to retrieve the FO lits later back
-  static DHMap<SATLiteral,Literal*, SATLiteralHash, SATLiteralHash2> lookup;
+  static DHMap<SATLiteral,const Literal*, SATLiteralHash, SATLiteralHash2> lookup;
   lookup.reset();
 
   // first abstract cl's FO literals using grounder,
@@ -134,7 +134,7 @@ Clause* GlobalSubsumption::perform(Clause* cl, Stack<Unit*>& prems)
       for (unsigned i = 0; i < failedFinal.size(); i++) {
         SATLiteral olit = failedFinal[i].opposite(); // back to the original polarity
 
-        Literal* lit;
+        const Literal* lit;
         if (lookup.find(olit,lit)) { // lookup the corresponding FO literal
           survivors.push(lit);
         } else { // otherwise it was a split level assumption
@@ -184,8 +184,8 @@ Clause* GlobalSubsumption::perform(Clause* cl, Stack<Unit*>& prems)
         // CAREFUL:
         // FromSatRefutation does not automatically propagate age
         inf.setAge(cl->age());
-        // also, let's not propagate inputType from the whole big (non-minimized) set of premises (which probably already contains a piece of the conjecture)
-        inf.setInputType(cl->inputType());
+        // also, let's not propagate goal affinity from the whole big (non-minimized) set of premises (which probably already contains a piece of the conjecture)
+        inf.setGoalAffinity(cl->goalAffinity());
         // Splitter will set replacement's splitSet, so we don't have to do it here
 
         Clause* replacement = Clause::fromIterator(LiteralStack::BottomFirstIterator(survivors),inf);

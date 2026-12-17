@@ -14,7 +14,6 @@
 #include "DefinitionIntroduction.hpp"
 
 #include "Kernel/Clause.hpp"
-#include "Kernel/FormulaUnit.hpp"
 #include "Kernel/HOL/HOL.hpp"
 #include "Kernel/TermIterators.hpp"
 #include "Kernel/InferenceStore.hpp"
@@ -27,7 +26,7 @@ struct IncompleteFunction {
 };
 
 // compute the least general generalisation of `left` and `right`
-static Term *lgg(Term *left, Term *right) {
+static const Term *lgg(const Term *left, const Term *right) {
   ASS_EQ(left->functor(), right->functor())
   if(left == right)
     return left;
@@ -51,7 +50,7 @@ static Term *lgg(Term *left, Term *right) {
     TermList right = right_subterms.next();
     // if we have f(...) ~ f(...), descend into subterms
     if(left.isTerm() && right.isTerm() && left.term()->functor() == right.term()->functor()) {
-      Term *leftt = left.term();
+      auto leftt = left.term();
       unsigned functor = leftt->functor();
       unsigned arity = leftt->arity();
       unsigned remaining = arity;
@@ -82,7 +81,7 @@ static Term *lgg(Term *left, Term *right) {
       IncompleteFunction record = skeleton.back();
       skeleton.pop_back();
       size_t before = args.size() - record.arity;
-      Term *term = record.typeCon
+      auto term = record.typeCon
         ? AtomicSort::create(record.functor, record.arity, args.data() + before)
         : Term::create(record.functor, record.arity, args.data() + before);
       args.resize(before);
@@ -103,7 +102,7 @@ namespace Inferences
 {
 
 template<bool higherOrder>
-void DefinitionIntroduction<higherOrder>::introduceDefinitionFor(Term *t) {
+void DefinitionIntroduction<higherOrder>::introduceDefinitionFor(const Term *t) {
   // check not already inserted
   if(auto [_, inserted] = _defined.insert(t); !inserted)
     return;
@@ -153,26 +152,16 @@ void DefinitionIntroduction<higherOrder>::introduceDefinitionFor(Term *t) {
       type_arity
     ), "sF")->number();
   }
-  Term *def;
+  const Term *def;
   if constexpr (higherOrder) {
     TermList head(Term::create(functor, type_arity, variables.data()));
     def = HOL::create::app(head, term_variables, /*fromTop=*/false).term();
   } else {
     def = Term::create(functor, type_arity + term_arity, variables.data());
   }
-  Literal *eq = Literal::createEquality(true, TermList(def), TermList(t), range_sort);
-
-  // unflip equation first if needed to document original orientation for TSTP
-  Clause* definition;
   Unit* intro;
-  NonspecificInference0 inf(UnitInputType::AXIOM, InferenceRule::FUNCTION_DEFINITION);
-  if (TermList(def) == eq->termArg(0)) {
-    definition = Clause::fromLiterals({eq}, inf);
-    intro = definition;
-  } else {
-    intro = new FormulaUnit(new AtomicFormula(eq, /*flipForPrinting=*/true), inf);
-    definition = Clause::fromLiterals({eq}, FormulaClauseTransformation(InferenceRule::REORIENT_EQUATIONS, intro));
-  }
+  Clause* definition = Clause::definitionKeepingOrientation(TermList(def), TermList(t), range_sort,
+      NonspecificInference0(GoalAffinity::AXIOM, InferenceRule::FUNCTION_DEFINITION), intro);
 
   // record definition
   InferenceStore::instance()->recordIntroducedSymbol(intro, env.signature->getFunction(functor));
@@ -181,11 +170,11 @@ void DefinitionIntroduction<higherOrder>::introduceDefinitionFor(Term *t) {
 }
 
 template<bool higherOrder>
-void DefinitionIntroduction<higherOrder>::process(Term *t) {
+void DefinitionIntroduction<higherOrder>::process(const Term *t) {
   std::vector<Entry> &entries = _entries[t->functor()];
   for(Entry &entry : entries) {
     // find the first entry for `t` with a non-trivial lgg
-    Term *gen = lgg(entry.term, t);
+    auto gen = lgg(entry.term, t);
     if(gen->allArgumentsAreVariables() && gen->getDistinctVars() == gen->arity())
       continue;
 
@@ -209,8 +198,8 @@ void DefinitionIntroduction<higherOrder>::process(Term *t) {
 
 template<bool higherOrder>
 void DefinitionIntroduction<higherOrder>::process(Clause *cl) {
-  // don't process our own clauses
-  if(cl->inference().rule() == InferenceRule::FUNCTION_DEFINITION)
+  // don't process our own clauses (nor Twee's), also when stored reoriented
+  if(cl->originalInference().rule() == InferenceRule::FUNCTION_DEFINITION)
     return;
 
   // this can happen with e.g. induction or CNFOnTheFly introducing new symbols
@@ -218,8 +207,8 @@ void DefinitionIntroduction<higherOrder>::process(Clause *cl) {
     _entries.emplace_back();
 
   // process all the non-trivial terms in the clause
-  for(Literal *l : cl->iterLits())
-    for(Term *t : iterTraits(RewritableSubtermIterator<higherOrder>(l)))
+  for(auto l : cl->iterLits())
+    for(auto t : iterTraits(RewritableSubtermIterator<higherOrder>(l)))
       if(!t->allArgumentsAreVariables() || t->getDistinctVars() < t->arity())
         process(t);
 }

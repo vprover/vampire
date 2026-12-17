@@ -37,8 +37,8 @@ public:
     // ASS_NEQ(sort, AtomicSort::superSort());
     ASS(!sort.isEmpty())
   }
-  TypedTermList(Term* t) : TypedTermList(TermList(t), SortHelper::getResultSort(t)) {}
-  TypedTermList(Literal* lit) : TypedTermList(TermList(lit), AtomicSort::boolSort()) {}
+  TypedTermList(const Term* t) : TypedTermList(TermList(t), SortHelper::getResultSort(t)) {}
+  TypedTermList(const Literal* lit) : TypedTermList(TermList(lit), AtomicSort::boolSort()) {}
 
   VirtualIterator<TermList> varIter() const {
     if (isVar()) {

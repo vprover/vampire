@@ -91,7 +91,7 @@ void GoalGuessing::collectFunctors(Unit* u)
 
   auto collect = [this](TermList ts) {
     if(ts.isTerm()) {
-      Term* t = ts.term();
+      auto t = ts.term();
       if(!t->isSpecial() && !t->isSort()) {
         _functorsInUnit.insert(t->functor());
       }
@@ -133,7 +133,7 @@ bool GoalGuessing::apply(UnitList*& units)
 
     if(_checkPosition){
       if(u->number() == Unit::getLastParsingNumber()){
-        u->inference().setInputType(UnitInputType::NEGATED_CONJECTURE);
+        u->inference().setGoalAffinity(GoalAffinity::CONJECTURE);
         modified=true;
       }
     }
@@ -159,7 +159,7 @@ bool GoalGuessing::apply(Clause* cl)
   unsigned clen = cl->length();
   for(unsigned i=0; i<clen; i++) {
     if(apply((*cl)[i])){
-      cl->inference().setInputType(UnitInputType::NEGATED_CONJECTURE);
+      cl->inference().setGoalAffinity(GoalAffinity::CONJECTURE);
       return true;
     }
   }
@@ -172,22 +172,20 @@ bool GoalGuessing::apply(FormulaUnit* fu)
   // negated universal quantification (the two are mutually exclusive)
   if(_checkTop && (fu->formula()->connective() == EXISTS ||
       (fu->formula()->connective() == NOT && fu->formula()->uarg()->connective() == FORALL))){
-    fu->inference().setInputType(UnitInputType::NEGATED_CONJECTURE);
+    fu->inference().setGoalAffinity(GoalAffinity::CONJECTURE);
     return true;
   }
 
-  SubformulaIterator sfit(fu->formula());
-  while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(fu->formula()))) {
     if (sf->connective() == LITERAL && apply(sf->literal())){
-      fu->inference().setInputType(UnitInputType::NEGATED_CONJECTURE);
+      fu->inference().setGoalAffinity(GoalAffinity::CONJECTURE);
       return true;
     }
   }
   return false;
 }
 
-bool GoalGuessing::apply(Literal* lit)
+bool GoalGuessing::apply(const Literal* lit)
 {
   if(!_checkSymbols){ return false; }
 

@@ -51,12 +51,13 @@
 #define DECL_TYPE_CON(f, arity) auto f = TypeConSugar(#f, arity);
 #define DECL_SORT(s)        auto s = TypeConstSugar(#s);
 #define DECL_SORT_BOOL      auto Bool = SortSugar(AtomicSort::boolSort());
+#define DECL_DEFAULT_SORT   auto ds = SortSugar(AtomicSort::defaultSort());
 #define DECL_VAR(x, i) auto x = TermSugar(TermList::var(i));
 #define DECL_SORT_VAR(x, i) auto x = SortSugar(TermList::var(i));
 #define DECL_VAR_SORTED(x, i, s) auto x = TermSugar(TermList::var(i), s);
 #define DECL_DE_BRUIJN_INDEX(x, i, s) auto x = TermSugar(HOL::getDeBruijnIndex(i, s));
 #define DECL_FUN_DEF(d, t)  auto d = PredSugar(env.signature->getFnDef(t.sugaredExpr().term()->functor()));
-#define DECL_PRED_DEF(d, t) auto d = PredSugar(env.signature->getBoolDef(((Literal*)t)->functor()));
+#define DECL_PRED_DEF(d, t) auto d = PredSugar(env.signature->getBoolDef(((const Literal*)t)->functor()));
 #define DECL_NOT_PROXY auto notP = TermSugar(HOL::create::neg());
 #define DECL_AND_PROXY auto andP = TermSugar(HOL::create::conj());
 #define DECL_OR_PROXY auto orP = TermSugar(HOL::create::disj());
@@ -253,7 +254,7 @@ public:
   std::function<TermList(TermList, TermList)> add;
   std::function<TermList(TermList, TermList)> mul;
   std::function<TermList(TermList, TermList)> div;
-  std::function<Literal*(bool, TermList, TermList)> divisible;
+  std::function<const Literal*(bool, TermList, TermList)> divisible;
 
   std::function<TermList(TermList, TermList)> quotientT;
   std::function<TermList(TermList, TermList)> remainderT;
@@ -265,14 +266,14 @@ public:
   std::function<TermList(TermList)> minus;
 
 
-  std::function<Literal*(bool, TermList, TermList)> less;
-  std::function<Literal*(bool, TermList, TermList)> leq ;
-  std::function<Literal*(bool, TermList, TermList)> greater;
-  std::function<Literal*(bool, TermList, TermList)> geq ;
+  std::function<const Literal*(bool, TermList, TermList)> less;
+  std::function<const Literal*(bool, TermList, TermList)> leq ;
+  std::function<const Literal*(bool, TermList, TermList)> greater;
+  std::function<const Literal*(bool, TermList, TermList)> geq ;
 
-  std::function<Literal*(bool, TermList)> isInt;
-  std::function<Literal*(bool, TermList)> isRat;
-  std::function<Literal*(bool, TermList)> isReal;
+  std::function<const Literal*(bool, TermList)> isInt;
+  std::function<const Literal*(bool, TermList)> isRat;
+  std::function<const Literal*(bool, TermList)> isReal;
 
 };
 
@@ -313,7 +314,7 @@ public:
   SortSugar(const char* name, Stack<SortSugar> as_)
   {
     if(as_.isEmpty()){
-      _sugaredExpr = TermList(AtomicSort::createConstant(name));
+      _sugaredExpr = TermList(AtomicSort::createConstant(env.signature->addTypeCon(name, 0)->number()));
     } else {
       Stack<SortId> as;
       for (auto a : as_){ as.push(a.sugaredExpr()); }
@@ -322,7 +323,7 @@ public:
   }
 
   SortSugar(const char* name)
-    : SortSugar(TermList(AtomicSort::createConstant(name)))
+    : SortSugar(TermList(AtomicSort::createConstant(env.signature->addTypeCon(name, 0)->number())))
   {  }
 };
 
@@ -391,12 +392,12 @@ public:
 
 class Lit
 {
-  Literal* _lit;
+  const Literal* _lit;
   bool _selected;
 public:
-  Lit(Literal* lit) : _lit(lit), _selected(false) {}
+  Lit(const Literal* lit) : _lit(lit), _selected(false) {}
 
-  operator Literal*() const
+  operator const Literal*() const
   { return _lit; }
 
   bool selected() const
@@ -430,14 +431,11 @@ inline TermSugar fool(bool b)
 
 inline TermSugar operator-(TermSugar x) { return syntaxSugarGlobals().minus(x); }
 
-inline TermSugar ap(SortSugar sort, TermSugar lhs, TermSugar rhs)
-{ return HOL::create::app(sort, lhs, rhs); }
-
 inline TermSugar ap(TermSugar lhs, TermSugar rhs)
-{ return ap(lhs.sort(), lhs, rhs); }
+{ return HOL::create::app(lhs.sort(), lhs, rhs); }
 
-inline TermSugar ap(TermList head, TermStack args)
-{ return HOL::create::app(head, args, /*fromTop=*/false); }
+inline TermSugar ap(TermSugar head, TermStack args)
+{ return HOL::create::app(head.sort(), head, args, /*fromTop=*/false); }
 
 inline TermSugar lam(SortSugar varSort, TermSugar body)
 { return HOL::create::namelessLambda(varSort, body.sort(), body); }
@@ -502,8 +500,7 @@ inline Lit isReal(TermSugar trm) { return syntaxSugarGlobals().isReal(true, trm)
 
 inline Lit operator~(Lit lit)
 {
-  Literal* l = lit;
-  return Literal::create(l, !l->polarity());
+  return Literal::complementaryLiteral(lit);
 }
 
 inline Lit operator!=(SortedTermSugar lhs, TermSugar rhs) { return ~(lhs == rhs); }
@@ -677,17 +674,103 @@ inline Clause* clause(Stack<Lit> ls, Inference inf) {
     .unwrapOrElse( [&]() {return ls.size(); });
 
   Clause& out = *Clause::fromIterator(arrayIter(ls)
-      .map([](Lit l) -> Literal* { return l; }), std::move(inf));
+      .map([](Lit l) -> const Literal* { return l; }), std::move(inf));
 
   out.setSelected(nSelected);
   return &out;
 }
 
 inline Clause* clause(Stack<Lit> ls)
-{ return clause(ls, FromInput(UnitInputType::ASSUMPTION)); }
+{ return clause(ls, FromInput(GoalAffinity::ASSUMPTION)); }
 
 inline Clause* clause(std::initializer_list<Lit> ls)
 { return clause(Stack<Lit>(ls)); }
+
+struct FormulaSugar {
+  FormulaSugar(Formula* f) : _sugaredFormula(f) {}
+
+  operator Formula*() const { return _sugaredFormula; }
+
+  Formula* _sugaredFormula;
+};
+
+// true
+inline FormulaSugar trueF() {
+  return Formula::trueFormula();
+}
+
+// false
+inline FormulaSugar falseF() {
+  return Formula::falseFormula();
+}
+
+// named formula
+inline FormulaSugar nameF(std::string name) {
+  return new NamedFormula(name);
+}
+
+// bool term
+inline FormulaSugar boolT(TermSugar t) {
+  return new BoolTermFormula(t);
+}
+
+// atom
+inline FormulaSugar atom(Lit lit) {
+  return new AtomicFormula(lit);
+}
+
+// conjunction
+inline FormulaSugar conj(std::initializer_list<FormulaSugar> fs) {
+  auto l = FormulaList::empty();
+  for (const auto& f : fs) {
+    l = FormulaList::cons(f, l);
+  }
+  return FormulaSugar(JunctionFormula::generalJunction(Connective::AND, l));
+}
+
+// disjunction
+inline FormulaSugar disj(std::initializer_list<FormulaSugar> fs) {
+  auto l = FormulaList::empty();
+  for (const auto& f : fs) {
+    l = FormulaList::cons(f, l);
+  }
+  return FormulaSugar(JunctionFormula::generalJunction(Connective::OR, l));
+}
+
+// negation
+inline FormulaSugar operator~(FormulaSugar f) {
+  return FormulaSugar(new NegatedFormula(f));
+}
+
+// implication
+inline FormulaSugar impl(FormulaSugar lhs, FormulaSugar rhs) {
+  return FormulaSugar(new BinaryFormula(Connective::IMP, lhs, rhs));
+}
+
+// equivalence
+inline FormulaSugar equiv(FormulaSugar lhs, FormulaSugar rhs) {
+  return FormulaSugar(new BinaryFormula(Connective::IFF, lhs, rhs));
+}
+
+// xor
+inline FormulaSugar xorr(FormulaSugar lhs, FormulaSugar rhs) {
+  return FormulaSugar(new BinaryFormula(Connective::XOR, lhs, rhs));
+}
+
+// universal quantifier
+inline FormulaSugar forall(TermSugar v, FormulaSugar f) {
+  return FormulaSugar(new QuantifiedFormula(Connective::FORALL, VSList::singleton({ v.sugaredExpr().var(), v.sort() }), f));
+}
+
+// existential quantifier
+inline FormulaSugar exists(TermSugar v, FormulaSugar f) {
+  return FormulaSugar(new QuantifiedFormula(Connective::EXISTS, VSList::singleton({ v.sugaredExpr().var(), v.sort() }), f));
+}
+
+// term formula
+inline TermSugar termF(FormulaSugar f) {
+  return TermSugar(TermList(Term::createFormula(f)));
+}
 
 ////////////////////////// Sugar for term algebras //////////////////////////
 
@@ -721,6 +804,14 @@ inline void createTermAlgebra(SortSugar sort, std::initializer_list<FuncSugar> f
     cons.push(new TermAlgebraConstructor(f.functor(), dtors));
   }
   env.signature->addTermAlgebra(new TermAlgebra(sort.sugaredExpr(), cons.size(), cons.begin()));
+}
+
+////////////////////////// Sugar for special terms //////////////////////////
+
+inline TermSugar ite(Formula* condition, TermSugar thenBranch, TermSugar elseBranch)
+{
+  SortId sort = thenBranch.sort().isNonEmpty() ? thenBranch.sort() : elseBranch.sort();
+  return TermList(Term::createITE(condition, thenBranch, elseBranch, sort));
 }
 
 #endif // __TEST__SYNTAX_SUGAR__H__

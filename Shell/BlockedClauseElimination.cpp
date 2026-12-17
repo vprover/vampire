@@ -67,7 +67,7 @@ void BlockedClauseElimination::apply(Problem& prb)
     wrappers.push(clw);
 
     for(unsigned i=0; i<cl->length(); i++) {
-      Literal* lit = (*cl)[i];
+      auto lit = (*cl)[i];
       unsigned pred = lit->functor();
       if (!env.signature->getPredicate(pred)->protectedSymbol()) { // don't index on interpreted or otherwise protected predicates (=> the cannot be ``flipped'')
         ASS(pred); // equality predicate is protected
@@ -115,7 +115,7 @@ void BlockedClauseElimination::apply(Problem& prb)
 
     // clause still undecided
     Clause* cl = clw->cl;
-    Literal* lit = (*cl)[cand->litIdx];
+    auto lit = (*cl)[cand->litIdx];
     unsigned pred = lit->functor();
     Stack<Candidate*>& partners = (lit->isPositive() ? negative : positive)[pred];
 
@@ -194,7 +194,7 @@ void BlockedClauseElimination::apply(Problem& prb)
   }
 }
 
-bool BlockedClauseElimination::resolvesToTautology(bool equationally, Clause* cl, Literal* lit, Clause* pcl, Literal* plit)
+bool BlockedClauseElimination::resolvesToTautology(bool equationally, Clause* cl, const Literal* lit, Clause* pcl, const Literal* plit)
 {
   if (equationally) {
     return resolvesToTautologyEq(cl,lit,pcl,plit);
@@ -253,7 +253,7 @@ private:
 };
 
 
-bool BlockedClauseElimination::resolvesToTautologyEq(Clause* cl, Literal* lit, Clause* pcl, Literal* plit)
+bool BlockedClauseElimination::resolvesToTautologyEq(Clause* cl, const Literal* lit, Clause* pcl, const Literal* plit)
 {
   // With polymorphism, some intermediate terms created here are not well sorted, but that's OK
   TermSharing::WellSortednessCheckingLocalDisabler disableInScope(env.sharing);
@@ -336,15 +336,15 @@ bool BlockedClauseElimination::resolvesToTautologyEq(Clause* cl, Literal* lit, C
 
   VarMaxUpdatingNormalizer clNormalizer(replacements,varMax);
 
-  static DHSet<Literal*, FnvHash, PtrIdentityHash> norm_lits;
+  static DHSet<const Literal*, FnvHash, PtrIdentityHash> norm_lits;
   norm_lits.reset();
 
   for (unsigned i = 0; i < cl->length(); i++) {
-    Literal* curlit = (*cl)[i];
+    auto curlit = (*cl)[i];
 
     if (curlit->functor() != lit->functor() || curlit->polarity() != lit->polarity()) {
-      Literal* ncurlit = clNormalizer.transformLiteral(curlit);
-      Literal* opncurlit = Literal::complementaryLiteral(ncurlit);
+      auto ncurlit = clNormalizer.transformLiteral(curlit);
+      auto opncurlit = Literal::complementaryLiteral(ncurlit);
 
       if (norm_lits.find(opncurlit)) {
         return true;
@@ -387,15 +387,12 @@ bool BlockedClauseElimination::resolvesToTautologyEq(Clause* cl, Literal* lit, C
   varMap.reset();
   RenanigApartNormalizer pclNormalizer(replacements,varMax,varMap);
 
-  static DHSet<Literal*, FnvHash, PtrIdentityHash> pcl_lits;
-  pcl_lits.reset();
-
   for (unsigned i = 0; i < pcl->length(); i++) {
-    Literal* curlit = (*pcl)[i];
+    auto curlit = (*pcl)[i];
 
     if (curlit->functor() != plit->functor() || curlit->polarity() != plit->polarity()) {
-      Literal* ncurlit = pclNormalizer.transformLiteral(curlit);
-      Literal* opncurlit = Literal::complementaryLiteral(ncurlit);
+      auto ncurlit = pclNormalizer.transformLiteral(curlit);
+      auto opncurlit = Literal::complementaryLiteral(ncurlit);
 
       if (norm_lits.find(opncurlit)) {
         return true;
@@ -412,87 +409,7 @@ bool BlockedClauseElimination::resolvesToTautologyEq(Clause* cl, Literal* lit, C
   return false;
 };
 
-
-/* The solution with
- * DP::SimpleCongruenceClosure _cc;
- * was too expensive computationally:
-
-struct TimesTwo {
-  static TermList apply(unsigned var) {
-    return TermList(2*var,false);
-  }
-};
-
-struct TimesTwoPlusOne {
-  static TermList apply(unsigned var) {
-    return TermList(2*var+1,false);
-  }
-};
-
-bool BlockedClauseElimination::resolvesToTautologyEq(Clause* cl, Literal* lit, Clause* pcl, Literal* plit)
-{
-  _cc.reset();
-
-  // cout << "cl: " << cl->toString() << endl;
-  // cout << "lit: " << lit->toString() << endl;
-  // cout << "pcl: " << pcl->toString() << endl;
-  // cout << "plit: " << plit->toString() << endl;
-
-  // two variable normalizers:
-  TimesTwo timesTwo;
-  TimesTwoPlusOne timesTwoPlusOne;
-
-  // insert complements of literals from cl, except those that could look like lit
-  for (unsigned i = 0; i < cl->length(); i++) {
-    Literal* curlit = (*cl)[i];
-    if (curlit->functor() != lit->functor() || curlit->polarity() != lit->polarity()) {
-      Literal* oplit = Literal::complementaryLiteral(curlit);
-
-      Literal* norm_oplit = SubstHelper::apply(oplit,timesTwo);
-
-      // cout << "norm_oplit1: " << norm_oplit->toString() << endl;
-
-      _cc.addLiteral(norm_oplit);
-    }
-  }
-
-  // insert complements of literals from pcl, except those that could look like plit
-  for (unsigned i = 0; i < pcl->length(); i++) {
-    Literal* curlit = (*pcl)[i];
-    if (curlit->functor() != plit->functor() || curlit->polarity() != plit->polarity()) {
-      Literal* oplit = Literal::complementaryLiteral(curlit);
-
-      Literal* norm_oplit = SubstHelper::apply(oplit,timesTwoPlusOne);
-
-      // cout << "norm_oplit2: " << norm_oplit->toString() << endl;
-
-      _cc.addLiteral(norm_oplit);
-    }
-  }
-
-  // insert equalities describing the unifier
-  ASS_EQ(lit->functor(),plit->functor());
-  ASS_NEQ(lit->polarity(),plit->polarity());
-
-  for(unsigned i = 0; i<lit->arity(); i++) {
-    unsigned sort = SortHelper::getArgSort(lit,i);
-    ASS_EQ(sort,SortHelper::getArgSort(plit,i));
-    TermList left = SubstHelper::apply(*lit->nthArgument(i),timesTwo);
-    TermList right = SubstHelper::apply(*plit->nthArgument(i),timesTwoPlusOne);
-
-    Literal* eqLit = Literal::createEquality(true,left,right,sort);
-
-    // cout << "eqLit: " << eqLit->toString() << endl;
-
-    _cc.addLiteral(eqLit);
-  }
-
-  // is there a conflict?
-  return (_cc.getStatus(false) == DP::DecisionProcedure::UNSATISFIABLE);
-}
-*/
-
-bool BlockedClauseElimination::resolvesToTautologyUn(Clause* cl, Literal* lit, Clause* pcl, Literal* plit)
+bool BlockedClauseElimination::resolvesToTautologyUn(Clause* cl, const Literal* lit, Clause* pcl, const Literal* plit)
 {
   // cout << "cl: " << cl->toString() << endl;
   // cout << "pcl: " << pcl->toString() << endl;
@@ -505,15 +422,15 @@ bool BlockedClauseElimination::resolvesToTautologyUn(Clause* cl, Literal* lit, C
     return true; // since they don't resolve
   }
 
-  static DHSet<Literal*, FnvHash, PtrIdentityHash> cl_lits;
+  static DHSet<const Literal*, FnvHash, PtrIdentityHash> cl_lits;
   cl_lits.reset();
 
-  Literal* opslit = 0;
+  const Literal* opslit = 0;
 
   for (unsigned i = 0; i < cl->length(); i++) {
-    Literal* curlit = (*cl)[i];
-    Literal* scurlit = subst_main.apply(curlit,0);
-    Literal* opscurlit = Literal::complementaryLiteral(scurlit);
+    auto curlit = (*cl)[i];
+    auto scurlit = subst_main.apply(curlit,0);
+    auto opscurlit = Literal::complementaryLiteral(scurlit);
 
     if (curlit == lit) {
       opslit = opscurlit;
@@ -531,16 +448,16 @@ bool BlockedClauseElimination::resolvesToTautologyUn(Clause* cl, Literal* lit, C
 
   ASS_NEQ(opslit,0);
 
-  static DHSet<Literal*, FnvHash, PtrIdentityHash> pcl_lits;
+  static DHSet<const Literal*, FnvHash, PtrIdentityHash> pcl_lits;
   pcl_lits.reset();
 
   static RobSubstitution subst_aux;
   subst_aux.reset();
 
   for (unsigned i = 0; i < pcl->length(); i++) {
-    Literal* curlit = (*pcl)[i];
-    Literal* scurlit = subst_main.apply(curlit,1);
-    Literal* opscurlit = Literal::complementaryLiteral(scurlit);
+    auto curlit = (*pcl)[i];
+    auto scurlit = subst_main.apply(curlit,1);
+    auto opscurlit = Literal::complementaryLiteral(scurlit);
 
     if (pcl_lits.find(opscurlit)) { // pcl(subst_main) is a tautology
       return true;

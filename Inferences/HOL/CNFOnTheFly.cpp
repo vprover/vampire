@@ -32,7 +32,7 @@ namespace Inferences {
 using namespace std;
 using namespace Indexing;
 
-static Clause* replaceLits(Clause* c, Literal* what, Proxy p, bool incAge, Literal* by1, Literal* by2 = nullptr);
+static Clause* replaceLits(Clause* c, const Literal* what, Proxy p, bool incAge, const Literal* by1, const Literal* by2 = nullptr);
 
 // These correspond to elimination of the logical analogues of Pi and Sigma operators from dependent type theory
 // (see https://en.wikipedia.org/wiki/Dependent_type and https://tptp.org/UserDocs/ProblemLibraryManual/TPTPTR.shtml#FormulaeSection)
@@ -42,11 +42,11 @@ static TermList piRemoval(TermList piTerm, Clause* clause, TermList expsrt);
 static InferenceRule convert(Proxy cnst, bool simplifying);
 static ClauseIterator produceClauses(Clause* c, bool generating, SkolemisingFormulaIndex* index = 0);
 
-Literal* boolEq(TermList lhs, TermList rhs, bool polarity) {
+const Literal* boolEq(TermList lhs, TermList rhs, bool polarity) {
   return Literal::createEquality(polarity, lhs, rhs, AtomicSort::boolSort());
 }
-Literal* neqFols(TermList lhs) { return boolEq(lhs, HOL::create::bottom(), false); }
-Literal* eqFols(TermList lhs) { return boolEq(lhs, HOL::create::bottom(), true); }
+const Literal* neqFols(TermList lhs) { return boolEq(lhs, HOL::create::bottom(), false); }
+const Literal* eqFols(TermList lhs) { return boolEq(lhs, HOL::create::bottom(), true); }
 
 ClauseIterator produceClauses(Clause* c, bool generating, SkolemisingFormulaIndex* index)
 {
@@ -200,10 +200,12 @@ ClauseIterator produceClauses(Clause* c, bool generating, SkolemisingFormulaInde
               auto tS = subst.apply(t, 0);
               auto argS = subst.apply(args[0],1); 
 
-              RStack<Literal*> resLits;
+              RStack<const Literal*> resLits;
               for (const auto& curr : *c) {
+                // the instance has the truth value of the pi (true) or sigma (false) term it comes from
+                auto inst = HOL::create::app(argS, tS);
                 resLits->push(curr == lit
-                  ? boolEq(HOL::create::app(argS, tS), rhs, true)
+                  ? (positive ? neqFols(inst) : eqFols(inst))
                   : subst.apply(curr, 1));
               }
               instCls.push(Clause::fromStack(*resLits, GeneratingInference1(InferenceRule::HEURISTIC_INSTANTIATION, c)));
@@ -239,9 +241,9 @@ ClauseIterator produceClauses(Clause* c, bool generating, SkolemisingFormulaInde
   return ClauseIterator::getEmpty();
 }
 
-Clause* replaceLits(Clause* c, Literal* what, Proxy p, bool simplifying, Literal* by1, Literal* by2)
+Clause* replaceLits(Clause* c, const Literal* what, Proxy p, bool simplifying, const Literal* by1, const Literal* by2)
 {
-  RStack<Literal*> lits;
+  RStack<const Literal*> lits;
 
   for (const auto& lit : *c) {
     lits->push(lit == what ? by1 : lit);
@@ -279,8 +281,9 @@ InferenceRule convert(Proxy cnst, bool simplifying) {
       case Proxy::XOR:
         return InferenceRule::XOR_PROXY_CLAUSIFICATION_SIMPLIFYING;
       case Proxy::NOT_PROXY:
-        ASSERTION_VIOLATION;
+        break;
     }
+    ASSERTION_VIOLATION;
   }
   switch(cnst){
     case Proxy::PI:
@@ -302,8 +305,9 @@ InferenceRule convert(Proxy cnst, bool simplifying) {
     case Proxy::XOR:
       return InferenceRule::XOR_PROXY_CLAUSIFICATION;
     case Proxy::NOT_PROXY:
-      ASSERTION_VIOLATION;
+      break;
   }
+  ASSERTION_VIOLATION;
 }
 
 TermList sigmaRemoval(TermList sigmaTerm, TermList expsrt){

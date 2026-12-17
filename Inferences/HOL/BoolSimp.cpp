@@ -11,12 +11,11 @@
 #include "Debug/TimeProfiling.hpp"
 
 #include "Kernel/Clause.hpp"
+#include "Kernel/EqHelper.hpp"
 #include "Kernel/HOL/HOL.hpp"
 #include "Kernel/Term.hpp"
 #include "Kernel/TermIterators.hpp"
 #include "Kernel/SortHelper.hpp"
-
-#include "Kernel/HOL/SubtermReplacer.hpp"
 
 #include "BoolSimp.hpp"
 
@@ -35,10 +34,9 @@ Clause* BoolSimp::simplify(Clause* premise)
       if (simpSt == TermList(st)) {
         continue;
       }
-      RStack<Literal*> resLits;
-      SubtermReplacer replacer(TermList(st), simpSt, /*liftFree=*/false);
+      RStack<const Literal*> resLits;
       for (const auto& curr : *premise) {
-        resLits->push(lit == curr ? replacer.transformLiteral(curr) : curr);
+        resLits->push(lit == curr ? EqHelper::replace(curr, TermList(st), simpSt) : curr);
       }
       return Clause::fromStack(*resLits, SimplifyingInference1(InferenceRule::BOOL_SIMP, premise));
     }
@@ -64,7 +62,7 @@ bool BoolSimp::complementary(TermStack args)
   return false;
 }
 
-TermList BoolSimp::boolSimplify(Term* term)
+TermList BoolSimp::boolSimplify(const Term* term)
 {
   auto negate = [](TermList t) {
     return HOL::create::app(HOL::create::neg(), t);

@@ -40,7 +40,6 @@
 #include "FunctionDefinitionHandler.hpp"
 #include "InequalitySplitting.hpp"
 #include "InterpretedNormalizer.hpp"
-#include "Kernel/ALASCA/Preprocessor.hpp"
 #include "Naming.hpp"
 #include "Normalisation.hpp"
 #include "Shuffling.hpp"
@@ -198,15 +197,6 @@ void Preprocess::preprocess(Problem& prb)
     }
   }
 
-  if (_options.alascaIntegerConversion()) {
-    if (env.options->showPreprocessing())
-      std::cout << "eliminating euclidean quotient and remainder" << std::endl;
-
-    TIME_TRACE("euclidean quotient elimination");
-    QuotientEPreproc().proc(prb);
-  }
-
-
   if (prb.hasFOOL() || prb.isHigherOrder()) {
     if (!_options.newCNF() || prb.isHigherOrder()) {
       if (env.options->showPreprocessing())
@@ -258,7 +248,7 @@ void Preprocess::preprocess(Problem& prb)
     }
 
     // just to initialize ``env.clauseSineLevels'' or ``env.predicateSineLevels''
-    SineSelector(false,_options.sineToAgeTolerance(),0,
+    SineSelector(_options.sineToAgeTolerance(),0,
         _options.sineToAgeGeneralityThreshold(),true).perform(prb);
   }
 
@@ -500,15 +490,6 @@ void Preprocess::preprocess(Problem& prb)
        TheoryFlattening tf;
        tf.apply(prb);
      }
-   }
-
-   if (env.options->alascaIntegerConversion()) {
-     if (env.options->showPreprocessing())
-        std::cout << "performing integer conversion" << std::endl;
-
-     TIME_TRACE("alasca integer conversion");
-     AlascaPreprocessor alasca(InequalityNormalizer::global());
-     alasca.integerConversion(prb);
    }
 
    if (_options.blockedClauseElimination()) {
@@ -867,7 +848,7 @@ void Preprocess::clausify(Problem& prb)
 void Preprocess::findAbstractions(UnitList*& units)
 {
   for (const auto& u : iterTraits(UnitList::RefIterator(units))) {
-    if (!u->derivedFromGoal()) {
+    if (u->goalAffinity() < GoalAffinity::CONJECTURE) {
       continue;
     }
 

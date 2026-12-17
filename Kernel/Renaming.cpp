@@ -28,7 +28,7 @@ namespace Kernel {
 using namespace Lib;
 using namespace Indexing;
 
-Literal* Renaming::apply(Literal* lit)
+const Literal* Renaming::apply(const Literal* lit)
 {
   if(identity()) {
     return lit;
@@ -37,7 +37,7 @@ Literal* Renaming::apply(Literal* lit)
   return SubstHelper::apply(lit, a);
 }
 
-Term* Renaming::apply(Term* trm)
+const Term* Renaming::apply(const Term* trm)
 {
   if(identity()) {
     return trm;
@@ -136,14 +136,14 @@ TypedTermList Renaming::normalize(TypedTermList l)
 }
 
 
-Literal* Renaming::normalize(Literal* l)
+const Literal* Renaming::normalize(const Literal* l)
 {
   Recycled<Renaming> n;
   n->normalizeVariables(l);
   return n->apply(l);
 }
 
-Term* Renaming::normalize(Term* trm)
+const Term* Renaming::normalize(const Term* trm)
 {
   Recycled<Renaming> n;
   n->normalizeVariables(trm);
@@ -159,17 +159,6 @@ TermList Renaming::normalize(TermList trm)
 
 
 #if VDEBUG
-
-void Renaming::assertValid() const
-{
-  Set<unsigned, FnvHash> range;
-  VariableMap::Iterator mit(_data);
-  while(mit.hasNext()) {
-    unsigned to = mit.next();
-    ASS(!range.contains(to));
-    range.insert(to);
-  }
-}
 
 std::string Renaming::toString() const
 { return Output::toString(this); }

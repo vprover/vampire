@@ -101,45 +101,6 @@ bool VariableWithSortIterator::hasNext()
 ///////////////////////////////////////////
 
 
-/**
- * True if there exists next subterm
- */
-bool SubtermIterator::hasNext()
-{
-  if(_stack->isEmpty()) {
-    return false;
-  }
-  if(!_used) {
-    return true;
-  }
-  _used=false;
-  const TermList* t=_stack->pop();
-  pushNext(t->next());
-  if(t->isTerm()) {
-    pushNext(t->term()->args());
-  }
-  return !_stack->isEmpty();
-}
-
-/**
- * Skip subterms of the term just returned by the @b next function
- *
- * Must be called after the @b next function before the @b hasNext
- * function is called again.
- */
-void SubtermIterator::right()
-{
-  ASS(_stack->isNonEmpty());
-  ASS(_used);
-
-  _used=false;
-  const TermList* t=_stack->pop();
-  pushNext(t->next());
-
-  //we did here the same as in the hasNext function, we only didn't call
-  //the pushNext function on arguments of t
-}
-
 
 //////////////////////////////////////////////////////////////////////////
 ///                                                                    ///
@@ -147,13 +108,13 @@ void SubtermIterator::right()
 ///                                                                    ///
 //////////////////////////////////////////////////////////////////////////
 
-bool BooleanSubtermIt::hasNext()
+bool BooleanSubtermIterator::hasNext()
 {
   if(!_used){ return true; }
 
   static TermStack args;
   while(!_stack.isEmpty()){
-    Term* t = _stack.pop();
+    auto t = _stack.pop();
     if (t->isLambdaTerm()) {
       // TODO: strengthen the iterator by returning subterms
       // underneath lambdas that don't contain loose indices
@@ -175,32 +136,58 @@ bool BooleanSubtermIt::hasNext()
   return false;
 }
 
-Term* FirstOrderSubtermIterator::next()
+template<bool insideLambdasToo>
+bool FirstOrderSubtermIterator<insideLambdasToo>::hasNext()
+{
+  if constexpr (insideLambdasToo) {
+    while (_stack.isNonEmpty() && TermList(_stack.top()).containsLooseDBIndex()) {
+      next();
+    }
+  }
+  return _stack.isNonEmpty();
+}
+
+template<bool insideLambdasToo>
+const Term* FirstOrderSubtermIterator<insideLambdasToo>::next()
 {
   _added = 0;
   auto t = _stack.pop();
   if (t->isLambdaTerm()) {
+    if constexpr (insideLambdasToo) {
+      auto body = t->lambdaBody();
+      if (body.isTerm()) {
+        _added++;
+        _stack.push(body.term());
+      }
+    }
     return t;
   }
 
   auto [head, args] = HOL::getHeadAndArgs(TermList(t));
 
-  for (unsigned i = 0; i < args.size(); i++) {
-    if (args[i].isTerm()) {
+  // the iterator should be only used after beta-eta normalization
+  ASS(!head.isLambdaTerm());
+
+  for (auto arg : args) {
+    if (arg.isTerm()) {
       _added++;
-      _stack.push(args[i].term());
+      _stack.push(arg.term());
     }
   }
   return t;
 }
 
-void FirstOrderSubtermIterator::right()
+template<bool insideLambdasToo>
+void FirstOrderSubtermIterator<insideLambdasToo>::right()
 {
   while (_added > 0) {
     _added--;
     _stack.pop();
   }
 }
+
+template class FirstOrderSubtermIterator<false>;
+template class FirstOrderSubtermIterator<true>;
 
 //////////////////////////////////////////////////////////////////////////
 ///                                                                    ///
@@ -235,12 +222,12 @@ bool PolishSubtermIterator::hasNext()
  */
 TermList NonVariableIterator::next()
 {
-  Term* t = _stack.pop();
+  auto t = _stack.pop();
   _added = 0;
   Term::Iterator ts(t);
   for (const TermList* ts = t->args();!ts->isEmpty();ts = ts->next()) {
     if (ts->isTerm()) {
-      _stack.push(const_cast<Term*>(ts->term()));
+      _stack.push(ts->term());
       _added++;
     }
   }
@@ -265,10 +252,10 @@ void NonVariableIterator::right()
  * @since 20/06/2019 Manchester
  * @author Ahmed Bhayat
  */
-Term* NonVariableNonTypeIterator::next()
+const Term* NonVariableNonTypeIterator::next()
 {
-  Term* t = _stack.pop();
-  TermList* ts;
+  auto t = _stack.pop();
+  const TermList* ts;
   _added = 0;
   unsigned taArity;
   unsigned arity;
@@ -279,7 +266,7 @@ Term* NonVariableNonTypeIterator::next()
     // which is a formula and would make things much more complicated here.)
     // TODO decide: is it worth extending this properly (as usually, we won't encounter special terms here)?
 #if VDEBUG
-    Term::SpecialTermData* sd = t->getSpecialData();
+    auto sd = t->getSpecialData();
     ASS(sd->specialFunctor() == SpecialFunctor::ITE);
 #endif
     taArity = 0;
@@ -291,7 +278,7 @@ Term* NonVariableNonTypeIterator::next()
     } else {
       sym = env.signature->getFunction(t->functor());
     }
-    if(t->isLiteral() && static_cast<Literal*>(t)->isEquality()){
+    if(t->isLiteral() && static_cast<const Literal*>(t)->isEquality()){
       taArity = 0;
       arity = 2;
     } else {
@@ -303,7 +290,7 @@ Term* NonVariableNonTypeIterator::next()
   for(unsigned i = taArity; i < arity; i++){
     ts = t->nthArgument(i);
     if (ts->isTerm()) {
-      _stack.push(const_cast<Term*>(ts->term()));
+      _stack.push(ts->term());
       _added++;
     }
   }
@@ -387,8 +374,8 @@ bool DisagreementSetIterator::hasNext()
   if(_stack.isEmpty()) {
     return false;
   }
-  TermList* ss; //t1 subterms
-  TermList* tt; //t2 subterms
+  const TermList* ss; //t1 subterms
+  const TermList* tt; //t2 subterms
   while(!_stack.isEmpty()) {
     tt=_stack.pop();
     ss=_stack.pop();

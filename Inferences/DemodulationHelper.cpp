@@ -30,7 +30,7 @@ DemodulationHelper::DemodulationHelper(const Options& opts, const Ordering& ord)
 {
 }
 
-bool DemodulationHelper::redundancyCheckNeededForPremise(Clause* rwCl, Literal* rwLit, TermList rwTerm) const
+bool DemodulationHelper::redundancyCheckNeededForPremise(Clause* rwCl, const Literal* rwLit, TermList rwTerm) const
 {
   if (!_redundancyCheck) {
     return false;
@@ -44,14 +44,14 @@ bool DemodulationHelper::redundancyCheckNeededForPremise(Clause* rwCl, Literal* 
   return !_encompassing || (rwLit->isPositive() && (rwCl->length() == 1));
 }
 
-bool DemodulationHelper::isPremiseRedundant(Clause* rwCl, Literal* rwLit, TermList rwTerm,
+bool DemodulationHelper::isPremiseRedundant(Clause* rwCl, const Literal* rwLit, TermList rwTerm,
   TermList tgtTerm, Clause* eqCl, TermList eqLHS, const SubstApplicator* eqApplicator) const
 {
   ASS(redundancyCheckNeededForPremise(rwCl, rwLit, rwTerm));
 
   TermList other=EqHelper::getOtherEqualitySide(rwLit, rwTerm);
   auto tord = _ord.compare(tgtTerm, other);
-  if (tord == Ordering::LESS) {
+  if (tord == Ordering::LESS || (tord == Ordering::EQUAL && rwLit->isNegative())) {
     return true;
   }
 
@@ -67,7 +67,7 @@ bool DemodulationHelper::isPremiseRedundant(Clause* rwCl, Literal* rwLit, TermLi
   }
 
   TermList eqSort = SortHelper::getEqualityArgumentSort(rwLit);
-  Literal* eqLitS=Literal::createEquality(true, rwTerm, tgtTerm, eqSort);
+  auto eqLitS=Literal::createEquality(true, rwTerm, tgtTerm, eqSort);
 
   // The demodulation which does not preserve completeness:
   // s = t     s = t1 \/ C
@@ -77,7 +77,7 @@ bool DemodulationHelper::isPremiseRedundant(Clause* rwCl, Literal* rwLit, TermLi
   //
   // Hence we need to check if there are any literals
   // in rwCl greater than eqLitS.
-  return rwCl->iterLits().any([rwLit,this,eqLitS](Literal* lit) {
+  return rwCl->iterLits().any([rwLit,this,eqLitS](const Literal* lit) {
     return lit != rwLit && _ord.compare(eqLitS, lit)==Ordering::LESS;
   });
 }

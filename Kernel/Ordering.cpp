@@ -105,7 +105,7 @@ struct AllIncomparableOrdering : Ordering {
   AllIncomparableOrdering() {
     WARN("using term ordering that makes all terms incomparable. This is meant for debugging purposes only, as it is potentially VERY slow. please be sure that you really want to do this.")
   }
-  Result compare(Literal* l1,Literal* l2) const override { return Result::INCOMPARABLE; }
+  Result compare(const Literal* l1,const Literal* l2) const override { return Result::INCOMPARABLE; }
   Result compare(TermList t1,TermList t2) const override { return Result::INCOMPARABLE; }
   void show(std::ostream& out) const override { out << "everything incomparable" << std::endl; }
 };
@@ -227,7 +227,7 @@ void Ordering::removeNonMaximal(LiteralList*& lits) const
   }
 }
 
-Ordering::Result Ordering::getEqualityArgumentOrder(Literal* eq) const
+Ordering::Result Ordering::getEqualityArgumentOrder(const Literal* eq) const
 {
   ASS(eq->isEquality());
 
@@ -243,7 +243,8 @@ Ordering::Result Ordering::getEqualityArgumentOrder(Literal* eq) const
   }
   else {
     res = compare(*eq->nthArgument(0), *eq->nthArgument(1));
-    eq->setArgumentOrderValue(static_cast<ArgumentOrderVals>(res));
+    // TODO bad, try to avoid this
+    const_cast<Literal*>(eq)->setArgumentOrderValue(static_cast<ArgumentOrderVals>(res));
   }
   return res;
 }
@@ -257,7 +258,7 @@ TermOrderingDiagramUP Ordering::createTermOrderingDiagram(bool ground) const
 // PrecedenceOrdering class
 //////////////////////////////////////////////////
 
-Ordering::Result PrecedenceOrdering::compare(Literal* l1, Literal* l2) const
+Ordering::Result PrecedenceOrdering::compare(const Literal* l1, const Literal* l2) const
 {
   ASS(l1->shared());
   ASS(l2->shared());
@@ -272,7 +273,7 @@ Ordering::Result PrecedenceOrdering::compare(Literal* l1, Literal* l2) const
   if( (l1->isNegative() ^ l2->isNegative()) && (p1==p2) &&
 	  l1->weight()==l2->weight() && l1->numVarOccs()==l2->numVarOccs() &&  //this line is just optimization, so we don't check whether literals are opposite when they cannot be
 	  l1==env.sharing->tryGetOpposite(l2)) {
-    return l1->isNegative() ? LESS : GREATER;
+    return l1->isNegative() ? GREATER : LESS;
   }
 
   if (p1 != p2) {
@@ -512,13 +513,7 @@ struct SymbolComparator {
     : _symType(symType), _noTiebreak(noTiebreak), _counts(counts) {}
 
   const Signature::Symbol* getSymbol(unsigned s) {
-    if(_symType == SymbolType::FUNC){
-      return env.signature->getFunction(s);
-    } else if (_symType == SymbolType::PRED){
-      return env.signature->getPredicate(s);
-    } else {
-      return env.signature->getTypeCon(s);
-    }
+    return env.signature->getSymbol(_symType, s);
   }
 
   unsigned getCount(unsigned s) {

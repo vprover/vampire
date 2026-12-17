@@ -37,6 +37,7 @@
 #include "Shell/UIHelper.hpp"
 #include "Shell/Property.hpp"
 
+#include "Kernel/Inference.hpp"
 #include "Kernel/Problem.hpp"
 #include "Kernel/Signature.hpp"
 
@@ -103,6 +104,7 @@ std::ostream &operator<<(std::ostream &out, OptionComparison c) {
   case OptionComparison::GREATER_EQUAL:
     return out << "greater than or equal";
   }
+  ASSERTION_VIOLATION;
 }
 
 template<OptionComparison C, typename T>
@@ -166,6 +168,7 @@ std::ostream &operator<<(std::ostream &out, Connective c) {
   case Connective::OR:
     return out << "or";
   }
+  ASSERTION_VIOLATION;
 }
 
 template<Connective C, typename L, typename R>
@@ -424,9 +427,15 @@ struct MayHaveNonUnits : OptionProblemConstraint{
 };
 
 struct NotJustEquality : OptionProblemConstraint{
+  /** A higher-order problem encodes its atoms as equalities t = $true / t != $true, so it looks
+   * like pure equality while having plenty of predicate-like literals. With @b exemptHigherOrder,
+   * such a problem passes, for options that also act on these encoded atoms. */
+  NotJustEquality(bool exemptHigherOrder) : _exemptHigherOrder(exemptHigherOrder) {}
   bool check(Property*p) override{
-    return (p->category()!=Property::PEQ && p->category()!=Property::UEQ);
+    return (p->category()!=Property::PEQ && p->category()!=Property::UEQ) ||
+           (_exemptHigherOrder && p->higherOrder());
   }
+  bool _exemptHigherOrder;
   std::string msg() override{ return " not useful with just equality"; }
 };
 
@@ -438,7 +447,7 @@ static OptionProblemConstraintUP hasEquality(){ return OptionProblemConstraintUP
 static OptionProblemConstraintUP hasHigherOrder(){ return OptionProblemConstraintUP(new HasHigherOrder); }
 static OptionProblemConstraintUP onlyFirstOrder(){ return OptionProblemConstraintUP(new OnlyFirstOrder); }
 static OptionProblemConstraintUP mayHaveNonUnits(){ return OptionProblemConstraintUP(new MayHaveNonUnits); }
-static OptionProblemConstraintUP notJustEquality(){ return OptionProblemConstraintUP(new NotJustEquality); }
+static OptionProblemConstraintUP notJustEquality(bool exemptHigherOrder = false){ return OptionProblemConstraintUP(new NotJustEquality(exemptHigherOrder)); }
 static OptionProblemConstraintUP hasFormulas() { return OptionProblemConstraintUP(new HasFormulas); }
 static OptionProblemConstraintUP hasTheories() { return OptionProblemConstraintUP(new HasTheories); }
 static OptionProblemConstraintUP hasGoal() { return OptionProblemConstraintUP(new HasGoal); }
@@ -485,6 +494,19 @@ void AbstractOptionValue::output(std::ostream &out, bool linewrap) const
   else {
     out << "\tno description provided!" << std::endl;
   }
+}
+
+Kernel::GoalAffinity Options::toGoalAffinity(GoalAffinityThreshold t)
+{
+  switch (t) {
+  case GoalAffinityThreshold::AXIOM:
+    return Kernel::GoalAffinity::AXIOM;
+  case GoalAffinityThreshold::ASSUMPTION:
+    return Kernel::GoalAffinity::ASSUMPTION;
+  case GoalAffinityThreshold::CONJECTURE:
+    return Kernel::GoalAffinity::CONJECTURE;
+  }
+  ASSERTION_VIOLATION;
 }
 
 struct AbstractOptionValueCompatator{
@@ -728,7 +750,7 @@ Options::Options ()
        .description = "Perform equality resolution with deletion.",
        .tag = OptionTag::PREPROCESSING})
   , _extensionalityResolution("extensionality_resolution",this,
-                      ExtensionalityResolution::OFF,{"filter","known","tagged","off"},
+                      ExtensionalityResolution::OFF,{"filter","known","off"},
       {.short_name = "er",
        .description = "Turns on the following inference rule:\n"
       "  x=y \\/ C    s != t \\/ D\n"
@@ -736,8 +758,7 @@ Options::Options ()
       "  C{x → s, y → t} \\/ D\n"
       "Where s!=t is selected in s!=t \\/D and x=y \\/ C is a recognised as an extensionality clause - how clauses are recognised depends on the value of this option.\n"
       "If filter we attempt to recognise all extensionality clauses i.e. those that have exactly one X=Y, no inequality of the same sort as X-Y (and optionally no equality except X=Y, see extensionality_allow_pos_eq).\n"
-      "If known we only recognise a known set of extensionality clauses. At the moment this includes the standard and subset-based formulations of the set extensionality axiom, as well as the array extensionality axiom.\n"
-      "If tagged we only use formulas tagged as extensionality clauses.",
+      "If known we only recognise a known set of extensionality clauses. At the moment this includes the standard and subset-based formulations of the set extensionality axiom, as well as the array extensionality axiom.",
        .tag = OptionTag::INFERENCES})
   , _extensionalityMaxLength("extensionality_max_length",this,0,
       {.short_name = "erml",
@@ -1167,8 +1188,7 @@ Options::Options ()
       {.description = "An experimental interactive mode (commands to use: load <file to parse>, read <line to parse>, pop (to drop the last added set of formulas), run [options to supply], exit).",
        .experimental = true})
   , _mode("mode",this,Mode::VAMPIRE,
-                                    {"axiom_selection",
-                                        "casc",
+                                    {"casc",
                                         "clausify",
                                         "consequence_elimination",
                                         "model_check",
@@ -1185,13 +1205,12 @@ Options::Options ()
       {.description = "Select the mode of operation. Choices are:\n"
     "  -vampire: the standard mode of operation for first-order theorem proving\n"
     "  -portfolio: a portfolio mode running a specified schedule (see schedule)\n"
-    "  -casc, casc_sat, smtcomp - like portfolio mode, with competition-specific presets for other options, including output. "
+    "  -casc, smtcomp - like portfolio mode, with competition-specific presets for other options, including output. "
     "If you wish to use e.g. the CASC portfolio without the presets, use --mode portfolio --schedule casc.\n"
-    "  -preprocess,axiom_selection,clausify: modes for producing output\n      for other solvers.\n"
+    "  -preprocess,clausify: modes for producing output\n      for other solvers.\n"
     "  -tpreprocess,tclausify: output modes for theory input (clauses are quantified\n      with sort information; tclausify outputs TPTP tcf).\n"
     "  -output,profile: output information about the problem\n"
     "Some modes are not currently maintained (get in touch if interested):\n"
-    "  -bpa: perform bound propagation\n"
     "  -consequence_elimination: perform consequence elimination\n"})
   , _intent("intent",this,Intent::UNSAT,{"unsat","sat"},
       {.short_name = "intent",
@@ -1232,7 +1251,7 @@ Options::Options ()
       {.description = "When running in portfolio modes (including casc or smtcomp modes) specify the number of cores, set to 0 to use maximum",
        .tag = OptionTag::PORTFOLIO})
   , _slowness("slowness",this,1.0,
-      {.description = "The factor by which is multiplied the time limit of each configuration in casc/casc_sat/smtcomp/portfolio mode",
+      {.description = "The factor by which is multiplied the time limit of each configuration in casc/smtcomp/portfolio mode",
        .tag = OptionTag::PORTFOLIO})
   , _randomizeSeedForPortfolioWorkers("randomize_seed_for_portfolio_workers",this,true,
       {.description = "In portfolio mode, let each worker process start from its own independent random seed.",
@@ -1249,6 +1268,15 @@ Options::Options ()
       {.short_name = "nicw",
        .description = "Non-literal parts of clauses (such as its split history) will also contribute to the weight",
        .tag = OptionTag::AVATAR})
+  , _holFoWeight("hol_fo_weight",this,false,
+      {.short_name = "hfw",
+       .description = "Make the clause weight used for clause selection first-order-like, i.e. closer to the weight of the clause in a first-order encoding: "
+        "the sort arguments that the higher-order encoding adds (on applications, lambdas, de Bruijn indices, proxies and choice) and the sort of an equality do not count, "
+        "while the type arguments of (polymorphic) signature symbols still do; "
+        "moreover, application nodes count 0 along the spine of a term whose head is a symbol, so f @ a @ b weighs like f(a,b) "
+        "(they still count 1 each when the head is a variable or a de Bruijn index). "
+        "Only clause selection is affected (not orderings or simplifications); when on, the early weight-limit checks of lrs are disabled.",
+       .tag = OptionTag::SATURATION})
   , _normalize("normalize",this,false,
       {.short_name = "norm",
        .description = "Normalize the problem so that the ordering of clauses etc does not effect proof search.",
@@ -1603,9 +1631,22 @@ Options::Options ()
       {.short_name = "s2agt",
        .description = "Like sine_generality_threshold but influences sine_to_age, sine_to_pred_levels, and sine_level_split_queue rather than sine_selection.",
        .tag = OptionTag::SATURATION})
-  , _sineSelection("sine_selection",this,SineSelection::OFF,{"axioms","included","off"},
+  , _sineSelection("sine_selection",this,SineSelection::OFF,{"off","on"},
       {.short_name = "ss",
-       .description = "If 'axioms', all formulas that are not annotated as 'axiom' (i.e. conjectures and hypotheses) are initially selected, and the SInE selection is performed on those annotated as 'axiom'. If 'included', all formulas that are directly in the problem file are initially selected, and the SInE selection is performed on formulas from included files. The 'included' value corresponds to the behaviour of the original SInE implementation.",
+       .description = "SInE axiom selection. The units whose goal affinity is at least sine_affinity_threshold are initially selected,"
+    " and the SInE selection is performed on the units below it (by default, on the axioms).",
+       .tag = OptionTag::PREPROCESSING})
+  , _sineAffinityThreshold("sine_affinity_threshold",this,GoalAffinityThreshold::ASSUMPTION,{"axiom","assumption","conjecture"},
+      {.short_name = "ssat",
+       .description = "The goal affinity threshold by which sine_selection decides what to select from."
+    " Every unit has a goal affinity, one of distant axiom < axiom < assumption < conjecture:"
+    " an input unit gets it from its role (e.g. TPTP axiom, hypothesis, conjecture or negated_conjecture),"
+    " a derived unit gets the highest affinity among its parents."
+    " Units whose affinity is at least the threshold are the seeds of the selection and always kept;"
+    " the selection is performed on the units strictly below the threshold."
+    " So 'assumption' selects among the axioms (affinity at most axiom), 'conjecture' also among what derives"
+    " from hypotheses, and 'axiom' only among distant axioms, i.e. those read from TPTP include files"
+    " (the behaviour of the original SInE implementation).",
        .tag = OptionTag::PREPROCESSING})
   , _sineTolerance("sine_tolerance",this,1.0,
       {.short_name = "st",
@@ -1619,11 +1660,27 @@ Options::Options ()
        .description = "Like sine_tolerance but influences sine_to_age, sine_to_pred_levels, and sine_level_split_queue rather than sine_selection."
     " Has special value of -1.0, but otherwise must be greater or equal 1.0.",
        .tag = OptionTag::SATURATION})
-  , _sos("sos",this,Sos::OFF,{"all","off","on","theory"},
+  , _sos("sos",this,Sos::OFF,{"off","on","theory","type_classes"},
       {.short_name = "sos",
-       .description = "Set of support strategy. All formulas annotated as axioms are put directly among active clauses, without performing any inferences between them."
-    " If all, select all literals of set-of-support clauses, otherwise use the default literal selector. If theory then only apply to theory"
-    " axioms introduced by vampire (all literals are selected).",
+       .description = "Set of support strategy. The set-of-support clauses are put directly among active clauses, without performing any inferences between them."
+    " If on, these are the input clauses below sos_affinity_threshold (by default, those not derived from hypotheses or the conjecture)."
+    " If theory, these are the input clauses derived from theory axioms introduced by vampire only (see also sos_theory_limit)."
+    " If type_classes (higher-order), these are the input clauses below conjecture affinity consisting of type guards only, i.e. of literals C(T1,...,Tn) = $true/$false"
+    " with C a $o-valued symbol with only type arguments, as the type-class axioms of Sledgehammer's TH1 exports.",
+       .tag = OptionTag::PREPROCESSING})
+  , _sosTotalSelection("sos_total_selection",this,false,
+      {.short_name = "sosts",
+       .description = "Select all literals of set-of-support clauses, instead of using the default literal selector.",
+       .tag = OptionTag::PREPROCESSING})
+  , _sosAffinityThreshold("sos_affinity_threshold",this,GoalAffinityThreshold::ASSUMPTION,{"axiom","assumption","conjecture"},
+      {.short_name = "sosat",
+       .description = "The goal affinity threshold by which sos=on decides what goes to the set of support."
+    " Every clause has a goal affinity, one of distant axiom < axiom < assumption < conjecture:"
+    " an input unit gets it from its role (e.g. TPTP axiom, hypothesis, conjecture or negated_conjecture),"
+    " a derived clause gets the highest affinity among its parents."
+    " Input clauses whose affinity is strictly below the threshold go to the set of support."
+    " So 'assumption' sets aside the axioms (affinity at most axiom), 'conjecture' also what derives from hypotheses,"
+    " and 'axiom' only distant axioms (those read from TPTP include files) and their descendants.",
        .tag = OptionTag::PREPROCESSING})
   , _sosTheoryLimit("sos_theory_limit",this,0,
       {.short_name = "sstl",
@@ -1899,8 +1956,21 @@ Options::Options ()
                 })
   , _nonGoalWeightCoefficient("nongoal_weight_coefficient",this,
       {.short_name = "nwc",
-       .description = "coefficient that will multiply the weight of non-conjecture clauses (those marked as 'axiom' in TPTP)",
+       .description = "coefficient that will multiply the weight of non-goal clauses (see nongoal_weight_affinity_threshold for what counts as goal)",
        .tag = OptionTag::SATURATION}) // default 10.0 is hard-wired to the constructor
+  , _nonGoalWeightAffinityThreshold("nongoal_weight_affinity_threshold",this,GoalAffinityThreshold::CONJECTURE,{"axiom","assumption","conjecture"},
+      {.short_name = "nwat",
+       .description = "The goal affinity threshold by which nongoal_weight_coefficient decides what counts as goal."
+    " Every clause has a goal affinity, one of distant axiom < axiom < assumption < conjecture:"
+    " an input unit gets it from its role (e.g. TPTP axiom, hypothesis, conjecture or negated_conjecture),"
+    " a derived clause gets the highest affinity among its parents."
+    " Clauses whose affinity is at least the threshold count as goal; all the others count as non-goal"
+    " and have their weight for clause selection multiplied by nongoal_weight_coefficient."
+    " So 'conjecture' makes only the (negated) conjecture and its descendants goal, 'assumption' adds"
+    " what derives from hypotheses, and 'axiom' leaves only distant axioms (those read from TPTP include files)"
+    " and their descendants on the non-goal side.",
+    // NOTE that "assumption" is stronger on TPTP than "conjecture" and thus is a candidate for a new default
+       .tag = OptionTag::SATURATION})
   , _selection("selection",this,10,
       {.short_name = "s",
        .description = "Selection methods 2,3,4,10,11 are complete by virtue of extending Maximal i.e. they select the best among maximal. Methods 1002,1003,1004,1010,1011 relax this restriction and are therefore not complete.\n"
@@ -1920,6 +1990,14 @@ Options::Options ()
     " 1666  - Incomplete version of 666\n"
     "Or negated, which means that reversePolarity is true i.e. for selection we treat all negative non-equality literals as "
     "positive and vice versa (can only apply to non-equality literals).\n",
+       .tag = OptionTag::SATURATION})
+  , _typeGuardSelection("type_guard_selection",this,false,
+      {.short_name = "tgs",
+       .description = "Postpone the selection of non-ground type guards (higher-order): a literal C(T1,...,Tn) = $true/$false "
+        "with C a $o-valued symbol with only type arguments (the type-class predicates of Sledgehammer's TH1 exports) and "
+        "some T_i non-ground is only selected if no other literal of the clause can be. Selecting such a guard instantiates "
+        "the type through the class axioms, once for every instance of the class. "
+        "This overrides the selection function and is incomplete.",
        .tag = OptionTag::SATURATION})
   , _inputFile("input_file",this,"",
       {.description = "Problem file to be solved (if not specified, standard input is used)",
@@ -1988,13 +2066,6 @@ Options::Options ()
             "s != 0 ==> s > 0 \\/ -s  > 0\n"
             "\n",
        .tag = OptionTag::INFERENCES})
-  , _alascaIntegerConversion("alasca_integer_conversion",this,false,
-      {.short_name = "alascai",
-       .description = "enables converting integer problems into LIRA problems where there is only the sort of reals by"
-            "replacing integer variables with floor functions and transforming the signature appropriately"
-            "\n",
-       .tag = OptionTag::INFERENCES,
-       .experimental = true})
   , _alascaAbstraction("alasca_abstraction",this,false,
       {.short_name = "alascaa",
        .description = "Enables the alasca abstraction rule. This is an experimental rule not yet finished."
@@ -2074,6 +2145,17 @@ Options::Options ()
       {.short_name = "e2e",
        .description = "Equality between boolean terms changed to equivalence \n"
       "t1 : $o = t2 : $o is changed to t1 <=> t2"})
+  , _holFoDefinitions("hol_fo_definitions",this,false,
+      {.short_name = "hfd",
+       .description = "Give lambda-definitions a first-order-like form: an input formula that is, under its universal prefix, "
+        "a positive equality c = ^[X1,...,Xn]: t between a constant c (possibly with type arguments) and a lambda (either side) "
+        "is changed to ![X1,...,Xn]: c @ X1 @ ... @ Xn = t, which is equivalent under extensionality. "
+        "If t is itself a lambda, its variables are added to the same quantifier, and so on until the body is not a lambda. "
+        "Together with equality_to_equiv, a Boolean body then becomes ![X1,...,Xn]: c @ X1 @ ... @ Xn <=> t. "
+        "Applies both to genuine definitions and to eta-reduced facts such as times = ^[A,B]: times @ B @ A. "
+        "Runs before function_definition_elimination, which then neither inlines nor removes the expanded definitions. "
+        "Not applied under the lazy variants of cnf_on_the_fly, which proxify input formulas instead.",
+       .tag = OptionTag::HIGHER_ORDER})
   , _complexBooleanReasoning("complex_bool_reasoning",this,true,
       {.short_name = "cbe",
        .description = "Switches on primitive instantiation and elimination of leibniz equality",
@@ -2092,6 +2174,10 @@ Options::Options ()
       {.short_name = "hud",
        .description = "Set the maximum depth (in terms of projections and imitations) that higher-order unification can descend to."
       "Once limit is reached, remaining pairs are returned as constraints.",
+       .tag = OptionTag::HIGHER_ORDER})
+  , _higherOrderUnifMaxWeight("hol_unif_max_weight",this,1000,
+      {.short_name = "humw",
+       .description = "Set the maximum weight a non-zero depth higher-order unification can have, otherwise it is returned as constraints.",
        .tag = OptionTag::HIGHER_ORDER})
   , _casesSimp("cases_simp",this,false,
       {.short_name = "cs",
@@ -2197,6 +2283,7 @@ Options::Options ()
     _sineTolerance.addConstraint(Or(equal(-1.0f),greaterThanEq(1.0f) ));
     // Captures that if the value is not 1.0 then sineSelection must be on
     _sineTolerance.onlyUsefulWith(_sineSelection.is(notEqual(SineSelection::OFF)));
+    _sineAffinityThreshold.onlyUsefulWith(_sineSelection.is(notEqual(SineSelection::OFF)));
 
     _naming.addProblemConstraint(hasFormulas());
     _naming.addHardConstraint(lessThan(32768));
@@ -2237,6 +2324,8 @@ Options::Options ()
     _sos.onlyUsefulWith(ProperSaturationAlgorithm());
 
     _sosTheoryLimit.onlyUsefulWith(_sos.is(equal(Sos::THEORY)));
+    _sosTotalSelection.onlyUsefulWith(_sos.is(notEqual(Sos::OFF)));
+    _sosAffinityThreshold.onlyUsefulWith(_sos.is(equal(Sos::ON)));
 
     _fmbStartSize.onlyUsefulWith(_saturationAlgorithm.is(equal(SaturationAlgorithm::FINITE_MODEL_BUILDING)));
 
@@ -2265,6 +2354,8 @@ Options::Options ()
     _fmbUseSimplifyingSolver.onlyUsefulWith(_saturationAlgorithm.is(equal(SaturationAlgorithm::FINITE_MODEL_BUILDING)));
     _fmbUseSimplifyingSolver.onlyUsefulWith(_satSolver.is(equal(SatSolver::MINISAT)));
     _selection.onlyUsefulWith2(ProperSaturationAlgorithm());
+    _typeGuardSelection.onlyUsefulWith(ProperSaturationAlgorithm());
+    _typeGuardSelection.addProblemConstraint(hasHigherOrder());
 
     _lookaheadDelay.onlyUsefulWith(_selection.isLookAheadSelection());
 
@@ -2408,9 +2499,6 @@ Options::Options ()
 
     _alascaStrongNormalization.onlyUsefulWith(_alasca.is(equal(true)));
 
-    _alascaIntegerConversion.onlyUsefulWith(_alasca.is(equal(true)));
-    addRecommendationConstraint(_alascaIntegerConversion, _unificationWithAbstraction.is(equal(UnificationWithAbstraction::ALASCA_MAIN_FLOOR)));
-
     _alascaAbstraction.onlyUsefulWith(_alasca.is(equal(true)));
 
     _gaussianVariableElimination.addProblemConstraint(hasTheories());
@@ -2546,7 +2634,7 @@ Options::Options ()
     _partialRedundancyLiteralConstraints.onlyUsefulWith(_partialRedundancyCheck.is(equal(true)));
 
     _unitResultingResolution.onlyUsefulWith(ProperSaturationAlgorithm());
-    _unitResultingResolution.addProblemConstraint(notJustEquality());
+    _unitResultingResolution.addProblemConstraint(notJustEquality(/* exemptHigherOrder */ true)); // resolves the encoded atoms
     _unitResultingResolution.addConstraint(If(equal(URResolution::FULL)).then(_splitting.is(equal(true))));
     // If br has already been set off then this will be forced on, if br has not yet been set
     // then setting this to off will force br on
@@ -2570,6 +2658,7 @@ Options::Options ()
     _piSet.addProblemConstraint(hasHigherOrder());
 
     _complexBooleanReasoning.addProblemConstraint(hasHigherOrder());
+    _holFoDefinitions.addProblemConstraint(hasHigherOrder());
 
     _heuristicInstantiation.onlyUsefulWith(ProperSaturationAlgorithm());
     _heuristicInstantiation.addProblemConstraint(hasHigherOrder());   
@@ -2627,6 +2716,9 @@ Options::Options ()
     _nonliteralsInClauseWeight.onlyUsefulWith(_splitting.is(equal(true)));
     // _nonliteralsInClauseWeight.addProblemConstraint(mayHaveNonUnits()); (for the same reason this is disabled in splitting)
 
+    _holFoWeight.onlyUsefulWith(ProperSaturationAlgorithm());
+    _holFoWeight.addProblemConstraint(hasHigherOrder());
+
 //*********************** SAT solver (used in various places)  ***********************
 #if VZ3
     _satSolver.addHardConstraint(If(equal(SatSolver::Z3)).then(_saturationAlgorithm.is(notEqual(SaturationAlgorithm::FINITE_MODEL_BUILDING))));
@@ -2650,6 +2742,8 @@ Options::Options ()
     _literalComparisonMode.addProblemConstraint(notJustEquality());
 
     _nonGoalWeightCoefficient.onlyUsefulWith(ProperSaturationAlgorithm());
+    _nonGoalWeightAffinityThreshold.onlyUsefulWith(ProperSaturationAlgorithm());
+    _nonGoalWeightAffinityThreshold.onlyUsefulWith(_nonGoalWeightCoefficient.is(notEqual(1.0f)));
 
     _questionAnswering.addHardConstraint(If(equal(QuestionAnsweringMode::PLAIN)).then(ProperSaturationAlgorithm()));
     _questionAnswering.addHardConstraint(If(equal(QuestionAnsweringMode::SYNTHESIS)).then(ProperSaturationAlgorithm()));
@@ -3468,7 +3562,6 @@ void Options::readOptionsString(std::string optionsString,bool assign)
  */
 void Options::readFromEncodedOptions (std::string testId)
 {
-  ASS(!testId.empty())
   _testId.actualValue = testId;
 
   std::string ma(testId,0,3); // the first 3 characters
@@ -3671,6 +3764,14 @@ void Options::resolveAwayAutoValues(const Problem& prb)
     } else {
       setUWA(Options::UnificationWithAbstraction::OFF);
     }
+  } else if (unificationWithAbstraction() == Options::UnificationWithAbstraction::HOL && !prb.isHigherOrder()) {
+    // the hol oracle expects the higher-order encoding (application via @), which a thf problem
+    // that turns out to be first-order (e.g., one only quantifying over $o) does not use
+    if (outputAllowed()) {
+      addCommentSignForSZS(std::cout);
+      std::cout << "WARNING: ignoring unification_with_abstraction=hol as problem is first-order" << std::endl;
+    }
+    setUWA(Options::UnificationWithAbstraction::OFF);
   }
 }
 

@@ -64,8 +64,6 @@ struct CondensationBinder
     }
     return *binding==term;
   }
-  void specVar(unsigned var, TermList term)
-  { ASSERTION_VIOLATION; }
 private:
   DHMap<unsigned, int, FnvHash, IdentityHash>* varMap;
   DHMap<unsigned, TermList, FnvHash, IdentityHash> bindings;
@@ -108,7 +106,7 @@ Clause* FastCondensation<higherOrder>::simplify(Clause* cl)
   cbinder.init(&varLits);
 
   for(unsigned cIndex=0;cIndex<clen;cIndex++) {
-    Literal* cLit=(*cl)[cIndex];
+    auto cLit=(*cl)[cIndex];
     if(cLit->ground()) {
       //succeeding with ground literal would mean there are duplitace
       //literals in the clause, which should have already been removed
@@ -119,7 +117,7 @@ Clause* FastCondensation<higherOrder>::simplify(Clause* cl)
         continue;
       }
       if(MatchingUtils::match(cLit, (*cl)[mIndex], false, cbinder)) {
-        RStack<Literal*> resLits;
+        RStack<const Literal*> resLits;
 
         for(unsigned ci=0;ci<clen;ci++) {
           if(ci!=cIndex) {

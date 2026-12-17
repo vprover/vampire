@@ -47,7 +47,8 @@ struct UnificationNode
     bool flexFlex() const { return _lhead.isVar() && _rhead.isVar(); }
     bool rigidRigid() const { return _lhead.isTerm() && _rhead.isTerm(); }
     bool flexRigid() const { return !flexFlex() && !rigidRigid(); }
-    bool extensional(bool funcExt) const { return (_sort.isBoolSort() && (!_lhead.isProxy(Proxy::NOT_PROXY) || !_rhead.isProxy(Proxy::NOT_PROXY))) || (funcExt && _sort.isArrowSort()); }
+    bool shouldAbstract(bool funcExt) const
+    { return (_sort.isBoolSort() && (_lhead.isProxy() || _rhead.isProxy())) || (funcExt && _sort.isArrowSort()); }
 
     static bool derefHead(TermList& head, TermList& side, const Substitution& subs);
     void normalize(const Substitution& subs);
@@ -61,6 +62,7 @@ struct UnificationNode
   /** This function should be called when we want to simplify the constraints
    * as much as possible, possibly before returning an abstraction. */
   bool simplify();
+  unsigned weight() const;
 
   Stack<Constraint> _cons;
   Substitution _subs;
@@ -83,14 +85,14 @@ class AbstractingWrapper
   : public IteratorCore<AbstractingUnifier*>
 {
 public:
-  AbstractingWrapper(AbstractingUnifier& unifier, unsigned hoUnifDepth, bool funcExt);
+  AbstractingWrapper(AbstractingUnifier& unifier, unsigned hoUnifDepth, unsigned hoUnifMaxWeight, bool funcExt);
   ~AbstractingWrapper() override;
   AbstractingWrapper(const AbstractingWrapper&) = delete;
   AbstractingWrapper& operator=(const AbstractingWrapper&) = delete;
 
-  static VirtualIterator<AbstractingUnifier*> create(AbstractingUnifier& unifier, unsigned hoUnifDepth, bool funcExt) {
+  static VirtualIterator<AbstractingUnifier*> create(AbstractingUnifier& unifier, unsigned hoUnifDepth, unsigned hoUnifMaxWeight, bool funcExt) {
     if (env.higherOrder()) {
-      return vi(new AbstractingWrapper(unifier, hoUnifDepth, funcExt));
+      return vi(new AbstractingWrapper(unifier, hoUnifDepth, hoUnifMaxWeight, funcExt));
     }
     return pvi(getSingletonIterator(&unifier));
   }
@@ -103,6 +105,7 @@ public:
 private:
   AbstractingUnifier* _unifier;
   const unsigned _hoUnifDepth;
+  const unsigned _hoUnifMaxWeight;
   BacktrackData _localBD;
   Stack<std::pair<UnificationNode*, unsigned>> _todo;
   UnificationNode* _next = nullptr;

@@ -43,7 +43,7 @@
 #include "Lib/Recycled.hpp"
 
 // the number of bits used for "TermList::_info::distinctVars"
-#define TERM_DIST_VAR_BITS 19
+#define TERM_DIST_VAR_BITS 20
 // maximum number that fits in a TERM_DIST_VAR_BITS-bit unsigned integer
 #define TERM_DIST_VAR_UNKNOWN ((1 << TERM_DIST_VAR_BITS)-1)
 
@@ -197,8 +197,6 @@ public:
   { return tag() == REF; }
   inline const Term* term() const
   { ASS(isTerm()); return _term(); }
-  inline Term* term()
-  { ASS(isTerm()); return _term(); }
   /** True of the terms have the same content. Useful for comparing
    * arguments of shared terms. */
   inline bool sameContent(const TermList* t) const
@@ -210,8 +208,7 @@ public:
   /** set the content manually - hazardous, such terms should then only be used as integers */
   void setContent(uint64_t content) { _content = content; }
 
-  // TODO this default value is probably the reason we get too many parentheses everywhere
-  std::string toString(bool topLevel = false) const;
+  std::string toString(bool mightNeedParens = false) const;
 
   friend std::ostream& operator<<(std::ostream& out, Kernel::TermList const& tl);
   /** make the term into an ordinary variable with a given number */
@@ -256,7 +253,7 @@ public:
                     : TermList::Top::var(var(), isSpecialVar());            }
 
   /** make the term into a reference */
-  inline void setTerm(Term* t) {
+  inline void setTerm(const Term* t) {
     // NB we also zero-initialise _content so that the spare bits are zero on 32-bit platforms
     // dead-store eliminated on 64-bit
     _content = 0;
@@ -266,7 +263,6 @@ public:
   static bool sameTop(TermList ss, TermList tt);
   static bool sameTopFunctor(TermList ss, TermList tt);
   static bool equals(TermList t1, TermList t2);
-  static bool allShared(TermList* args);
   static TermList var(unsigned var, bool special = false) { return TermList(var, special); }
   /** if not var, the inner term must be shared */
   unsigned weight() const;
@@ -285,6 +281,7 @@ public:
   bool isLambdaTerm() const;
   bool isBetaRedex() const;
   bool isEtaRedex() const;
+  bool isProxy() const;
   bool isProxy(Proxy proxy) const;
   bool isChoice() const;
 
@@ -298,16 +295,11 @@ public:
   TermList rhs() const;
   TermList lambdaBody() const;
   TermList head() const;
-  std::pair<TermList, TermList> asPair() const;
   TermList domain() const;
   TermList result() const;
   TermList resultSort() const;
   TermList replaceSubterm(TermList what, TermList by, bool liftFreeIndices = false) const;
   /* End higher-order terms */
-
-#if VDEBUG
-  void assertValid() const;
-#endif
 
   inline bool operator==(const TermList& t) const
   { return _content==t._content; }
@@ -340,8 +332,6 @@ private:
     unsigned literal : 1;
     /** true if atomic sort */
     unsigned sort : 1;
-    /** true if term contains at least one term var */
-    unsigned hasTermVar : 1;
     /** Ordering comparison result for commutative term arguments, one of
      * 0 (unknown) 1 (less), 2 (equal), 3 (greater), 4 (incomparable)
      * @see Term::ArgumentOrder */
@@ -368,14 +358,13 @@ private:
     BITFIELD_MEMBER(bool, _hasLambda, _setHasLambda, 1,
     BITFIELD_MEMBER(bool, _hasBetaRedex, _setHasBetaRedex, 1,
     BITFIELD_MEMBER(bool, _hasEtaRedex, _setHasEtaRedex, 1,
-    BITFIELD_MEMBER(bool, _hasTermVar, _setHasTermVar, 1,
     BITFIELD_MEMBER(bool, _sort, _setSort, 1,
     BITFIELD_MEMBER(bool, _literal, _setLiteral, 1,
     BITFIELD_MEMBER(bool, _shared, _setShared, 1,
     BITFIELD_MEMBER(bool, _polarity, _setPolarity, 1,
     BITFIELD_MEMBER(unsigned, _tag, _setTag, TERM_TAG_BITS,
     END_BITFIELD
-  )))))))))))))
+  ))))))))))))
   BITFIELD_PTR_GET(Term, _term, 0)
   BITFIELD_PTR_SET(Term, _setTerm, 0)
 
@@ -431,26 +420,22 @@ public:
   {
     friend class Term;
   private:
+    TermList _sort;
     union {
       struct {
-        Formula * condition;
-        TermList sort;
+        Formula* condition;
       } _iteData;
       struct {
         Formula* binding;
-        TermList sort;
       } _letData;
       struct {
-        Formula * formula;
+        Formula* formula;
       } _formulaData;
       struct {
         TermList lambdaExp;
         VSList* _vars;  // variables with their sorts together
-        TermList sort;
-        TermList expSort;//TODO is this needed?
       } _lambdaData;
       struct {
-        TermList sort;
         TermList matchedSort;
       } _matchData;
     };
@@ -459,30 +444,14 @@ public:
   public:
     SpecialFunctor specialFunctor() const
     { return getTerm()->specialFunctor(); }
+    TermList getSort() const { return _sort; }
 
     Formula* getITECondition() const { ASS_EQ(specialFunctor(), SpecialFunctor::ITE); return _iteData.condition; }
-    VSList* getLambdaVars() const { ASS_EQ(specialFunctor(), SpecialFunctor::LAMBDA); return _lambdaData._vars; }
-    void setLambdaVars(VSList* vars) { ASS_EQ(specialFunctor(), SpecialFunctor::LAMBDA); _lambdaData._vars = vars; }
+    VSList*  getLambdaVars() const { ASS_EQ(specialFunctor(), SpecialFunctor::LAMBDA); return _lambdaData._vars; }
     TermList getLambdaExp() const { ASS_EQ(specialFunctor(), SpecialFunctor::LAMBDA); return _lambdaData.lambdaExp; }
-    void setLambdaExp(TermList exp) { ASS_EQ(specialFunctor(), SpecialFunctor::LAMBDA); _lambdaData.lambdaExp = exp; }
-    void setLambdaExpSort(TermList sort) { ASS_EQ(specialFunctor(), SpecialFunctor::LAMBDA); _lambdaData.expSort = sort; }
-    void setLambdaSort(TermList sort) { ASS_EQ(specialFunctor(), SpecialFunctor::LAMBDA); _lambdaData.sort = sort; }
     Formula* getLetBinding() const { ASS_EQ(specialFunctor(), SpecialFunctor::LET); return _letData.binding; }
-    TermList getLambdaExpSort() const { ASS_EQ(specialFunctor(), SpecialFunctor::LAMBDA); return _lambdaData.expSort; }
-    TermList getSort() const {
-      switch (specialFunctor()) {
-        case SpecialFunctor::ITE:
-          return _iteData.sort;
-        case SpecialFunctor::LET:
-          return _letData.sort;
-        case SpecialFunctor::LAMBDA:
-          return _lambdaData.sort;
-        case SpecialFunctor::MATCH:
-          return _matchData.sort;
-        default:
-          ASSERTION_VIOLATION_REP(specialFunctor());
-      }
-    }
+    /** the sort of the lambda body, recovered by stripping one arrow per bound variable from the lambda's sort */
+    TermList getLambdaExpSort() const;
     Formula* getFormula() const { ASS_EQ(specialFunctor(), SpecialFunctor::FORMULA); return _formulaData.formula; }
     TermList getMatchedSort() const { return _matchData.matchedSort; }
   };
@@ -490,38 +459,35 @@ public:
 
   Term() throw();
   explicit Term(const Term& t) throw();
-  static Term* create(unsigned function, unsigned arity, const TermList* args);
-  static Term* create(unsigned fn, std::initializer_list<TermList> args);
-  static Term* create(unsigned fn, Stack<TermList> const& args) { return Term::create(fn, args.length(), args.begin()); }
+  static const Term* create(unsigned function, unsigned arity, const TermList* args);
+  static const Term* create(unsigned fn, std::initializer_list<TermList> args);
+  static const Term* create(unsigned fn, Stack<TermList> const& args) { return Term::create(fn, args.length(), args.begin()); }
   template<class Iter>
-  static Term* createFromIter(unsigned fn, Iter args) 
+  static const Term* createFromIter(unsigned fn, Iter args)
   { 
     Recycled<Stack<TermList>> stack;
     stack->loadFromIterator(args);
     return Term::create(fn, *stack); 
   }
-  static Term* create(Term* t,TermList* args);
-  static Term* createNonShared(unsigned function, unsigned arity, TermList* arg);
-  static Term* createNonShared(Term* t,TermList* args);
-  static Term* createNonShared(Term* t);
-  static Term* cloneNonShared(Term* t);
+  static const Term* create(const Term* t,TermList* args);
+  static const Term* cloneNonShared(const Term* t);
 
   /** Create a new constant and insert in into the sharing structure */
-  static Term* createConstant(unsigned symbolNumber) { return create(symbolNumber,0,0); }
-  static Term* createITE(Formula * condition, TermList thenBranch, TermList elseBranch, TermList branchSort);
-  static Term* createLet(Formula* binding, TermList body, TermList bodySort);
-  static Term* createLambda(TermList lambdaExp, VSList* vars, TermList expSort);
-  static Term* createFormula(Formula* formula);
-  static Term* createMatch(TermList sort, TermList matchedSort, unsigned int arity, TermList* elements);
-  static Term* create1(unsigned fn, TermList arg);
-  static Term* create2(unsigned fn, TermList arg1, TermList arg2);
+  static const Term* createConstant(unsigned symbolNumber) { return create(symbolNumber,0,0); }
+  static const Term* createITE(Formula * condition, TermList thenBranch, TermList elseBranch, TermList branchSort);
+  static const Term* createLet(Formula* binding, TermList body, TermList bodySort);
+  static const Term* createLambda(TermList lambdaExp, VSList* vars, TermList expSort);
+  static const Term* createFormula(Formula* formula);
+  static const Term* createMatch(TermList sort, TermList matchedSort, unsigned int arity, TermList* elements);
+  static const Term* create1(unsigned fn, TermList arg);
+  static const Term* create2(unsigned fn, TermList arg1, TermList arg2);
 
   //** fool constants
-  static Term* foolTrue(); 
-  static Term* foolFalse(); 
+  static const Term* foolTrue();
+  static const Term* foolFalse();
 
   /** Return number of bytes before the start of the term that belong to it */
-  size_t getPreDataSize() { return isSpecial() ? sizeof(SpecialTermData) : 0; }
+  size_t getPreDataSize() const { return isSpecial() ? sizeof(SpecialTermData) : 0; }
 
   /** Function or predicate symbol of a term */
   const unsigned functor() const { return _functor; }
@@ -529,7 +495,7 @@ public:
 
   SpecialFunctor specialFunctor() const 
   { return toSpecialFunctor(functor()); }
-  std::string toString(bool topLevel = true) const;
+  std::string toString(bool mightNeedParens = false) const;
   friend std::ostream& operator<<(std::ostream& out, Kernel::Term const& tl);
   static std::string variableToString(unsigned var);
   static std::string variableToString(TermList var);
@@ -625,15 +591,11 @@ public:
 
   template<class GetArg>
   static unsigned termHash(unsigned functor, GetArg getArg, unsigned arity) {
-    return FnvHash::hashIter(
-        range(0, arity).map([&](auto i) {
-          TermList t = getArg(i);
-          return FnvHash::hashBytes(
-              reinterpret_cast<const unsigned char*>(&t),
-              sizeof(TermList)
-              );
-          }),
-        FnvHash::hash(functor));
+    unsigned hash = FnvHash::hash(functor);
+    for (unsigned i = 0; i < arity; i++) {
+      hash = FnvHash::hashWord(getArg(i).content(), hash);
+    }
+    return hash;
   }
 
   /**
@@ -656,7 +618,7 @@ public:
   }
   void destroy();
   void destroyNonShared();
-  Term* apply(Substitution& subst);
+  const Term* apply(Substitution& subst) const;
 
   /** True iff all immediate arguments are variables */
   bool allArgumentsAreVariables() const
@@ -673,14 +635,6 @@ public:
   {
     ASS(info()._shared());
     return numVarOccs() == 0;
-  } // ground
-
-  /** True if the term contains a term variable (type variables don't count)
-   *  Only applicable to shared terms */
-  bool hasTermVar() const
-  {
-    ASS(shared());
-    return info()._hasTermVar();
   } // ground
 
   /** True if the term is shared */
@@ -701,7 +655,7 @@ public:
     return _kboWeight;
   }
 
-  void setKboWeight(int w, const void* kboInstance)
+  void setKboWeight(int w, const void* kboInstance) const
   {
 #if VDEBUG
     ASS(!_kboInstance);
@@ -748,12 +702,6 @@ public:
     }
     _vars = v;
   } // setVars
-
-  void setHasTermVar(bool b)
-  {
-    ASS(shared() && !isSort())
-    info()._setHasTermVar(b);
-  }
 
   /** Return the number of variable _occurrences_ */
   unsigned numVarOccs() const
@@ -839,28 +787,22 @@ public:
   }
 
   /** Return an index of the argument to which @b arg points */
-  unsigned getArgumentIndex(const TermList* arg)
+  unsigned getArgumentIndex(const TermList* arg) const
   {
     unsigned res=arity()-(arg-flexibleTail());
     ASS_L(res,arity());
     return res;
   }
 
-#if VDEBUG
-  std::string headerToString() const;
-  void assertValid() const;
-#endif
-
-
   static TermIterator getVariableIterator(TermList tl);
 
   // the number of _distinct_ variables within the term
-  unsigned getDistinctVars()
+  unsigned getDistinctVars() const
   {
     if(info()._distinctVars()==TERM_DIST_VAR_UNKNOWN) {
       unsigned res=computeDistinctVars();
       if(res<TERM_DIST_VAR_UNKNOWN) {
-        info()._setDistinctVars(res);
+        const_cast<Term*>(this)->info()._setDistinctVars(res);
       }
       return res;
     } else {
@@ -869,19 +811,9 @@ public:
     }
   }
 
-  bool couldBeInstanceOf(Term* t)
-  {
-    ASS(shared());
-    ASS(t->shared());
-    if(t->functor()!=functor()) {
-      return false;
-    }
-    return true;
-  }
-
   bool containsSubterm(TermList v) const;
-  bool containsAllVariablesOf(Term* t);
-  size_t countSubtermOccurrences(TermList subterm);
+  bool containsAllVariablesOf(const Term* t) const;
+  size_t countSubtermOccurrences(TermList subterm) const;
 
   /** Return true if term has no non-constant functions as subterms */
   bool isShallow() const;
@@ -907,7 +839,7 @@ public:
    * everything below it, and left all of it unchanged, so that a later evaluation
    * can skip the whole subtree.
    *
-   * Unlike weight(), color() or hasTermVar(), this is not a property of the term
+   * Unlike weight() or color(), this is not a property of the term
    * but a cache belonging to one particular evaluator (much like _kboWeight belongs
    * to one KBO). The owner is the single InterpretedEvaluation of a saturation run;
    * nobody else may set it, and every other user of InterpretedLiteralEvaluator
@@ -916,7 +848,7 @@ public:
    */
   bool isEvalNormalForm() const { return _evalNormalForm; }
   /** @see isEvalNormalForm; only shared terms are ever marked */
-  void markEvalNormalForm() { ASS(shared()); _evalNormalForm = 1; }
+  void markEvalNormalForm() const { ASS(shared()); _evalNormalForm = 1; }
 
   /** Return true if term is either an if-then-else or a let...in expression */
   bool isSpecial() const { return functor() >= SPECIAL_FUNCTOR_LOWER_BOUND; }
@@ -931,7 +863,12 @@ public:
   
   /** Return pointer to structure containing extra data for special terms such as
    * if-then-else or let...in */
-  const SpecialTermData* getSpecialData() const { return const_cast<Term*>(this)->getSpecialData(); }
+  const SpecialTermData* getSpecialData() const {
+    ASS(isSpecial());
+    return reinterpret_cast<const SpecialTermData*>(this)-1;
+  }
+
+protected:
   /** Return pointer to structure containing extra data for special terms such as
    * if-then-else or let...in */
   SpecialTermData* getSpecialData() {
@@ -939,8 +876,7 @@ public:
     return reinterpret_cast<SpecialTermData*>(this)-1;
   }
 
-protected:
-  std::string prefixToString() const;
+  std::string prefixToString(bool mightNeedParens) const;
 
   unsigned computeDistinctVars() const;
 
@@ -977,7 +913,7 @@ protected:
   /** Arity of the symbol */
   unsigned _arity : 27;
   /** Evaluation cache bit, @see isEvalNormalForm() */
-  unsigned _evalNormalForm : 1;
+  mutable unsigned _evalNormalForm : 1;
   /** colour, used in interpolation and symbol elimination */
   unsigned _color : 2;
   /** Equal to 1 if the term/literal contains any interpreted constants */
@@ -988,10 +924,10 @@ protected:
   unsigned _weight;
   /** Cached weight of the term for KBO, otherwise -1 and invalid. Note that
    * KBO symbol weights are not necessarily 1, so this can differ from @b _weight. */
-  int _kboWeight;
+  mutable int _kboWeight;
 #if VDEBUG
   /** KBO instance that uses the cached value @b _kboWeight. */
-  const void* _kboInstance;
+  mutable const void* _kboInstance;
 #endif
   const SharedSet<unsigned>* _freeDBIndices;
   union {
@@ -1040,7 +976,7 @@ class AtomicSort
   : public Term
 {
 public:
-  AtomicSort();
+  AtomicSort() = default;
   explicit AtomicSort(const AtomicSort& t) throw();
 
   AtomicSort(unsigned functor,unsigned arity) throw()
@@ -1051,12 +987,10 @@ public:
     info()._setSort(true);
   }
 
-  static AtomicSort* create(unsigned typeCon, unsigned arity, const TermList* args);
-  static AtomicSort* create2(unsigned tc, TermList arg1, TermList arg2);
-  static AtomicSort* create(AtomicSort const* t,TermList* args);
-  static AtomicSort* createNonShared(AtomicSort const* sort,TermList* args);
-  static AtomicSort* createConstant(unsigned typeCon) { return create(typeCon,0,0); }
-  static AtomicSort* createConstant(const std::string& name);
+  static const AtomicSort* create(unsigned typeCon, unsigned arity, const TermList* args);
+  static const AtomicSort* create2(unsigned tc, TermList arg1, TermList arg2);
+  static const AtomicSort* create(AtomicSort const* t,TermList* args);
+  static const AtomicSort* createConstant(unsigned typeCon) { return create(typeCon,0,0); }
 
   /** True if the sort is a higher-order arrow sort */
   bool isArrowSort() const;
@@ -1084,10 +1018,6 @@ public:
   static TermList intSort();
   static TermList realSort();
   static TermList rationalSort();
-
-private:
-
-  static AtomicSort* createNonShared(unsigned typeCon, unsigned arity, TermList* arg);
 };
 
 /**
@@ -1102,7 +1032,7 @@ public:
   bool isEquality() const
   { return functor() == 0; }
 
-  Literal();
+  Literal() = default;
   explicit Literal(const Literal& l) throw();
 
   /**
@@ -1131,7 +1061,7 @@ public:
   unsigned complementaryHeader() const
   { return 2*_functor + 1 - polarity(); }
 
-  static bool headersMatch(Literal* l1, Literal* l2, bool complementary);
+  static bool headersMatch(const Literal* l1, const Literal* l2, bool complementary);
   /** set polarity to true or false */
   void setPolarity(bool positive)
   { info()._setPolarity(positive); }
@@ -1140,12 +1070,12 @@ public:
   std::pair<TermList, TermList> eqArgs() const;
   
   // prevent bugs through implicit bool <-> unsigned conversions
-  template<class Iter> static Literal* createFromIter(unsigned predicate, unsigned polarity, Iter iter) = delete;
-  template<class Iter> static Literal* createFromIter(    bool predicate, unsigned polarity, Iter iter) = delete;
-  template<class Iter> static Literal* createFromIter(    bool predicate,     bool polarity, Iter iter) = delete;
+  template<class Iter> static const Literal* createFromIter(unsigned predicate, unsigned polarity, Iter iter) = delete;
+  template<class Iter> static const Literal* createFromIter(    bool predicate, unsigned polarity, Iter iter) = delete;
+  template<class Iter> static const Literal* createFromIter(    bool predicate,     bool polarity, Iter iter) = delete;
 
   template<class Iter>
-  static Literal* createFromIter(unsigned predicate, bool polarity, Iter iter) {
+  static const Literal* createFromIter(unsigned predicate, bool polarity, Iter iter) {
     RStack<TermList> args;
     while (iter.hasNext()) {
       args->push(iter.next());
@@ -1154,7 +1084,7 @@ public:
   }
 
   template<class Iter>
-  static Literal* createFromIter(Literal* lit, Iter iter) {
+  static const Literal* createFromIter(const Literal* lit, Iter iter) {
     if (lit->isEquality()) {
       return  Literal::createEquality(lit->polarity(), iter.tryNext().unwrap(), iter.tryNext().unwrap(), lit->eqArgSort());
     } else {
@@ -1162,13 +1092,13 @@ public:
     }
   }
 
-  static Literal* create(unsigned predicate, unsigned arity, bool polarity, TermList* args);
-  static Literal* create(unsigned predicate, bool polarity, std::initializer_list<TermList>);
-  static Literal* create(Literal* l,bool polarity);
-  static Literal* create(Literal* l,TermList* args);
-  static Literal* createEquality(bool polarity, TermList arg1, TermList arg2, TermList sort);
-  static Literal* create1(unsigned predicate, bool polarity, TermList arg);
-  static Literal* create2(unsigned predicate, bool polarity, TermList arg1, TermList arg2);
+  static const Literal* create(unsigned predicate, unsigned arity, bool polarity, TermList* args);
+  static const Literal* create(unsigned predicate, bool polarity, std::initializer_list<TermList>);
+  static const Literal* create(const Literal* l,bool polarity);
+  static const Literal* create(const Literal* l,TermList* args);
+  static const Literal* createEquality(bool polarity, TermList arg1, TermList arg2, TermList sort);
+  static const Literal* create1(unsigned predicate, bool polarity, TermList arg);
+  static const Literal* create2(unsigned predicate, bool polarity, TermList arg1, TermList arg2);
 
   /**
    * Return the hash function of the top-level of a literal.
@@ -1225,9 +1155,9 @@ public:
 
 
 
-  static Literal* complementaryLiteral(Literal* l);
+  static const Literal* complementaryLiteral(const Literal* l);
   /** If l is positive, return l; otherwise return its complementary literal. */
-  static Literal* positiveLiteral(Literal* l) {
+  static const Literal* positiveLiteral(const Literal* l) {
     return l->isPositive() ? l : complementaryLiteral(l);
   }
 
@@ -1299,10 +1229,9 @@ public:
   }
 
 //   /** Applied @b subst to the literal and return the result */
-  Literal* apply(Substitution& subst);
+  const Literal* apply(Substitution& subst) const;
 
-
-  inline bool couldBeInstanceOf(Literal* lit, bool complementary)
+  inline bool couldBeInstanceOf(const Literal* lit, bool complementary) const
   {
     ASS(shared());
     ASS(lit->shared());
@@ -1312,25 +1241,25 @@ public:
   bool isAnswerLiteral() const;
 
   friend std::ostream& operator<<(std::ostream& out, Kernel::Literal const& tl);
-  std::string toString(bool reverseEquality = false) const;
+  std::string toString(bool reverseEquality = false, bool mightNeedParens = false) const;
 
   const std::string& predicateName() const;
 
 private:
   template<class GetArg>
-  static Literal* create(unsigned predicate, unsigned arity, bool polarity, GetArg args, Option<TermList> twoVarEqSort = Option<TermList>());
+  static const Literal* create(unsigned predicate, unsigned arity, bool polarity, GetArg args, Option<TermList> twoVarEqSort = Option<TermList>());
 }; // class Literal
 
 // TODO used in some proofExtra output
 //      find a better place for this?
-bool positionIn(TermList& subterm,TermList* term, std::string& position);
-bool positionIn(TermList& subterm,Term* term, std::string& position);
+bool positionIn(TermList& subterm,const TermList* term, std::string& position);
+bool positionIn(TermList& subterm,const Term* term, std::string& position);
 
 /**
  * Hash used to make hashing over shared terms deterministic.
  */
 struct SharedTermHash {
-  static unsigned hash(Term* t) { return t->getId(); }
+  static unsigned hash(const Term* t) { return t->getId(); }
 };
 
 /**

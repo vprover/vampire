@@ -74,7 +74,7 @@ public:
 
     Binder(Binder&) = delete;
     Binder& operator=(Binder&) = delete;
-    Binder(Binder&&) = default;
+    Binder(Binder&&) = delete;
     Binder& operator=(Binder&&) = delete;
 
     ~Binder() noexcept
@@ -99,11 +99,6 @@ public:
       // 'var' is not bound yet => store new binding
       m_bindings_storage.emplace_back(var, term);
       return true;
-    }
-
-    void specVar(VampireVar /* var */, VampireTerm /* term */)
-    {
-      ASSERTION_VIOLATION;
     }
 
     void reset() noexcept

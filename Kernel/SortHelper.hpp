@@ -27,25 +27,22 @@ public:
   static TermList getArgSort(Term const* t, unsigned argIndex);
   static TermList getTermArgSort(Term const* t, unsigned argIndex);
 
-  static bool tryGetResultSort(const Term* t, TermList& result);
   static bool tryGetResultSort(const TermList t, TermList& result);
-  static bool getResultSortOrMasterVariable(const Term* t, TermList& resultSort, TermList& resultVar);
-  static bool getResultSortOrMasterVariable(const TermList t, TermList& resultSort, TermList& resultVar);
 
   static TermList getEqualityArgumentSort(const Literal* lit);
 
   // DEPRECATED: this function scans the whole formula to figure out a variable's sort and is very inefficient - moreover, such information is normally carried around
-  static bool tryGetVariableSort(unsigned var, Formula* f, TermList& res);
+  static bool tryGetVariableSort(unsigned var, const Formula* f, TermList& res);
   // DEPRECATED: this function eventually calls tryGetVariableSort above
-  static TermList getVariableSort(TermList var, Term* t);
+  static TermList getVariableSort(TermList var, const Term* t);
 
-  static void collectVariableSorts(Unit* u, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound = false);
-  static void collectVariableSorts(Term* t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map);
+  static void collectVariableSorts(const Unit* u, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound = false);
+  static void collectVariableSorts(const Term* t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map);
   static void collectVariableSorts(Formula* f, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound = false);
 
-  static bool areImmediateSortsValidPoly(Term* t);
-  static bool areImmediateSortsValidMono(Term* t);
-  static bool allTopLevelArgsAreSorts(AtomicSort* sort);
+  static bool areImmediateSortsValidPoly(const Term* t);
+  static bool areImmediateSortsValidMono(const Term* t);
+  static bool allTopLevelArgsAreSorts(const AtomicSort* sort);
 
   static TermList getIndexSort(TermList arraySort);
   static TermList getInnerSort(TermList arraySort);
@@ -72,13 +69,13 @@ public:
    *
    * @author Ahmed Bhayat
    */
-  static bool getTypeSub(const Term *t, Substitution &subst);
+  static void getTypeSub(const Term *t, Substitution &subst);
 
   static bool areSortsValid(Clause* cl);
-  static bool areSortsValid(Term* t);
-  static bool areSortsValid(Term* t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts);
+  static bool areSortsValid(const Term* t);
+  static bool areSortsValid(const Term* t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts);
 private:
-  static bool tryGetVariableSortTerm(TermList var, Term* t, TermList& result, bool recurseToSubformulas);
+  static bool tryGetVariableSortTerm(TermList var, const Term* t, TermList& result, bool recurseToSubformulas);
 };
 
 }

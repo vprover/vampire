@@ -15,6 +15,8 @@
 #ifndef __CodeTree__
 #define __CodeTree__
 
+#include <bit>
+
 #include "Forwards.hpp"
 
 #include "Lib/Allocator.hpp"
@@ -29,6 +31,8 @@
 #define LOG_OP(x)
 //#define LOG_OP(x) std::cout<<x<<std::endl
 //#define LOG_OP(x) if(TimeCounter::isBeingMeasured(TC_FORWARD_SUBSUMPTION)) { std::cout<<x<<std::endl; }
+
+#define GROUND_TERM_CHECK 0
 
 namespace Indexing {
 
@@ -133,6 +137,7 @@ public:
     void addMatch(unsigned liIndex, DArray<TermList>& bindingArray);
     void deleteMatch(unsigned matchIndex);
     MatchInfo*& getMatch(unsigned matchIndex);
+    const MatchInfo* getMatch(unsigned matchIndex) const;
 
     unsigned matchCnt;
 
@@ -148,12 +153,14 @@ public:
   {
     //it means fail if data==0
     SUCCESS_OR_FAIL = 0,
-    CHECK_GROUND_TERM = 1,
-    LIT_END = 2,
-    CHECK_FUN = 3,
-    ASSIGN_VAR = 4,
-    CHECK_VAR = 5,
-    SEARCH_STRUCT = 6,
+#if GROUND_TERM_CHECK
+    CHECK_GROUND_TERM = FILL,
+#endif
+    LIT_END = 1,
+    CHECK_FUN = 2,
+    ASSIGN_VAR = 3,
+    CHECK_VAR = 4,
+    SEARCH_STRUCT = 5,
   };
   static const unsigned INSTRUCTION_BITS = 3;
   static_assert(SEARCH_STRUCT < 1 << INSTRUCTION_BITS, "Instruction should fit within INSTRUCTION_BITS");
@@ -172,7 +179,9 @@ public:
     }
     static CodeOp getLitEnd(ILStruct* ils);
     static CodeOp getTermOp(Instruction i, unsigned num);
+#if GROUND_TERM_CHECK
     static CodeOp getGroundTermCheck(const Term* trm);
+#endif
 
     bool equalsForOpMatching(const CodeOp& o) const;
 
@@ -188,13 +197,15 @@ public:
     inline bool isLitEnd() const { return _instruction()==LIT_END; }
     inline bool isSearchStruct() const { return _instruction()==SEARCH_STRUCT; }
     inline bool isCheckFun() const { return _instruction()==CHECK_FUN; }
+#if GROUND_TERM_CHECK
     inline bool isCheckGroundTerm() const { return _instruction()==CHECK_GROUND_TERM; }
 
-    inline Term* getTargetTerm() const
+    inline const Term* getTargetTerm() const
     {
       ASS(isCheckGroundTerm());
-      return _data<Term>();
+      return _data<const Term>();
     }
+#endif
 
     template<class T> inline T* getSuccessResult() const { ASS(isSuccess()); return _data<T>(); }
 
@@ -212,7 +223,7 @@ public:
     void makeFail() { static_assert(SUCCESS_OR_FAIL==0); _content = 0; }
 
     BITFIELD(64,
-      BITFIELD_MEMBER(unsigned, _arg, _setArg, CHAR_BIT * sizeof(unsigned) - INSTRUCTION_BITS,
+      BITFIELD_MEMBER(unsigned, _arg, _setArg, CHAR_BIT * sizeof(uint64_t) - INSTRUCTION_BITS,
       BITFIELD_MEMBER(unsigned, _instruction, _setInstruction, INSTRUCTION_BITS,
       END_BITFIELD
     )))
@@ -255,7 +266,7 @@ public:
      * Returns code op in the structure matching the content
      * of flat term entry @b ftPos.
      */
-    CodeOp* getTargetOp(const FlatTerm::Entry* ftPos);
+    CodeOp* getTargetOp(const FlatTerm::Entry& fte);
     inline size_t length() const { return targets.size(); }
 
     enum Kind
@@ -283,7 +294,7 @@ public:
   {
     SearchStructImpl(size_t length);
 
-    using T = typename std::conditional<k==SearchStruct::FN_STRUCT,unsigned,Term*>::type;
+    using T = typename std::conditional<k==SearchStruct::FN_STRUCT,unsigned,const Term*>::type;
 
     /**
      * Tries to find the code op in @b targets at position where @b val is in @b values.
@@ -302,6 +313,44 @@ public:
   typedef Vector<CodeOp> CodeBlock;
   typedef Stack<CodeOp> CodeStack;
   typedef DArray<TermList> BindingArray;
+
+  /**
+   * A set of query literal positions.
+   * Positions outside CAPACITY are not represented.
+   */
+  struct LitInfoOccupation {
+    static constexpr unsigned CAPACITY = 64;
+
+    LitInfoOccupation() {}
+
+    inline void occupy(const LitInfo& linfo)
+    {
+      if (linfo.litIndex < CAPACITY) {
+        bitmask |= uint64_t{1} << linfo.litIndex;
+      }
+    }
+
+    inline bool isOccupied(const LitInfo& linfo) const
+    {
+      if (linfo.litIndex < CAPACITY) {
+        return bitmask & (uint64_t{1} << linfo.litIndex);
+      }
+      return false;
+    }
+
+    inline void occupy(LitInfoOccupation other)
+    {
+      bitmask |= other.bitmask;
+    }
+
+    inline bool isExclusive() const
+    {
+      return std::has_single_bit(bitmask);
+    }
+
+  private:
+    uint64_t bitmask = 0;
+  };
 
   // This holds the parts relevant only for Matcher<true,...>
   struct RemovingBase {
@@ -382,7 +431,7 @@ public:
     }
 
   protected:
-    void init(const CodeTree& tree_, CodeOp* entry_, LitInfo* linfos_ = 0,
+    void init(const CodeTree& tree_, CodeOp* entry_, LitInfoOccupation occupied_ = LitInfoOccupation(), LitInfo* linfos_ = 0,
       size_t linfoCnt_ = 0, Stack<CodeOp*>* firstsInBlocks_ = 0);
 
     bool backtrack();
@@ -390,7 +439,9 @@ public:
     bool doAssignVar();
     bool doCheckVar();
     bool doCheckFun();
+#if GROUND_TERM_CHECK
     bool doCheckGroundTerm();
+#endif
     bool doSearchStruct();
 
     /**
@@ -436,6 +487,17 @@ public:
      * are used (they are not in TermCodeTree::TermMatcher).
      */
     size_t curLInfo;
+
+    /**
+     * First executed LitInfo object.
+     * We need this value to return only once per SUCCESS CodeOp.
+     */
+    size_t firstLInfo;
+
+    /**
+     * Bit-Mask indicating which LitInfo objects are occupied.
+     */
+    LitInfoOccupation occupied;
   };
 
   //////// auxiliary methods //////////
@@ -465,6 +527,8 @@ public:
 
     void handleTerm(const Term* trm);
     void handleVar(unsigned var, Stack<unsigned>* globalCounterparts = nullptr);
+
+  private:
     void handleSubterms(const Term* trm, Stack<unsigned>& globalCounterparts);
 
     CodeStack& code;

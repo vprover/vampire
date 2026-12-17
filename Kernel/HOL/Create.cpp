@@ -28,7 +28,7 @@ TermList HOL::create::app(TermList head, TermList arg) {
   return app(SortHelper::getResultSort(head.term()), head, arg);
 }
 
-TermList HOL::create::app(TermList s1, TermList s2, TermList arg1, TermList arg2, bool shared) {
+TermList HOL::create::app(TermList s1, TermList s2, TermList arg1, TermList arg2) {
   static TermStack args;
 
   args.reset();
@@ -38,8 +38,7 @@ TermList HOL::create::app(TermList s1, TermList s2, TermList arg1, TermList arg2
   args.push(arg2);
 
   unsigned app = env.signature->getApp();
-  return TermList(shared ? Term::create(app, 4, args.begin())
-                         : Term::createNonShared(app, 4, args.begin()));
+  return TermList(Term::create(app, 4, args.begin()));
 }
 
 TermList HOL::create::app(TermList sort, TermList head, const TermStack& terms, bool fromTop) {
@@ -149,7 +148,7 @@ Clause* HOL::create::choiceAxiom()
   return Clause::fromLiterals({
     Literal::createEquality(true, px, bottom(), boolS),
     Literal::createEquality(true, pchoiceT, top(), boolS),
-  }, NonspecificInference0(UnitInputType::AXIOM,InferenceRule::HILBERTS_CHOICE_INSTANCE));
+  }, NonspecificInference0(GoalAffinity::AXIOM,InferenceRule::HILBERTS_CHOICE_INSTANCE));
 }
 
 Clause* HOL::create::functionalExtensionalityAxiom()
@@ -169,29 +168,6 @@ Clause* HOL::create::functionalExtensionalityAxiom()
     Literal::createEquality(true, x, y, AtomicSort::arrowSort(alpha, beta))
   }, TheoryAxiom(InferenceRule::FUNCTIONAL_EXTENSIONALITY_AXIOM));
 }
-
-Term* HOL::create::lambda(unsigned numArgs, const unsigned* vars, const TermList* varSorts, TypedTermList body, TermList* resultExprSort) {
-  auto s = new (0, sizeof(Term::SpecialTermData)) Term;
-  s->makeSymbol(Term::toNormalFunctor(SpecialFunctor::LAMBDA), 0);
-
-  auto sp = s->getSpecialData();
-  sp->setLambdaExp(body.untyped());
-  sp->setLambdaExpSort(body.sort());
-
-  VSList* vsList = VSList::empty();
-  for (int i = numArgs - 1; i >= 0; i--) {
-    VSList::push({vars[i], varSorts[i]}, vsList);
-  }
-  sp->setLambdaVars(vsList);
-
-  auto lambdaSort = AtomicSort::arrowSort(numArgs, varSorts, body.sort());
-  sp->setLambdaSort(lambdaSort);
-  if (resultExprSort != nullptr)
-    *resultExprSort = lambdaSort;
-
-  return s;
-}
-
 
 TermList HOL::create::namelessLambda(TermList varSort, TermList termSort, TermList term) {
   ASS(varSort.isVar()  || varSort.term()->isSort());

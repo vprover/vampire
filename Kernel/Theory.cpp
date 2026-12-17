@@ -52,8 +52,16 @@ namespace Kernel {
 
 Option<IntegerConstantType> IntegerConstantType::parse(std::string const& str)
 {
+  const char* digits = str.c_str();
+  // GMP accepts a leading minus, but not a leading plus.
+  if (*digits == '+') {
+    ++digits;
+    if (*digits < '0' || *digits > '9') {
+      return {};
+    }
+  }
   auto out = IntegerConstantType(0);
-  if (-1 == mpz_set_str(out._val, str.c_str(), /* base */ 10)) {
+  if (-1 == mpz_set_str(out._val, digits, /* base */ 10)) {
     return {};
   } else {
     return some(out);
@@ -890,7 +898,7 @@ bool Theory::isNonLinearOperation(Interpretation i)
   }
 }
 
-bool Theory::isPartiallyInterpretedFunction(Term* t) {
+bool Theory::isPartiallyInterpretedFunction(const Term* t) {
   auto f = t->functor();
   ASS(!t->isLiteral())
   if(theory->isInterpretedFunction(f)) {
@@ -934,7 +942,7 @@ bool Theory::isPartiallyInterpretedFunction(Term* t) {
   }
 }
 
-bool Theory::partiallyDefinedFunctionUndefinedForArgs(Term* t) {
+bool Theory::partiallyDefinedFunctionUndefinedForArgs(const Term* t) {
   ASS(isPartiallyInterpretedFunction(t))
   auto f = t->functor();
   ASS(!t->isLiteral())
@@ -1001,7 +1009,7 @@ unsigned Theory::getTupleConstructor(unsigned arity)
   return theory->getTupleTermAlgebra(arity)->constructor(0)->functor();
 }
 
-bool Theory::isTupleConstructor(Term* t)
+bool Theory::isTupleConstructor(const Term* t)
 {
   if (t->isSpecial() || t->isSort() || t->isLiteral()) {
     return false;
@@ -1318,7 +1326,7 @@ bool Theory::isInterpretedConstant(unsigned func)
 /**
  * Return true iff @b t is an interpreted constant
  */
-bool Theory::isInterpretedConstant(Term* t)
+bool Theory::isInterpretedConstant(const Term* t)
 {
   if (t->isSpecial()) { return false; }
 
@@ -1336,7 +1344,7 @@ bool Theory::isInterpretedConstant(TermList t)
 /**
  * Return true iff @b t is a constant with a numerical interpretation
  */
-bool Theory::isInterpretedNumber(Term* t)
+bool Theory::isInterpretedNumber(const Term* t)
 {
   return isInterpretedConstant(t) && env.signature->getFunction(t->functor())->interpretedNumber();
 }
@@ -1358,7 +1366,7 @@ bool Theory::isInterpretedPredicate(unsigned pred)
 /**
  * Return true iff @b lit has an interpreted predicate
  */
-bool Theory::isInterpretedEquality(Literal* lit)
+bool Theory::isInterpretedEquality(const Literal* lit)
 {
   if(lit->isEquality()){
     TermList srt = SortHelper::getEqualityArgumentSort(lit);
@@ -1373,7 +1381,7 @@ bool Theory::isInterpretedEquality(Literal* lit)
  * Return true iff @b lit has an interpreted predicate interpreted
  * as @b itp
  */
-bool Theory::isInterpretedPredicate(Literal* lit)
+bool Theory::isInterpretedPredicate(const Literal* lit)
 {
   return env.signature->getPredicate(lit->functor())->interpreted();
 }
@@ -1386,7 +1394,7 @@ bool Theory::isInterpretedPredicate(unsigned pred, Interpretation itp)
  * Return true iff @b lit has an interpreted predicate interpreted
  * as @b itp
  */
-bool Theory::isInterpretedPredicate(Literal* lit, Interpretation itp)
+bool Theory::isInterpretedPredicate(const Literal* lit, Interpretation itp)
 {
   return isInterpretedPredicate(lit) && interpretPredicate(lit)==itp;
 }
@@ -1418,7 +1426,7 @@ bool Theory::isZero(TermList term)
 /**
  * Return true iff @b t is an interpreted function
  */
-bool Theory::isInterpretedFunction(Term* t)
+bool Theory::isInterpretedFunction(const Term* t)
 {
   return isInterpretedFunction(t->functor());
 }
@@ -1444,7 +1452,7 @@ Interpretation Theory::interpretFunction(unsigned func)
 /**
  * Assuming @b t is an interpreted function, return its interpretation
  */
-Interpretation Theory::interpretFunction(Term* t)
+Interpretation Theory::interpretFunction(const Term* t)
 {
   ASS(isInterpretedFunction(t));
 
@@ -1475,7 +1483,7 @@ Interpretation Theory::interpretPredicate(unsigned pred)
  * Assuming @b lit has an interpreted predicate, return its interpretation.
  * Does not return the interpretation of equality.
  */
-Interpretation Theory::interpretPredicate(Literal* lit)
+Interpretation Theory::interpretPredicate(const Literal* lit)
 {
   ASS(isInterpretedPredicate(lit->functor()));
 
@@ -1571,19 +1579,19 @@ bool Theory::tryInterpretConstant(unsigned func, RealConstantType& res)
   return true;
 }
 
-Term* Theory::representConstant(const IntegerConstantType& num)
+const Term* Theory::representConstant(const IntegerConstantType& num)
 {
   unsigned func = env.signature->addNumeralConstant(num);
   return Term::create(func, 0, 0);
 }
 
-Term* Theory::representConstant(const RationalConstantType& num)
+const Term* Theory::representConstant(const RationalConstantType& num)
 {
   unsigned func = env.signature->addNumeralConstant(num);
   return Term::create(func, 0, 0);
 }
 
-Term* Theory::representConstant(const RealConstantType& num)
+const Term* Theory::representConstant(const RealConstantType& num)
 {
   unsigned func = env.signature->addNumeralConstant(num);
   return Term::create(func, 0, 0);
@@ -1704,7 +1712,7 @@ bool Theory::isInterpretedFunction(unsigned f, Interpretation itp)
  * Return true iff @b t is an interpreted function interpreted
  * as @b itp
  */
-bool Theory::isInterpretedFunction(Term* t, Interpretation itp)
+bool Theory::isInterpretedFunction(const Term* t, Interpretation itp)
 {
 
   return isInterpretedFunction(t->functor(), itp);

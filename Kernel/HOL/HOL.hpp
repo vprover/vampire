@@ -15,7 +15,6 @@
 #define HOL_HPP
 
 #include "Kernel/Signature.hpp"
-#include "Kernel/TypedTermList.hpp"
 #include "Lib/Environment.hpp"
 
 /**
@@ -37,7 +36,17 @@ inline bool isBool(TermList term) {
   return isTrue(term) || isFalse(term);
 }
 
-std::string toString(const Term &term, bool topLevel);
+/**
+ * A type guard is a literal C(τ1,...,τn) = $true or C(τ1,...,τn) = $false (or the disequality),
+ * where C is a $o-valued symbol with n >= 1 type arguments and no term arguments: what an
+ * Isabelle type-class predicate becomes in a TH1 Sledgehammer export (`semiring_1 @ A`).
+ */
+bool isTypeGuard(const Literal* lit);
+
+/** Whether every literal of @b cl is a type guard (a type-class axiom, such as tcon_/subcl_/tfree_). */
+bool isTypeClassClause(Kernel::Clause* cl);
+
+std::string toString(const Term &term, bool mightNeedParens);
 
 TermList matrix(TermList t);
 TermList getHeadAndArgs(TermList term, TermStack &args);
@@ -89,14 +98,14 @@ TermList createGeneralBinding(TermList head, const TermStack& sorts, unsigned& f
 // If lit is of the form s ⋈ t, where ⋈ ∈ {=,≠}, s is λ x1,...,xn. f s1,...,sk,
 // and t is λ y1,...,ym. f t1,...,tl, then w.l.o.g. we create an abstracted
 // disequality λ x. s' ≠ t for each 1 ≤ i ≤ k where s' is s with si replaced with x.
-TermStack getAbstractionTerms(Literal* lit);
+TermStack getAbstractionTerms(const Literal* lit);
 
 } // namespace HOL
 
 namespace HOL::create {
   TermList app(TermList sort, TermList head, TermList arg);
   TermList app(TermList head, TermList arg);
-  TermList app(TermList s1, TermList s2, TermList arg1, TermList arg2, bool shared = true);
+  TermList app(TermList s1, TermList s2, TermList arg1, TermList arg2);
   // With head h and a stack or arguments (a1,...an) from bottom to top, we get h @ an @ ... @ a1
   // with fromTop = true, while h @ a1 @ ... @ an with fromTop = false.
   // TODO(HOL): I think due to the default fromTop==true, some call sites might be wrong, double check
@@ -125,8 +134,6 @@ namespace HOL::create {
   TermList pi(TermList sort);
   TermList sigma(TermList sort);
 
-  Term* lambda(unsigned numArgs, const unsigned* vars, const TermList* varSorts, TypedTermList body, TermList* resultExprSort = nullptr);
-
   TermList namelessLambda(TermList varSort, TermList termSort, TermList term);
   TermList namelessLambda(TermList varSort, TermList term);
 
@@ -144,7 +151,7 @@ namespace HOL::convert {
 TermList toNameless(TermList term);
 TermList toNameless(Formula* formula);
 
-inline TermList toNameless(Term* term) {
+inline TermList toNameless(const Term* term) {
   return toNameless(TermList(term));
 }
 

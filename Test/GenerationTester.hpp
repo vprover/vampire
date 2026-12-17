@@ -129,15 +129,15 @@ WithoutDuplicatesMatcher WithoutDuplicatesMatcher::mapClauses(F fun) const
 
 inline bool WithoutDuplicatesMatcher::matches(Stack<Kernel::Clause*> sRes, Generation::GenerationTester& simpl)
 { 
-  Stack<Stack<Literal*>> clauses;
+  Stack<LiteralStack> clauses;
   for (auto c : sRes) {
-    clauses.push(c->iterLits().collect<Stack<Literal*>>().sorted());
+    clauses.push(c->iterLits().collect<LiteralStack>().sorted());
   }
   clauses.sort();
   clauses.dedup();
   Stack<Kernel::Clause*> newRes;
   for (auto& c : clauses) {
-    newRes.push(Clause::fromStack(c, Inference(FromInput(UnitInputType::ASSUMPTION))));
+    newRes.push(Clause::fromStack(c, Inference(FromInput(GoalAffinity::ASSUMPTION))));
   }
 
   return _inner->matches(std::move(newRes), simpl); 
