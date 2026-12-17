@@ -33,12 +33,12 @@ TermList SubtermReplacer::transformSubterm(TermList t) {
   return t;
 }
 
-void SubtermReplacer::onTermEntry(Term* t) {
+void SubtermReplacer::onTermEntry(const Term* t) {
   if (t->isLambdaTerm())
     _shiftBy++;
 }
 
-void SubtermReplacer::onTermExit(Term* t) {
+void SubtermReplacer::onTermExit(const Term* t) {
   if (t->isLambdaTerm()) {
     ASS(_shiftBy > 0)
 

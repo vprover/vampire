@@ -121,7 +121,7 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
 
 
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
+    auto lit=(*cl)[i];
     Set<unsigned, FnvHash> litVars;
 
     VariableIterator vit(lit);
@@ -181,13 +181,13 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
     return false;
   }
 
-  Stack<Literal*> mdvLits;
-  Stack<Literal*> otherLits;
+  LiteralStack mdvLits;
+  LiteralStack otherLits;
   Color mdvColor=COLOR_TRANSPARENT;
   Color otherColor=COLOR_TRANSPARENT;
 
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
+    auto lit=(*cl)[i];
     if(lit->containsSubterm(TermList(minDegVar, false))) {
       mdvLits.push(lit);
       mdvColor=static_cast<Color>(mdvColor | lit->color());
@@ -238,9 +238,9 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
 
 
   ASS_EQ(args.size(), minDeg);
-  Literal* pnLit=Literal::create(namingPred, minDeg, true, args.begin());
+  auto pnLit=Literal::create(namingPred, minDeg, true, args.begin());
   mdvLits.push(pnLit);
-  Literal* nnLit=Literal::create(namingPred, minDeg, false, args.begin());
+  auto nnLit=Literal::create(namingPred, minDeg, false, args.begin());
   otherLits.push(nnLit);
 
   Clause* mdvCl=Clause::fromStack(mdvLits, NonspecificInference0(cl->goalAffinity(),InferenceRule::GENERAL_SPLITTING_COMPONENT));

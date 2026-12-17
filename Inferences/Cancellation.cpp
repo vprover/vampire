@@ -31,7 +31,7 @@ template<class Number>
 CancelAddResult<Number> cancelAdd(Polynom<Number> const& oldl, Polynom<Number> const& oldr) ;
 
 template<class NumTraits>
-Literal* cancelAdd(Literal* lit) {
+const Literal* cancelAdd(const Literal* lit) {
   ASS_EQ(lit->numTypeArguments(), 0) // <- we only have equality, or inequality literals, which are not polymorphic
   ASS_EQ(lit->numTermArguments(), 2)
   auto normL = PolyNf::normalize(TypedTermList((*lit)[0], SortHelper::getTermArgSort(lit, 0)));
@@ -58,7 +58,7 @@ Literal* cancelAdd(Literal* lit) {
   }
 }
 
-Literal* tryCancel(Interpretation inter, Literal* lit) {
+const Literal* tryCancel(Interpretation inter, const Literal* lit) {
   switch(inter) {
     case Interpretation::EQUAL: {
         auto sort = SortHelper::getEqualityArgumentSort(lit);
@@ -85,7 +85,7 @@ Literal* tryCancel(Interpretation inter, Literal* lit) {
 
 Cancellation::Cancellation(const Ordering& ordering) : SimplifyingGeneratingLiteralSimplification(InferenceRule::CANCELLATION, ordering) {}
 
-Cancellation::Result Cancellation::simplifyLiteral(Literal* litIn) 
+Cancellation::Result Cancellation::simplifyLiteral(const Literal* litIn)
 {
   auto pred = litIn->functor();
   return Result::literal(

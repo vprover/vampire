@@ -86,8 +86,8 @@ public:
   void addPredicateDefinition(unsigned f, const DArray<unsigned>& args, bool res);
 
   bool evaluate(Unit* unit, bool expectingPartial = false);
-  unsigned evaluateGroundTerm(Term* term);
-  bool evaluateGroundLiteral(Literal* literal);
+  unsigned evaluateGroundTerm(const Term* term);
+  bool evaluateGroundLiteral(const Literal* literal);
 
   void eliminateSortFunctionsAndPredicates(const Stack<unsigned>& sortFunctions, const Stack<unsigned>& sortPredicates);
   void restoreEliminatedDefinitions(Kernel::Problem* prob);
@@ -96,7 +96,7 @@ public:
 
 private:
   unsigned evaluateTerm(TermList, const Map<unsigned,unsigned, FnvHash>& subst);
-  bool evaluateLiteral(Literal*, const Map<unsigned,unsigned, FnvHash>& subst);
+  bool evaluateLiteral(const Literal*, const Map<unsigned,unsigned, FnvHash>& subst);
   bool evaluateFormula(Formula*, Map<unsigned,unsigned, FnvHash>& subst);
 
   // if term evaluation encounters a missing record, it assumes the corresponding symbol has been implicitly eliminated
@@ -119,15 +119,15 @@ private:
   bool evaluateOld(Formula* formula,unsigned depth=0);
 
   // the pairs of <constant number, sort>
-  Map<std::pair<unsigned,unsigned>,Term*, PairHash<FnvHash,FnvHash>> _domainConstants;
-  Map<Term*,std::pair<unsigned,unsigned>, FnvHash> _domainConstantsRev;
+  Map<std::pair<unsigned,unsigned>,const Term*, PairHash<FnvHash,FnvHash>> _domainConstants;
+  Map<const Term*,std::pair<unsigned,unsigned>, FnvHash> _domainConstantsRev;
 public:
 
 
 
-  Term* getDomainConstant(unsigned c, unsigned srt)
+  const Term* getDomainConstant(unsigned c, unsigned srt)
   {
-    Term* t;
+    const Term* t;
     std::pair<unsigned,unsigned> pair = std::make_pair(c,srt);
     if(_domainConstants.find(pair,t)) return t;
     std::string name = "domCon_"+env.signature->typeConName(srt)+"_"+Lib::Int::toString(c);
@@ -139,13 +139,13 @@ public:
 
     return t;
   }
-  std::pair<unsigned,unsigned> getDomainConstant(Term* t)
+  std::pair<unsigned,unsigned> getDomainConstant(const Term* t)
   {
     std::pair<unsigned,unsigned> pair;
     if(_domainConstantsRev.find(t,pair)) return pair;
     USER_ERROR("Evaluated to "+t->toString()+" when expected a domain constant, probably a partial model");
   }
-  bool isDomainConstant(Term* t)
+  bool isDomainConstant(const Term* t)
   {
     return _domainConstantsRev.find(t);
   }

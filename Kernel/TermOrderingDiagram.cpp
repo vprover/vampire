@@ -73,7 +73,7 @@ void TermOrderingDiagram::init(const SubstApplicator* appl)
   _appl = appl;
 }
 
-void* TermOrderingDiagram::next()
+const void* TermOrderingDiagram::next()
 {
   ASS(_appl);
   ASS(_curr);
@@ -392,7 +392,7 @@ const TermOrderingDiagram::Trace* TermOrderingDiagram::getCurrentTrace()
 
 // Branch
 
-TermOrderingDiagram::Branch::Branch(void* data, Branch alt)
+TermOrderingDiagram::Branch::Branch(const void* data, Branch alt)
 {
   setNode(new Node(data, alt));
 }
@@ -446,7 +446,7 @@ TermOrderingDiagram::Branch& TermOrderingDiagram::Branch::operator=(Branch other
 
 // Node
 
-TermOrderingDiagram::Node::Node(void* data, Branch alternative)
+TermOrderingDiagram::Node::Node(const void* data, Branch alternative)
   : tag(T_DATA), data(data), alternative(alternative) {}
 
 TermOrderingDiagram::Node::Node(TermList lhs, TermList rhs)
@@ -506,12 +506,10 @@ const TermOrderingDiagram::Polynomial* TermOrderingDiagram::Polynomial::get(int 
   // The code below depends on the fact that the first argument
   // is only called when poly is not used anymore, otherwise the
   // move would give undefined behaviour.
-  bool unused;
   return polys.rawFindOrInsert(
     [&](){ return new Polynomial(std::move(poly)); },
     PolynomialHash::hash(poly),
-    [&](Polynomial* p) { return *p == poly; },
-    unused);
+    [&](Polynomial* p) { return *p == poly; });
 }
 
 // Traversal
@@ -666,7 +664,7 @@ bool TermOrderingDiagram::AppliedNodeIterator::next(Result& res, POStruct& pos)
   if (termNode) {
     Branch* b;
     if (traversal.next(b, pos)) {
-      res = *static_cast<Result*>(b->node()->data);
+      res = *static_cast<const Result*>(b->node()->data);
       return true;
     }
   }

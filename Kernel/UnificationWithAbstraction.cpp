@@ -1073,7 +1073,7 @@ struct FloorUwaState {
     }
     auto positive() const { return summands().filter([](auto& x) { return x.second > 0; }); }
     auto negative() const { return summands().filter([](auto& x) { return x.second < 0; }); }
-    static unsigned hash(Term* t) {
+    static unsigned hash(const Term* t) {
       return ASig::ifLinMul(t, [](auto& k, auto t) { return hash(t.term()); })
           || ASig::ifFloor(t, [](auto t) { return 2 * hash(t.term()) + 1; })
           || ASig::ifAdd(t, [](auto l, auto r) { return hash(l.term()) + hash(r.term()); })
@@ -1325,23 +1325,23 @@ UnificationConstraint UnificationConstraintStack::pop(Option<BacktrackData&> bd)
   return old;
 }
 
-Recycled<Stack<Literal*>> UnificationConstraintStack::literals(RobSubstitution& s)
+Recycled<LiteralStack> UnificationConstraintStack::literals(RobSubstitution& s)
 {
-  Recycled<Stack<Literal*>> out;
+  Recycled<LiteralStack> out;
   out->reserve(_cont.size());
   out->loadFromIterator(literalIter(s));
   return out;
 }
 
 
-Option<Literal*> UnificationConstraint::toLiteral(RobSubstitution& s)
+Option<const Literal*> UnificationConstraint::toLiteral(RobSubstitution& s)
 {
   auto t1 = _t1.toTerm(s);
   auto t2 = _t2.toTerm(s);
   auto sort = _sort.toTerm(s);
   return t1 == t2
-    ? Option<Literal*>()
-    : Option<Literal*>(Literal::createEquality(false, t1, t2, sort));
+    ? Option<const Literal*>()
+    : Option<const Literal*>(Literal::createEquality(false, t1, t2, sort));
 }
 
 

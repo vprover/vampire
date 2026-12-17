@@ -48,7 +48,7 @@ Clause* SubsumptionEqualityResolution::simplify(Clause* cl)
       continue;
     }
 
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
     Set<unsigned, FnvHash> renamingDomain;
     Set<unsigned, FnvHash> renamingRange;
     for (const auto& curr : *cl) {

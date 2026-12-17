@@ -36,9 +36,9 @@ class InferenceStore
 public:
   static InferenceStore* instance();
 
-  void recordSplittingNameLiteral(Unit* us, Literal* lit);
+  void recordSplittingNameLiteral(Unit* us, const Literal* lit);
   void recordIntroducedSymbol(Unit* u, const Signature::Symbol* sym);
-  void recordIntroducedSkolemSymbol(Unit* u, const Signature::Symbol* sym, unsigned replacedVar, Term* symTerm);
+  void recordIntroducedSkolemSymbol(Unit* u, const Signature::Symbol* sym, unsigned replacedVar, const Term* symTerm);
   void recordIntroducedSplitName(Unit* u, std::string name);
 
 
@@ -86,7 +86,7 @@ private:
 
   AbstractProofPrinter* createProofPrinter(std::ostream& out);
 
-  Map<unsigned, Literal*, FnvHash> _splittingNameLiterals;
+  Map<unsigned, const Literal*, FnvHash> _splittingNameLiterals;
 
   typedef Stack<const Signature::Symbol*> SymbolStack;
   // unit id -> stack of introduced symbols (in order of introduction)
@@ -94,7 +94,7 @@ private:
   // symbol id -> existential variable name (number) that was replaced by the symbol
   Map<const Signature::Symbol*, unsigned, FnvHash> _introducedSymbolReplacedVars;
   // symbol id -> the term that is introduced when introducing the skolem symbol
-  Map<const Signature::Symbol*, Term*, FnvHash> _introducedSkolemSymTerms;
+  Map<const Signature::Symbol*, const Term*, FnvHash> _introducedSkolemSymTerms;
 
   Map<unsigned,std::string, FnvHash> _introducedSplitNames;
 };

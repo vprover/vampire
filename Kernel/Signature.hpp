@@ -720,7 +720,7 @@ class Signature
   unsigned getStringDistinctGroup(TermList sort);
   unsigned getDistinctPredicate(unsigned arity, TermList sort);
   /** true if @c l is an application of a $distinct marker predicate */
-  static bool isDistinctLiteral(Literal* l);
+  static bool isDistinctLiteral(const Literal* l);
   /** true if a $distinct marker predicate has ever been created, i.e. if some unit
    *  might still contain one (cf. Shell/DistinctGroupExpansion) */
   bool hasDistinctPredicates(){ return !_distinctPredicates.isEmpty(); }
@@ -867,13 +867,13 @@ class Signature
 
   //TODO make all these names protected
 
-  void incrementFormulaCount(Term* t);
-  void decrementFormulaCount(Term* t);
-  void formulaNamed(Term* t);
-  unsigned formulaCount(Term* t);
+  void incrementFormulaCount(const Term* t);
+  void decrementFormulaCount(const Term* t);
+  void formulaNamed(const Term* t);
+  unsigned formulaCount(const Term* t);
 
 
-  bool isTermAlgebraSort(TermList sort) { return sort.isTerm() && _termAlgebras.find(sort.term()->functor()); }
+  bool isTermAlgebraSort(TermList sort) const { return sort.isTerm() && _termAlgebras.find(sort.term()->functor()); }
   Shell::TermAlgebra *getTermAlgebraOfSort(TermList sort) {
     ASS(sort.isTerm() && sort.term()->isSort());
     return _termAlgebras.get(sort.term()->functor());
@@ -896,7 +896,7 @@ private:
   }
 
   Stack<TermList> _dividesNvalues;
-  Map<Term*, int, FnvHash> _formulaCounts;
+  Map<const Term*, int, FnvHash> _formulaCounts;
 
   bool _foolConstantsDefined;
   unsigned _foolTrue;

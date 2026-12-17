@@ -223,6 +223,18 @@ TEST_FUN(lazyInsertionAfterDeletion)
   ASS_EQ(set.size(), 2u);
 }
 
+TEST_FUN(lazyInsertionCountsOnlyCompletedEntries)
+{
+  Set<unsigned, HashOnlyWithCollisions> set;
+  auto insert = [&] {
+    return set.rawFindOrInsert([&] { return set.size() + 1; }, 0,
+        [](unsigned) { return false; });
+  };
+  ASS_EQ(insert(), 1u);
+  ASS_EQ(insert(), 2u);
+  ASS_EQ(set.size(), 2u);
+}
+
 TEST_FUN(defaultSetHash)
 {
   Set<std::string> set;

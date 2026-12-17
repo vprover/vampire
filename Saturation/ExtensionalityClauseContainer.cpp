@@ -32,7 +32,7 @@ using namespace Shell;
  * Common to all extensionality clauses is a single positive variable equality
  * X=Y, which is returned in case of a positive match, 0 otherwise.
  */
-Literal* ExtensionalityClauseContainer::addIfExtensionality(Clause* c) {
+const Literal* ExtensionalityClauseContainer::addIfExtensionality(Clause* c) {
   // Clause is already in extensionality container. We only have to search X=Y.
   if (c->isExtensionality()) {
     //cout << "Using " << c->toString() << endl;
@@ -45,7 +45,7 @@ Literal* ExtensionalityClauseContainer::addIfExtensionality(Clause* c) {
   if (clen < 2 || (_maxLen > 1 && clen > _maxLen))
     return 0;
 
-  Literal* varEq = 0;
+  const Literal* varEq = 0;
   TermList sort;
 
   if (_onlyKnown) {
@@ -106,9 +106,9 @@ Literal* ExtensionalityClauseContainer::addIfExtensionality(Clause* c) {
  * Actually returns the first such equality and hence should be used only in
  * places where we already know that @c c is an extensionality clause.
  */
-Literal* ExtensionalityClauseContainer::getSingleVarEq(Clause* c) {
+const Literal* ExtensionalityClauseContainer::getSingleVarEq(Clause* c) {
   for (unsigned i = 0; i < c->length(); ++i) {
-    Literal* varEq = (*c)[i];
+    auto varEq = (*c)[i];
     if (varEq->isTwoVarEquality() && varEq->isPositive()) {
       return varEq;
       break;

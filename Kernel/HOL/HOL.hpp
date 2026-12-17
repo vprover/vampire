@@ -41,7 +41,7 @@ inline bool isBool(TermList term) {
  * where C is a $o-valued symbol with n >= 1 type arguments and no term arguments: what an
  * Isabelle type-class predicate becomes in a TH1 Sledgehammer export (`semiring_1 @ A`).
  */
-bool isTypeGuard(Literal* lit);
+bool isTypeGuard(const Literal* lit);
 
 /** Whether every literal of @b cl is a type guard (a type-class axiom, such as tcon_/subcl_/tfree_). */
 bool isTypeClassClause(Kernel::Clause* cl);
@@ -98,7 +98,7 @@ TermList createGeneralBinding(TermList head, const TermStack& sorts, unsigned& f
 // If lit is of the form s ⋈ t, where ⋈ ∈ {=,≠}, s is λ x1,...,xn. f s1,...,sk,
 // and t is λ y1,...,ym. f t1,...,tl, then w.l.o.g. we create an abstracted
 // disequality λ x. s' ≠ t for each 1 ≤ i ≤ k where s' is s with si replaced with x.
-TermStack getAbstractionTerms(Literal* lit);
+TermStack getAbstractionTerms(const Literal* lit);
 
 } // namespace HOL
 
@@ -151,7 +151,7 @@ namespace HOL::convert {
 TermList toNameless(TermList term);
 TermList toNameless(Formula* formula);
 
-inline TermList toNameless(Term* term) {
+inline TermList toNameless(const Term* term) {
   return toNameless(TermList(term));
 }
 

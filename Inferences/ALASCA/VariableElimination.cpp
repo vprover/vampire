@@ -200,7 +200,7 @@ ClauseIterator VariableElimination::applyRule(Clause* premise, FoundVariable<Num
 
   auto Csize = premise->size() - Ksize - I.size() - J.size() - L.size();
 
-  Stack<Literal*> common(Csize + I.size() * J.size() + I.size() * L.size() + J.size() * L.size());
+  LiteralStack common(Csize + I.size() * J.size() + I.size() * L.size() + J.size() * L.size());
 
   { /* adding C */
 
@@ -303,7 +303,7 @@ ClauseIterator VariableElimination::applyRule(Clause* premise, FoundVariable<Num
         auto Kpsize = par.partitionSize(0);
         auto Kmsize = Ksize - Kpsize;
 
-        Stack<Literal*> concl(common.size() + I.size() * Kpsize + + J.size() * Kmsize);
+        LiteralStack concl(common.size() + I.size() * Kpsize + + J.size() * Kmsize);
         concl.loadFromIterator(common.iterFifo());
 
         // adding {  bi - bk  >= 0 |   i ∈ I,   k ∈ Km }

@@ -106,7 +106,7 @@ private:
   // for some heuristic evaluations after we are done
   
   // (variable, new skolem term replacing the variable, new skolem functor)
-  Stack<std::tuple<unsigned, Term*, unsigned>> _introducedSkolemSyms;
+  Stack<std::tuple<unsigned, const Term*, unsigned>> _introducedSkolemSyms;
 
   FormulaUnit* _beingSkolemised;
 

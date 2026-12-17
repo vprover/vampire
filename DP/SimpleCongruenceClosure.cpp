@@ -270,7 +270,7 @@ unsigned SimpleCongruenceClosure::convertFO(TermList trm)
         }
         else {
           ASS(t.isTerm());
-          Term *trm = t.term();
+          auto trm = t.term();
           SignatureKind sk = trm->isSort() ? SignatureKind::TYPECON : SignatureKind::FUNCTION;
           res = getSignatureConst(trm->functor(), sk);
           for(size_t i = 0; i < trm->arity(); i++) {
@@ -288,7 +288,7 @@ unsigned SimpleCongruenceClosure::convertFO(TermList trm)
  * Convert a non-equality term into a canonical constant
  *
  */
-unsigned SimpleCongruenceClosure::convertFONonEquality(Literal* lit)
+unsigned SimpleCongruenceClosure::convertFONonEquality(const Literal* lit)
 {
   ASS(!lit->isEquality());
 
@@ -327,7 +327,7 @@ unsigned SimpleCongruenceClosure::convertFONonEquality(Literal* lit)
  * class does not understand yet; teaching it to would be the way to make the code below
  * useful again.
  */
-bool SimpleCongruenceClosure::isDistinctPred(Literal* l)
+bool SimpleCongruenceClosure::isDistinctPred(const Literal* l)
 {
   return Signature::isDistinctLiteral(l);
 }
@@ -335,7 +335,7 @@ bool SimpleCongruenceClosure::isDistinctPred(Literal* l)
 /**
  * Records distinct arguments (will be used to check satisfiability)
  */
-void SimpleCongruenceClosure::readDistinct(Literal* lit)
+void SimpleCongruenceClosure::readDistinct(const Literal* lit)
 {
   bool pos = lit->isPositive();
   DistinctStack& tgtDStack = pos ? _distinctConstraints : _negDistinctConstraints;
@@ -353,7 +353,7 @@ void SimpleCongruenceClosure::readDistinct(Literal* lit)
  * Convert a equality literal into a CEq
  * by first converting each side into a representative constant (see convertFO)
  */
-SimpleCongruenceClosure::CEq SimpleCongruenceClosure::convertFOEquality(Literal* equality)
+SimpleCongruenceClosure::CEq SimpleCongruenceClosure::convertFOEquality(const Literal* equality)
 {
   ASS(equality->isEquality());
 
@@ -384,7 +384,7 @@ void SimpleCongruenceClosure::addLiterals(LiteralIterator lits, bool onlyEqualit
   ASS(!_hadPropagated);
 
   while(lits.hasNext()) {
-    Literal* l = lits.next();
+    auto l = lits.next();
     if(!l->ground()) {
       //for now we ignore non-ground literals
       continue;
@@ -397,7 +397,7 @@ void SimpleCongruenceClosure::addLiterals(LiteralIterator lits, bool onlyEqualit
   }
 }
 
-void SimpleCongruenceClosure::addLiteral(Literal* lit)
+void SimpleCongruenceClosure::addLiteral(const Literal* lit)
 {
   if (lit->isEquality()) {
     CEq eq = convertFOEquality(lit);
@@ -836,7 +836,7 @@ void SimpleCongruenceClosure::computeConstsNormalForm(unsigned c, NFMap& normalF
 {
   ConstInfo& cInfo = _cInfos[c];
   if (!cInfo.term.isEmpty() && cInfo.normalForm.isEmpty()) {
-    Term* t = cInfo.term.term();
+    auto t = cInfo.term.term();
     unsigned idx = t->arity();
     unsigned d = c;
     
@@ -851,7 +851,7 @@ void SimpleCongruenceClosure::computeConstsNormalForm(unsigned c, NFMap& normalF
     }
     ASS_EQ(_cInfos[d].sigSymbol,t->functor());
     if(t->isSort()){
-      cInfo.normalForm = TermList(AtomicSort::create(static_cast<AtomicSort*>(t),args.array()));
+      cInfo.normalForm = TermList(AtomicSort::create(static_cast<const AtomicSort*>(t),args.array()));
     } else {
       cInfo.normalForm = TermList(Term::create(t,args.array()));
     }

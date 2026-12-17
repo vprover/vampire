@@ -12,8 +12,6 @@
  * Implements class ImitateProject.
  */
 
-#include "Debug/TimeProfiling.hpp"
-
 #include <utility>
 
 #include "Lib/VirtualIterator.hpp"
@@ -39,7 +37,7 @@ struct ImitateProjectFn
 {
   ImitateProjectFn(Clause* cl) : _cl(cl), _maxVar(cl->maxVar()+1) {}
 
-  ClauseIterator operator() (Literal* lit)
+  ClauseIterator operator() (const Literal* lit)
   {
     static ClauseStack results;
     results.reset();
@@ -56,7 +54,7 @@ struct ImitateProjectFn
       subst.reset();
       subst.bind(headFlex.var(), binding);
       results.push(Clause::fromIterator(
-        _cl->iterLits().map([](Literal* lit) { return SubstHelper::apply(lit, subst); }),
+        _cl->iterLits().map([](const Literal* lit) { return SubstHelper::apply(lit, subst); }),
         GeneratingInference1(rule, _cl)));
     };
 
@@ -74,7 +72,7 @@ private:
 ClauseIterator ImitateProject::generateClauses(Clause* premise)
 {
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l) {
+    .filter([](const Literal* l) {
       ASS(l->isEquality());
       return l->isFlexRigid() && !l->polarity();
       // TODO decide whether to keep check below (see NegExt)

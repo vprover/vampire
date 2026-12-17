@@ -39,7 +39,7 @@ public:
 
   Clause* simplify(Clause* premise) override 
   {
-    RStack<Literal*> res; 
+    RStack<const Literal*> res;
     bool changed = false;
     for (auto l : premise->iterLits()) {
       auto norm = forAnyNumTraits([&](auto n) -> bool {

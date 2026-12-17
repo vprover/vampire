@@ -49,16 +49,22 @@ public:
 
   const Val& findOrInsert(Val val)
   {
-    bool inserted;
     auto code = Storage::hashCode(val);
     return rawFindOrInsert([&]() -> Val&& { return std::move(val); }, code,
-        [&](const Val& stored) { return Equal{}(stored, val); }, inserted);
+        [&](const Val& stored) { return Equal{}(stored, val); });
   }
 
   // Term sharing can probe with the arguments of a term before allocating it.
   template<class Create, class Matches>
   const Val& rawFindOrInsert(Create create, unsigned code, Matches matches, bool& inserted)
   { return _map.rawFindOrInsert(std::move(create), code, std::move(matches), inserted); }
+
+  template<class Create, class Matches>
+  const Val& rawFindOrInsert(Create create, unsigned code, Matches matches)
+  {
+    bool inserted;
+    return rawFindOrInsert(std::move(create), code, std::move(matches), inserted);
+  }
 
   template<class It>
   void loadFromIterator(It it)

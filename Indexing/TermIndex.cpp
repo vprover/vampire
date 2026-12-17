@@ -89,10 +89,10 @@ void InductionTermIndex::handleClause(Clause* c, bool adding)
       continue;
     }
 
-    Set<Term*, FnvHash> done;
+    Set<const Term*, FnvHash> done;
     NonVariableNonTypeIterator it(lit);
     while (it.hasNext()) {
-      Term* t = it.next();
+      auto t = it.next();
       if (!done.insert(t)) {
         it.right();
         continue;
@@ -120,10 +120,10 @@ void StructInductionTermIndex::handleClause(Clause* c, bool adding)
       continue;
     }
 
-    Set<Term*, FnvHash> done;
+    Set<const Term*, FnvHash> done;
     NonVariableNonTypeIterator it(lit);
     while (it.hasNext()) {
-      Term* t = it.next();
+      auto t = it.next();
       if (!done.insert(t)) {
         it.right();
         continue;

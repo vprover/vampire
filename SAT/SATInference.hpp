@@ -122,7 +122,7 @@ public:
   }
 
   InfType getType() const override { return PROP_INF; }
-  SATClauseList* getPremises() const { return const_cast<SATClauseList*>(_premises); }
+  const SATClauseList* getPremises() const { return _premises; }
   void setPremises(SATClauseList* prems) { _premises = prems; }
 private:
   SATClauseList* _premises;

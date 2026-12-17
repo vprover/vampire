@@ -57,7 +57,7 @@
 #define DECL_VAR_SORTED(x, i, s) auto x = TermSugar(TermList::var(i), s);
 #define DECL_DE_BRUIJN_INDEX(x, i, s) auto x = TermSugar(HOL::getDeBruijnIndex(i, s));
 #define DECL_FUN_DEF(d, t)  auto d = PredSugar(env.signature->getFnDef(t.sugaredExpr().term()->functor()));
-#define DECL_PRED_DEF(d, t) auto d = PredSugar(env.signature->getBoolDef(((Literal*)t)->functor()));
+#define DECL_PRED_DEF(d, t) auto d = PredSugar(env.signature->getBoolDef(((const Literal*)t)->functor()));
 #define DECL_NOT_PROXY auto notP = TermSugar(HOL::create::neg());
 #define DECL_AND_PROXY auto andP = TermSugar(HOL::create::conj());
 #define DECL_OR_PROXY auto orP = TermSugar(HOL::create::disj());
@@ -254,7 +254,7 @@ public:
   std::function<TermList(TermList, TermList)> add;
   std::function<TermList(TermList, TermList)> mul;
   std::function<TermList(TermList, TermList)> div;
-  std::function<Literal*(bool, TermList, TermList)> divisible;
+  std::function<const Literal*(bool, TermList, TermList)> divisible;
 
   std::function<TermList(TermList, TermList)> quotientT;
   std::function<TermList(TermList, TermList)> remainderT;
@@ -266,14 +266,14 @@ public:
   std::function<TermList(TermList)> minus;
 
 
-  std::function<Literal*(bool, TermList, TermList)> less;
-  std::function<Literal*(bool, TermList, TermList)> leq ;
-  std::function<Literal*(bool, TermList, TermList)> greater;
-  std::function<Literal*(bool, TermList, TermList)> geq ;
+  std::function<const Literal*(bool, TermList, TermList)> less;
+  std::function<const Literal*(bool, TermList, TermList)> leq ;
+  std::function<const Literal*(bool, TermList, TermList)> greater;
+  std::function<const Literal*(bool, TermList, TermList)> geq ;
 
-  std::function<Literal*(bool, TermList)> isInt;
-  std::function<Literal*(bool, TermList)> isRat;
-  std::function<Literal*(bool, TermList)> isReal;
+  std::function<const Literal*(bool, TermList)> isInt;
+  std::function<const Literal*(bool, TermList)> isRat;
+  std::function<const Literal*(bool, TermList)> isReal;
 
 };
 
@@ -392,12 +392,12 @@ public:
 
 class Lit
 {
-  Literal* _lit;
+  const Literal* _lit;
   bool _selected;
 public:
-  Lit(Literal* lit) : _lit(lit), _selected(false) {}
+  Lit(const Literal* lit) : _lit(lit), _selected(false) {}
 
-  operator Literal*() const
+  operator const Literal*() const
   { return _lit; }
 
   bool selected() const
@@ -674,7 +674,7 @@ inline Clause* clause(Stack<Lit> ls, Inference inf) {
     .unwrapOrElse( [&]() {return ls.size(); });
 
   Clause& out = *Clause::fromIterator(arrayIter(ls)
-      .map([](Lit l) -> Literal* { return l; }), std::move(inf));
+      .map([](Lit l) -> const Literal* { return l; }), std::move(inf));
 
   out.setSelected(nSelected);
   return &out;

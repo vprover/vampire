@@ -33,8 +33,8 @@ ClauseIterator Injectivity::generateClauses(Clause* premise)
     return ClauseIterator::getEmpty();
   }
 
-  Literal* mainLit;
-  Literal* sideLit;
+  const Literal* mainLit;
+  const Literal* sideLit;
   auto lit0 = (*premise)[0];
   auto lit1 = (*premise)[1];
   if (!lit0->isTwoVarEquality() && lit1->isTwoVarEquality() && 
@@ -102,14 +102,14 @@ ClauseIterator Injectivity::generateClauses(Clause* premise)
   //index holds the index of the different argument
   TermList newLhs = createNewLhs(headLhs, termArgs, index);
   TermList sort = SortHelper::getResultSort(newLhs.term());
-  Literal* lit = Literal::createEquality(true, newLhs, differingArg, sort);
+  auto lit = Literal::createEquality(true, newLhs, differingArg, sort);
 
   return pvi(getSingletonIterator(Clause::fromLiterals(
           {lit}, GeneratingInference1(InferenceRule::INJECTIVITY, premise))));
 }
 
 TermList Injectivity::createNewLhs(TermList oldhead, TermStack& termArgs, unsigned index){
-  TermList* typeArg = oldhead.term()->args();
+  auto typeArg = oldhead.term()->args();
   TermStack typeArgs;
   while(!typeArg->isEmpty()){
     typeArgs.push(*typeArg);

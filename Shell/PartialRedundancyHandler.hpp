@@ -57,7 +57,7 @@ namespace Shell {
 using namespace Lib;
 using namespace Indexing;
 
-using LiteralSet = Set<Literal*,SharedTermHash>;
+using LiteralSet = Set<const Literal*,SharedTermHash>;
 
 using OrderingConstraints = Stack<TermOrderingConstraint>;
 
@@ -100,14 +100,14 @@ public:
   virtual ~PartialRedundancyHandler() = default;
 
   virtual bool checkSuperposition(
-    Clause* eqClause, Literal* eqLit, Clause* rwClause, Literal* rwLit, bool eqIsResult, ResultSubstitution* subs) const = 0;
+    Clause* eqClause, const Literal* eqLit, Clause* rwClause, const Literal* rwLit, bool eqIsResult, ResultSubstitution* subs) const = 0;
 
   virtual void insertSuperposition(
     Clause* eqClause, Clause* rwClause, TermList rwTerm, TermList rwTermS, TermList tgtTermS, TermList eqLHS,
-    Literal* rwLitS, Literal* eqLit, Ordering::Result eqComp, bool eqIsResult, ResultSubstitution* subs) const = 0;
+    const Literal* rwLitS, const Literal* eqLit, Ordering::Result eqComp, bool eqIsResult, ResultSubstitution* subs) const = 0;
 
   virtual bool handleResolution(
-    Clause* queryCl, Literal* queryLit, Clause* resultCl, Literal* resultLit, ResultSubstitution* subs) const = 0;
+    Clause* queryCl, const Literal* queryLit, Clause* resultCl, const Literal* resultLit, ResultSubstitution* subs) const = 0;
 
   virtual void checkEquations(Clause* cl) const = 0;
 
@@ -133,23 +133,23 @@ public:
 
   /** Returns false if superposition should be skipped. */
   bool checkSuperposition(
-    Clause* eqClause, Literal* eqLit, Clause* rwClause, Literal* rwLit, bool eqIsResult, ResultSubstitution* subs) const override;
+    Clause* eqClause, const Literal* eqLit, Clause* rwClause, const Literal* rwLit, bool eqIsResult, ResultSubstitution* subs) const override;
 
   void insertSuperposition(
     Clause* eqClause, Clause* rwClause, TermList rwTerm, TermList rwTermS, TermList tgtTermS, TermList eqLHS,
-    Literal* rwLitS, Literal* eqLit, Ordering::Result eqComp, bool eqIsResult, ResultSubstitution* subs) const override;
+    const Literal* rwLitS, const Literal* eqLit, Ordering::Result eqComp, bool eqIsResult, ResultSubstitution* subs) const override;
 
   /** Returns false if resolution should be skipped. */
   bool handleResolution(
-    Clause* queryCl, Literal* queryLit, Clause* resultCl, Literal* resultLit, ResultSubstitution* subs) const override;
+    Clause* queryCl, const Literal* queryLit, Clause* resultCl, const Literal* resultLit, ResultSubstitution* subs) const override;
 
   void checkEquations(Clause* cl) const override;
 
 private:
   bool compareWithSuperpositionPremise(
-    Clause* rwCl, Literal* rwLitS, TermList rwTerm, TermList rwTermS, TermList tgtTermS, Clause* eqCl, TermList eqLHS, OrderingConstraints& cons) const;
+    Clause* rwCl, const Literal* rwLitS, TermList rwTerm, TermList rwTermS, TermList tgtTermS, Clause* eqCl, TermList eqLHS, OrderingConstraints& cons) const;
 
-  LiteralSet getRemainingLiterals(Clause* cl, Literal* lit, ResultSubstitution* subs, bool result) const;
+  LiteralSet getRemainingLiterals(Clause* cl, const Literal* lit, ResultSubstitution* subs, bool result) const;
 
   const SplitSet* getRemainingSplits(Clause* cl, Clause* other) const;
   void tryInsert(Clause* into, ResultSubstitution* subs, bool result, Clause* cl, OrderingConstraints&& ordCons,

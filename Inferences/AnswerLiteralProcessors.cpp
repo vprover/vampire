@@ -29,7 +29,7 @@ Clause* UncomputableAnswerLiteralRemoval::simplify(Clause* cl)
   static SynthesisALManager* synthMan = static_cast<Shell::SynthesisALManager*>(Shell::SynthesisALManager::getInstance());
   ASS(synthMan);
   for (unsigned li = 0; li < cLen; li++) {
-    Literal* lit = (*cl)[li];
+    auto lit = (*cl)[li];
     if (lit->isAnswerLiteral() && !synthMan->isComputableOrVar(lit)) {
       return nullptr;
     }
@@ -42,7 +42,7 @@ Clause* MultipleAnswerLiteralRemoval::simplify(Clause* cl)
   unsigned cLen = cl->length();
   bool found = false;
   for (unsigned li = 0; li < cLen; li++) {
-    Literal* lit = (*cl)[li];
+    auto lit = (*cl)[li];
     if (lit->isAnswerLiteral()) {
       if (found) {
         return nullptr;
@@ -67,7 +67,7 @@ UndesiredAnswerLiteralRemoval::UndesiredAnswerLiteralRemoval(const std::string& 
   }
 
   {
-    Stack<Literal*> disjuncts;
+    LiteralStack disjuncts;
     if (fla->connective() == LITERAL) {
       disjuncts.push(fla->literal());
     } else {
@@ -96,9 +96,9 @@ Clause* UndesiredAnswerLiteralRemoval::simplify(Clause* cl)
 
   unsigned cLen = cl->length();
   for (unsigned li = 0; li < cLen; li++) {
-    Literal* lit = (*cl)[li];
+    auto lit = (*cl)[li];
     if (lit->isAnswerLiteral() && lit->isNegative()) {
-      for (Literal* toAvoid : _avoiders->iterLits()) {
+      for (auto toAvoid : _avoiders->iterLits()) {
         if (lit->functor() == toAvoid->functor()) {
           helperSubst.reset();
           if (helperSubst.matchArgs(toAvoid,0,lit,1)) {
@@ -172,7 +172,9 @@ Option<ClauseIterator> SynthesisAnswerLiteralProcessor::simplifyMany(Clause* cl)
     synExtra = &(extra.synthesisExtra);
   }
   ASS(synExtra != nullptr);
-  Literal *thenLit = synExtra->thenLit, *elseLit = synExtra->elseLit, *condition = synExtra->condition;
+  auto thenLit = synExtra->thenLit;
+  auto elseLit = synExtra->elseLit;
+  auto condition = synExtra->condition;
   ASS(condition != nullptr);
   ASS(thenLit != nullptr);
   ASS(elseLit != nullptr);
@@ -189,7 +191,7 @@ Option<ClauseIterator> SynthesisAnswerLiteralProcessor::simplifyMany(Clause* cl)
   // Option 1, using if-then-else, only applies if the two answer literals are different.
   LiteralStack lits = collectLiteralsExceptForTwo(cl, cl->length()-1, idx[0], idx[1]);
   if (thenLit != elseLit) {
-    Literal* newAnsLit = synthMan->makeITEAnswerLiteral(condition, thenLit, elseLit);
+    auto newAnsLit = synthMan->makeITEAnswerLiteral(condition, thenLit, elseLit);
     lits.push(newAnsLit);
     Inference inf(SimplifyingInference1(InferenceRule::ANSWER_LITERAL_JOIN_AS_ITE, cl));
     res.push(Clause::fromStack(lits, inf));

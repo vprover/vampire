@@ -78,12 +78,12 @@ start_applying:
 
   _subst.reset();
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   bool foundResolvable=false;
-  std::unordered_set<Literal *> resolved;
+  std::unordered_set<const Literal *> resolved;
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
+    auto lit=(*cl)[i];
     if(!foundResolvable && scan(lit)) {
       foundResolvable=true;
       if(env.options->proofExtra() == Options::ProofExtra::FULL)
@@ -117,7 +117,7 @@ TermList EqResWithDeletion::apply(unsigned var)
   }
 }
 
-bool EqResWithDeletion::scan(Literal* lit)
+bool EqResWithDeletion::scan(const Literal* lit)
 {
   using Kernel::isFreeVariableOf;
   static Shell::SynthesisALManager* synthMan = static_cast<Shell::SynthesisALManager*>(Shell::SynthesisALManager::getInstance());
@@ -149,7 +149,7 @@ bool EqResWithDeletion::scan(Literal* lit)
 void EqResWithDeletionExtra::output(std::ostream &out) const {
   bool first = true;
   out << "resolved=[";
-  for(Literal *l : resolved) {
+  for(auto l : resolved) {
     if(!first)
       out << ",";
     first = false;

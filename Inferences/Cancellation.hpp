@@ -23,7 +23,7 @@ public:
   Cancellation(const Ordering& ordering);
   ~Cancellation() override;
 
-  Result simplifyLiteral(Literal*) override;
+  Result simplifyLiteral(const Literal*) override;
 };
 
 
