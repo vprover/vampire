@@ -74,17 +74,13 @@ inline bool argSafeToShare(TermList t)
  */
 void Term::destroy ()
 {
-  ASS(!shared());
-  deallocate();
-}
+  ASS(CHECK_LEAKS || ! shared());
 
-void Term::deallocate()
-{
   size_t sz = bytesRequiredFor(_arity+1)+getPreDataSize();
   void* mem = this;
   mem = reinterpret_cast<void*>(reinterpret_cast<char*>(mem)-getPreDataSize());
   DEALLOC_KNOWN(mem,sz,"Term");
-}
+} // Term::destroy
 
 /**
  * If the term is not shared, destroy it and all its nonshared subterms.
