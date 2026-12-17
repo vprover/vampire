@@ -14,7 +14,6 @@
 
 #include "Lib/DArray.hpp"
 #include "Lib/Metaiterators.hpp"
-#include "Lib/Stack.hpp"
 
 #include "Indexing/LiteralIndex.hpp"
 #include "Indexing/TermIndex.hpp"
@@ -47,7 +46,7 @@ struct LookaheadLiteralSelector::GenIteratorIterator
   using TermIndex = Indexing::TermIndex<TermLiteralClause>;
   using ElementType = VirtualIterator<std::tuple<>>;
 
-  GenIteratorIterator(Literal* lit, LookaheadLiteralSelector& parent) : stage(0), lit(lit), prepared(false), _parent(parent)
+  GenIteratorIterator(const Literal* lit, LookaheadLiteralSelector& parent) : stage(0), lit(lit), prepared(false), _parent(parent)
   { ASS(!env.higherOrder()); }
 
   bool hasNext()
@@ -150,7 +149,7 @@ private:
   };
 
   int stage;
-  Literal* lit;
+  const Literal* lit;
   bool prepared;
   VirtualIterator<std::tuple<>> nextIt;
 
@@ -161,7 +160,7 @@ private:
  * Return iterator with the same number of elements as there are inferences
  * that can be performed with @b lit literal selected
  */
-VirtualIterator<std::tuple<>> LookaheadLiteralSelector::getGeneraingInferenceIterator(Literal* lit)
+VirtualIterator<std::tuple<>> LookaheadLiteralSelector::getGeneratingInferenceIterator(const Literal* lit)
 {
   return pvi( getFlattenedIterator(GenIteratorIterator(lit, *this)) );
 }
@@ -171,7 +170,7 @@ VirtualIterator<std::tuple<>> LookaheadLiteralSelector::getGeneraingInferenceIte
  * is the best to be selected. This selection is done regardless any
  * completeness constraints, the caller has to handle that, if necessary.
  */
-Literal* LookaheadLiteralSelector::pickTheBest(Literal** lits, unsigned cnt)
+const Literal* LookaheadLiteralSelector::pickTheBest(const Literal** lits, unsigned cnt)
 {
   ASS_G(cnt,1); //special cases are handled elsewhere
 
@@ -179,7 +178,7 @@ Literal* LookaheadLiteralSelector::pickTheBest(Literal** lits, unsigned cnt)
   runifs.ensure(cnt);
 
   for(unsigned i=0;i<cnt;i++) {
-    runifs[i]=getGeneraingInferenceIterator(lits[i]);
+    runifs[i]=getGeneratingInferenceIterator(lits[i]);
   }
 
   /*
@@ -189,7 +188,7 @@ Literal* LookaheadLiteralSelector::pickTheBest(Literal** lits, unsigned cnt)
    * However, the trick here is that the iterators compute the inferences _lazily_,
    * and so saves some effort in the common case where there is one clear winner.
    */
-  static Stack<Literal*> candidates;
+  static LiteralStack candidates;
   candidates.reset();
   do {
     for(unsigned i=0;i<cnt;i++) {
@@ -208,11 +207,11 @@ Literal* LookaheadLiteralSelector::pickTheBest(Literal** lits, unsigned cnt)
 	    Composite<LeastTopLevelVariables,
 	    Composite<LeastDistinctVariables, LexComparator> > > > LitComparator;
 
-  Literal* res=candidates.pop();
+  auto res=candidates.pop();
   if(candidates.isNonEmpty()) {
     LitComparator comp;
     while(candidates.isNonEmpty()) {
-      Literal* lit=candidates.pop();
+      auto lit=candidates.pop();
       if(comp.compare(res, lit)==LESS) {
 	res=lit;
       }
@@ -262,14 +261,14 @@ void LookaheadLiteralSelector::doSelection(Clause* c, unsigned eligible)
   }
 
   LiteralList* maximals=0;
-  Literal* singleSel=0;
+  const Literal* singleSel=0;
 
   static LiteralStack selectable;
   selectable.reset();
 
   if(_completeSelection) {
     for(int li=((int)eligible)-1; li>=0; li--) {
-      Literal* lit=(*c)[li];
+      auto lit=(*c)[li];
       if(isNegativeForSelection(lit)) {
 	selectable.push(lit);
       }
@@ -277,7 +276,7 @@ void LookaheadLiteralSelector::doSelection(Clause* c, unsigned eligible)
 
     //figure out which are the maximal literals
     for(int li=((int)eligible)-1; li>=0; li--) {
-      Literal* lit=(*c)[li];
+      auto lit=(*c)[li];
       LiteralList::push(lit,maximals);
     }
     _ord.removeNonMaximal(maximals);

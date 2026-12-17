@@ -242,7 +242,7 @@ void Property::scan(Clause* clause)
   int groundLiterals = 0;
 
   for (int i = clause->length()-1;i >= 0;i--) {
-    Literal* literal = (*clause)[i];
+    auto literal = (*clause)[i];
     if (literal->isPositive()) {
       positiveLiterals ++;
     }
@@ -392,7 +392,7 @@ void Property::scan(Formula* f, int polarity)
   switch(f->connective()) {
     case LITERAL: {
       _atoms++;
-      Literal* lit = f->literal();
+      auto lit = f->literal();
       if (lit->isEquality()) {
         _equalityAtoms++;
         if ((lit->isPositive() && polarity == 1) ||
@@ -557,7 +557,7 @@ void Property::scanSort(TermList sort)
  * @since 17/07/2003 Manchester, changed to non-pointer types
  * @since 27/05/2007 flight Manchester-Frankfurt, uses new datastructures
  */
-void Property::scan(Literal* lit, int polarity)
+void Property::scan(const Literal* lit, int polarity)
 {
   if (lit->isEquality()) {
     TermList eqSort = SortHelper::getEqualityArgumentSort(lit);
@@ -612,7 +612,7 @@ void Property::scan(Literal* lit, int polarity)
 	 !lit->nthArgument(0)->containsSubterm(*lit->nthArgument(1)) ))) {
     addProp(PR_HAS_INEQUALITY_RESOLVABLE_WITH_DELETION);
   }
-} // Property::scan(Literal* lit)
+} // Property::scan(const Literal* lit)
 
 
 /**
@@ -634,7 +634,7 @@ void Property::scan(TermList ts)
   }
 
   ASS(ts.isTerm());
-  Term* t = ts.term();
+  auto t = ts.term();
 
   if (t->isSpecial()) {
     switch(t->specialFunctor()) {
@@ -731,12 +731,12 @@ struct Setter {
   static void setHasNumerals(Property& p, RealTraits) { p._hasNumeralsReal = true; }
 };
 
-void Property::scanForInterpreted(Term* t)
+void Property::scanForInterpreted(const Term* t)
 {
   Interpretation itp;
   auto isNumeral = [&](auto n, auto t) { return t.isTerm() && !t.term()->isSpecial() && n.isNumeral(t.term()); };
   if (t->isLiteral()) {
-    Literal* lit = static_cast<Literal*>(t);
+    auto lit = static_cast<const Literal*>(t);
     if (!theory->isInterpretedPredicate(lit->functor())) { return; }
     if (lit->isEquality()) {
       //cout << "this is interpreted equality " << t->toString() << endl;

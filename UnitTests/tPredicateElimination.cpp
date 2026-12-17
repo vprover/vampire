@@ -183,7 +183,7 @@ TEST_FUN(eq_residual_disequality)
   bool sawDiseq = false;
   for (Clause *cl : res) {
     for (unsigned i = 0; i < cl->length(); i++) {
-      Literal *l = (*cl)[i];
+      auto l = (*cl)[i];
       sawDiseq |= (l->isEquality() && l->isNegative());
     }
   }

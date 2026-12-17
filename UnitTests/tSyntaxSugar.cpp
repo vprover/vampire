@@ -29,7 +29,7 @@ TEST_FUN(some_meaningful_testname) {
                      //                      y ... variable X1
                      //                      z ... variable X2
 
-  Literal* lit = ~(0 < (x * frac(7,2)));
+  auto lit = ~(0 < (x * frac(7,2)));
   //                        ^^^^^^^^^ creates the numeral 7 / 2
 
   perform_test(lit);
@@ -55,7 +55,7 @@ TEST_FUN(uninterpreted_and_interpreted_stuff) {
   DECL_PRED(relation, {Rat,Rat})        // creates an uninterpreted predicate p : P(Rat x Rat)
 
 
-  Literal* t = relation(x, fn(frac(7,3), a));
+  auto t = relation(x, fn(frac(7,3), a));
 
   perform_test(t);
 }
@@ -88,11 +88,11 @@ TEST_FUN(watch_out_for_this) {
    * num
    */
 
-  Literal* l1 = ~(p(3 *     4 )); 
+  auto l1 = ~(p(3 *     4 ));
   /*                ^^^^^^^^^ will be interpretd as num(3*4) ==> num(12) */
-  Literal* l2 = ~(p(3 * num(4))); 
+  auto l2 = ~(p(3 * num(4)));
   /*                ^^^^^^^^^ will be interpretd as num(3)*num(4) */
-  Literal* l3 = ~(p(12 )); 
+  auto l3 = ~(p(12 ));
 
   ASS_NEQ(l1, l2);
   ASS_EQ(l1, l3);
@@ -124,8 +124,8 @@ TEST_FUN(create_equalities) {
   DECL_CONST(cons, Rat)
 
   // we can creat equality literals
-  Literal* l1 = fn(cons, x) == y;
-  Literal* l2 = fn(cons, x) != y;
+  auto l1 = fn(cons, x) == y;
+  auto l2 = fn(cons, x) != y;
 
   perform_test(l1, l2);
 }

@@ -105,7 +105,7 @@ struct AllIncomparableOrdering : Ordering {
   AllIncomparableOrdering() {
     WARN("using term ordering that makes all terms incomparable. This is meant for debugging purposes only, as it is potentially VERY slow. please be sure that you really want to do this.")
   }
-  Result compare(Literal* l1,Literal* l2) const override { return Result::INCOMPARABLE; }
+  Result compare(const Literal* l1,const Literal* l2) const override { return Result::INCOMPARABLE; }
   Result compare(TermList t1,TermList t2) const override { return Result::INCOMPARABLE; }
   void show(std::ostream& out) const override { out << "everything incomparable" << std::endl; }
 };
@@ -227,7 +227,7 @@ void Ordering::removeNonMaximal(LiteralList*& lits) const
   }
 }
 
-Ordering::Result Ordering::getEqualityArgumentOrder(Literal* eq) const
+Ordering::Result Ordering::getEqualityArgumentOrder(const Literal* eq) const
 {
   ASS(eq->isEquality());
 
@@ -243,7 +243,8 @@ Ordering::Result Ordering::getEqualityArgumentOrder(Literal* eq) const
   }
   else {
     res = compare(*eq->nthArgument(0), *eq->nthArgument(1));
-    eq->setArgumentOrderValue(static_cast<ArgumentOrderVals>(res));
+    // TODO bad, try to avoid this
+    const_cast<Literal*>(eq)->setArgumentOrderValue(static_cast<ArgumentOrderVals>(res));
   }
   return res;
 }
@@ -257,7 +258,7 @@ TermOrderingDiagramUP Ordering::createTermOrderingDiagram(bool ground) const
 // PrecedenceOrdering class
 //////////////////////////////////////////////////
 
-Ordering::Result PrecedenceOrdering::compare(Literal* l1, Literal* l2) const
+Ordering::Result PrecedenceOrdering::compare(const Literal* l1, const Literal* l2) const
 {
   ASS(l1->shared());
   ASS(l2->shared());

@@ -117,7 +117,7 @@ public:
     _cursor = _stack;
     _end = _stack+_capacity;
 
-    loadFromIterator(BottomFirstIterator(const_cast<Stack&>(s)));
+    loadFromIterator(BottomFirstIterator(s));
   }
 
   Stack(Stack&& s) noexcept
@@ -154,7 +154,7 @@ public:
       return *this;
     }
     reset();
-    loadFromIterator(BottomFirstIterator(const_cast<Stack&>(s)));
+    loadFromIterator(BottomFirstIterator(s));
     return *this;
   }
 
@@ -491,10 +491,10 @@ public:
 
   bool find(const C& el) const
   {
-    Iterator it(const_cast<Stack&>(*this));
+    ConstIterator it(*this);
     while(it.hasNext()) {
       if(it.next()==el) {
-	return true;
+        return true;
       }
     }
     return false;

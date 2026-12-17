@@ -61,14 +61,14 @@ void FlatTerm::destroy()
 }
 
 template<bool mightBeLiteral>
-size_t FlatTerm::getEntryCount(Term* t)
+size_t FlatTerm::getEntryCount(const Term* t)
 {
   if constexpr (mightBeLiteral) {
     //FUNCTION_ENTRY_COUNT entries per function and one per variable
-    if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
+    if (t->isLiteral() && static_cast<const Literal*>(t)->isEquality()) {
       // we add the type to the flat term for equalities as an extra,
       // which requires some additional calculation
-      auto sort = SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t));
+      auto sort = SortHelper::getEqualityArgumentSort(static_cast<const Literal*>(t));
       unsigned numVarOccs = t->numVarOccs();
       if (!t->isTwoVarEquality()) {
         // in case of non-two-var equalities, the variables in
@@ -133,7 +133,7 @@ void FlatTerm::swapCommutativePredicateArguments()
 
   ASS((*this)[1]._term()->isLiteral());
   DEBUG_CODE(
-    auto lit = static_cast<Literal*>((*this)[1]._term());
+    auto lit = static_cast<const Literal*>((*this)[1]._term());
   )
   ASS(lit->isEquality());
 
@@ -181,7 +181,7 @@ void FlatTerm::Entry::expand()
   ASS_EQ(_tag(), FUN_UNEXPANDED);
   ASS_EQ(this[1]._tag(), FUN_TERM_PTR);
   ASS_EQ(this[2]._tag(), FUN_RIGHT_OFS);
-  Term* t = this[1]._term();
+  auto t = this[1]._term();
   size_t pos = FlatTerm::FUNCTION_ENTRY_COUNT;
 
   for (unsigned i = 0; i < t->arity(); i++) {
@@ -191,8 +191,8 @@ void FlatTerm::Entry::expand()
   // If literal is equality, we add a type argument
   // to properly match with two variable equalities.
   // This has to be done also in the code tree.
-  if (t->isLiteral() && static_cast<Literal*>(t)->isEquality()) {
-    pushTerm</*mightBeLiteral=*/false>(this, pos, SortHelper::getEqualityArgumentSort(static_cast<Literal*>(t)));
+  if (t->isLiteral() && static_cast<const Literal*>(t)->isEquality()) {
+    pushTerm</*mightBeLiteral=*/false>(this, pos, SortHelper::getEqualityArgumentSort(static_cast<const Literal*>(t)));
   }
 
   ASS_EQ(pos,this[2]._number());

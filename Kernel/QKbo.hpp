@@ -80,7 +80,7 @@ public:
 
   ~QKbo() override {}
 
-  Result compare(Literal* l1, Literal* l2) const override;
+  Result compare(const Literal* l1, const Literal* l2) const override;
   Result compare(TermList, TermList) const final ;
 
   void show(std::ostream& out) const final ;
@@ -93,7 +93,7 @@ private:
 
 public:
   template<class NumTraits>
-  Recycled<MultiSet<TermList>> nfEquality(Literal* l) const
+  Recycled<MultiSet<TermList>> nfEquality(const Literal* l) const
   {
     ASS(l->isEquality())
     using Num = typename NumTraits::ConstantType;
@@ -123,7 +123,7 @@ public:
 
   template<class NumTraits>
   // the signs are not used here, but only there since we reuse code from signedAtoms and don't want to copy the datastructure.
-  Option<AtomsWithLvl> atomsWithLvl(Literal* literal) const
+  Option<AtomsWithLvl> atomsWithLvl(const Literal* literal) const
   {
     using ASig = AlascaSignature<NumTraits>;
     ASS(AlascaState::interpretedPred(literal))
@@ -212,7 +212,7 @@ public:
   }
 
 
-  Option<AtomsWithLvl> atomsWithLvl(Literal* literal) const
+  Option<AtomsWithLvl> atomsWithLvl(const Literal* literal) const
   {
     using Out = Option<AtomsWithLvl>;
     return tryNumTraits([&](auto numTraits) {

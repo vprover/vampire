@@ -87,7 +87,7 @@ void check___(Ordering& ord, T lhs, QKbo::Result exp, T rhs, bool silent) {
 void check(QKbo& ord, TermList lhs, QKbo::Result exp, TermList rhs, bool silent = false)
 { check___(ord, lhs,exp,rhs, silent); }
 
-void check(QKbo& ord, Literal* lhs, QKbo::Result exp, Literal* rhs, bool silent = false) 
+void check(QKbo& ord, const Literal* lhs, QKbo::Result exp, const Literal* rhs, bool silent = false)
 { check___(ord, lhs,exp,rhs, silent); }
 
 void check_in_different_contexts(QKbo& ord, TermList l, QKbo::Result exp, TermList r, PredSugar ctxt, FuncSugar func) 

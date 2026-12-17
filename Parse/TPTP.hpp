@@ -591,7 +591,7 @@ private:
   /** various formulas */
   Stack<Formula*> _formulas;
   /** various literals */
-  Stack<Literal*> _literals;
+  LiteralStack _literals;
   /** term lists */
   Stack<TermList> _termLists;
   /** name table for variable names */
@@ -775,7 +775,7 @@ private:
   void termInfix();
   void endTerm();
   void endArgs();
-  Literal* createEquality(bool polarity,TermList& lhs,TermList& rhs);
+  const Literal* createEquality(bool polarity,TermList& lhs,TermList& rhs);
   Formula* createPredicateApplication(std::string name,unsigned arity);
   TermList createFunctionApplication(std::string name,unsigned arity);
   TermList createTypeConApplication(std::string name,unsigned arity);

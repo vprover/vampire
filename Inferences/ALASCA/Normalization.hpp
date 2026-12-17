@@ -72,7 +72,7 @@ public:
   USE_ALLOCATOR(FloorElimination);
 
   Clause* simplify(Clause* cl) final {
-    auto res = RStack<Literal*>();
+    auto res = RStack<const Literal*>();
     for (auto l : cl->iterLits()) {
       auto norm = _shared.norm().tryNormalizeInterpreted(l);
       if (norm.isSome() && deleteableLiteral(*norm)) {

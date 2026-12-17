@@ -36,7 +36,7 @@ using namespace Saturation;
 
 
 template<class NumTraits, class CheckSymbol, class Semantics>
-Option<bool> groundEval(Literal* l, CheckSymbol checkSymbol, Semantics semantics) {
+Option<bool> groundEval(const Literal* l, CheckSymbol checkSymbol, Semantics semantics) {
   if (checkSymbol(l)) {
     auto a0 = AlascaSignature<NumTraits>::tryNumeral(l->termArg(0));
     auto a1 = AlascaSignature<NumTraits>::tryNumeral(l->termArg(1));
@@ -47,7 +47,7 @@ Option<bool> groundEval(Literal* l, CheckSymbol checkSymbol, Semantics semantics
   return {};
 }
 
-Option<bool> trivial(Literal* l) {
+Option<bool> trivial(const Literal* l) {
   return tryNumTraits([&](auto n){
       return groundEval<decltype(n)>(l, [](auto l) { return decltype(n)::isGreater(l->functor()); }, [](auto l, auto r) { return l > r; })
           || groundEval<decltype(n)>(l, [](auto l) { return decltype(n)::isGeq    (l->functor()); }, [](auto l, auto r) { return l >= r; })
@@ -61,7 +61,7 @@ Clause* Normalization::simplify(Clause* cl)
 {
   TIME_TRACE("perform alasca normalization")
   bool altered = false; 
-  Recycled<Stack<Literal*>> out;
+  Recycled<LiteralStack> out;
   for (unsigned i = 0; i < cl->size(); i++) {
     auto lit = _norm.normalizedLiteral((*cl)[i]);
     altered |= lit != (*cl)[i];

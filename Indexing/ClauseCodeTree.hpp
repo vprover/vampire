@@ -47,7 +47,7 @@ private:
 
   struct InitialLiteralOrderingComparator;
 
-  void optimizeLiteralOrder(DArray<Literal*>& lits);
+  void optimizeLiteralOrder(DArray<const Literal*>& lits);
   void evalSharing(CodeStack& code, CodeOp* startOp, size_t& sharedLen, size_t& unsharedLen, CodeOp*& nextOp);
   static void matchCode(CodeStack& code, CodeOp* startOp, size_t& matchedCnt, CodeOp*& nextOp);
 

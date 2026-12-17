@@ -77,9 +77,9 @@ TEST_SIMPLIFY_MANY(three_answer_literals_binary_resolution,
     )
 
 TEST_SIMPLIFY_MANY(two_answer_literals_binary_resolution,
-    Literal *al1 = ~ans(f(x));
-    Literal *al2 = ~ans(a);
-    Literal *cond = q(a);
+    auto al1 = ~ans(f(x));
+    auto al2 = ~ans(a);
+    auto cond = q(a);
     Clause* cl = clause({ p(x), al1, al2 }, Inference(Kernel::GeneratingInferenceMany(InferenceRule::RESOLUTION, UnitList::empty())));
     env.proofExtra.insert(cl, new Inferences::TwoLiteralInferenceExtra(
       q(a),
@@ -97,9 +97,9 @@ TEST_SIMPLIFY_MANY(two_answer_literals_binary_resolution,
     )
 
 TEST_SIMPLIFY_MANY(two_answer_literals_superposition,
-    Literal *al1 = ~ans(f(x));
-    Literal *al2 = ~ans(a);
-    Literal *cond = g(a)==f(x);
+    auto al1 = ~ans(f(x));
+    auto al2 = ~ans(a);
+    auto cond = g(a)==f(x);
     Clause* cl = clause({ p(g(a)), al1, al2 }, Inference(Kernel::GeneratingInferenceMany(InferenceRule::SUPERPOSITION, UnitList::empty())));
     env.proofExtra.insert(cl, new Inferences::TwoLiteralRewriteInferenceExtra(
       p(f(x)),
@@ -119,9 +119,9 @@ TEST_SIMPLIFY_MANY(two_answer_literals_superposition,
     )
 
 TEST_SIMPLIFY_MANY(twice_the_same_answer_literal_binary_resolution,
-    Literal *al1 = ~ans(f(x));
-    Literal *al2 = ~ans(f(x));
-    Literal *cond = q(a);
+    auto al1 = ~ans(f(x));
+    auto al2 = ~ans(f(x));
+    auto cond = q(a);
     Clause* cl = clause({ p(x), al1, al2 }, Inference(Kernel::GeneratingInferenceMany(InferenceRule::RESOLUTION, UnitList::empty())));
     env.proofExtra.insert(cl, new Inferences::TwoLiteralInferenceExtra(
       q(a),

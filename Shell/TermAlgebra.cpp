@@ -219,7 +219,7 @@ unsigned TermAlgebra::getSubtermPredicate() {
     OperatorType::getPredicateType({ _sort, _sort },nTypeArgs()), added)->number();
 }
 
-void TermAlgebra::getTypeSub(Term* sort, Substitution& subst)
+void TermAlgebra::getTypeSub(const Term* sort, Substitution& subst)
 {
   auto t = _sort.term();
   ASS_EQ(sort->functor(), t->functor());

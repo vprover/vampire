@@ -68,7 +68,7 @@ inline PolyNf normalizeTerm(TypedTermList t) {
 inline PolyNf normalizeTerm(TermList t, SortId sort)
 { return normalizeTerm(TypedTermList(t,sort)); }
 
-inline PolyNf normalizeTerm(Term* t)
+inline PolyNf normalizeTerm(const Term* t)
 { return normalizeTerm(TypedTermList(t)); }
 } // namespace Kernel
 

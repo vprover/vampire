@@ -45,7 +45,7 @@ struct BinaryResolutionConf
 
     Lhs(SelectedLiteral inner) : SelectedLiteral(std::move(inner)) {}
 
-    Literal* key() const { return literal(); }
+    const Literal* key() const { return literal(); }
 
     static auto iter(AlascaState& shared, Clause* cl)
     {
@@ -62,7 +62,7 @@ struct BinaryResolutionConf
 
     Rhs(SelectedLiteral inner) : SelectedLiteral(std::move(inner)) {}
 
-    Literal* key() const { return Literal::positiveLiteral(literal()); }
+    const Literal* key() const { return Literal::positiveLiteral(literal()); }
 
     static auto iter(AlascaState& shared, Clause* cl)
     {

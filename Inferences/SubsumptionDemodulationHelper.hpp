@@ -165,7 +165,7 @@ class OverlayBinder
       return SubstHelper::apply(t, *this);
     }
 
-    Literal* applyTo(Literal* l) const
+    const Literal* applyTo(const Literal* l) const
     {
       return SubstHelper::apply(l, *this);
     }
@@ -269,8 +269,8 @@ class SDClauseMatches
 class SDHelper
 {
   public:
-    static bool checkForSubsumptionResolution(Clause* cl, SDClauseMatches const& cm, Literal* resLit);
-    static Clause* generateSubsumptionResolutionClause(Clause* cl, Literal* resLit, Clause* mcl, bool forward);
+    static bool checkForSubsumptionResolution(Clause* cl, SDClauseMatches const& cm, const Literal* resLit);
+    static Clause* generateSubsumptionResolutionClause(Clause* cl, const Literal* resLit, Clause* mcl, bool forward);
 
 #if VDEBUG  // these function are slow and should only be used in debug mode
   private:
@@ -281,13 +281,13 @@ class SDHelper
       GreaterOrIncomparable
     };
 
-    static ClauseComparisonResult clauseCompare(Literal* const lits1[], unsigned n1, Literal* const lits2[], unsigned n2, Ordering const& ordering);
+    static ClauseComparisonResult clauseCompare(const Literal* const lits1[], unsigned n1, const Literal* const lits2[], unsigned n2, Ordering const& ordering);
 
     /// Compares mclΘ to cl.
     template <typename Applicator>
     static ClauseComparisonResult substClauseCompare(Clause* mcl, Applicator const& applicator, Clause* cl, Ordering const& ordering)
     {
-      std::vector<Literal*> mclS(mcl->literals(), mcl->literals() + mcl->length());
+      std::vector<const Literal*> mclS(mcl->literals(), mcl->literals() + mcl->length());
       ASS_EQ(mcl->length(), mclS.size());
       for (auto it = mclS.begin(); it != mclS.end(); ++it) {
         *it = applicator.applyTo(*it);
@@ -298,7 +298,7 @@ class SDHelper
   public:
     /// Returns true iff clause with literal lits1 is smaller than clause with literals lits2
     /// in the multiset extension of the given ordering.
-    static bool clauseIsSmaller(Literal* const lits1[], unsigned n1, Literal* const lits2[], unsigned n2, Ordering const& ordering)
+    static bool clauseIsSmaller(const Literal* const lits1[], unsigned n1, const Literal* const lits2[], unsigned n2, Ordering const& ordering)
     {
       return clauseCompare(lits1, n1, lits2, n2, ordering) == ClauseComparisonResult::Smaller;
     }
@@ -367,8 +367,6 @@ bool termContainsAllVariablesOfOtherUnderSubst(TermList term, TermList other, Ap
           TermList termS = SubstHelper::apply(term, applicator);
           TermList otherS = SubstHelper::apply(other, applicator);
           ASS(!termS.containsAllVariablesOf(otherS));
-          if (termS.isTerm()) { termS.term()->destroyNonShared(); }
-          if (otherS.isTerm()) { otherS.term()->destroyNonShared(); }
         }
 #endif
         return false;
@@ -381,8 +379,6 @@ bool termContainsAllVariablesOfOtherUnderSubst(TermList term, TermList other, Ap
       TermList termS = SubstHelper::apply(term, applicator);
       TermList otherS = SubstHelper::apply(other, applicator);
       ASS(termS.containsAllVariablesOf(otherS));
-      if (termS.isTerm()) { termS.term()->destroyNonShared(); }
-      if (otherS.isTerm()) { otherS.term()->destroyNonShared(); }
   }
 #endif
   return true;

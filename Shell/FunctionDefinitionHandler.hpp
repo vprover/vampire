@@ -38,7 +38,7 @@ struct RecursionTemplate {
   RecursionTemplate() = default;
   RecursionTemplate(const Term* t);
 
-  void addBranch(std::vector<Term*>&& recursiveCalls, Term* header);
+  void addBranch(std::vector<const Term*>&& recursiveCalls, const Term* header);
   bool finalize();
   const std::vector<bool>& inductionPositions() const { return _indPos; }
 
@@ -50,13 +50,13 @@ struct RecursionTemplate {
    *   (if not present it is a base case)
    */
   struct Branch {
-    Branch(std::vector<Term*>&& recursiveCalls, Term*&& header)
+    Branch(std::vector<const Term*>&& recursiveCalls, const Term*&& header)
       : _recursiveCalls(recursiveCalls), _header(header) {}
 
     bool contains(const Branch& other) const;
 
-    std::vector<Term*> _recursiveCalls;
-    Term* _header;
+    std::vector<const Term*> _recursiveCalls;
+    const Term* _header;
   };
 
   const std::vector<Branch>& branches() const { return _branches; }
@@ -93,8 +93,8 @@ public:
   void initAndPreprocessEarly(Problem& prb);
   void initAndPreprocessLate(Problem& prb,const Options& opts);
 
-  void addFunctionBranch(Term* header, TermList body);
-  void addPredicateBranch(Literal* header, const LiteralStack& conditions);
+  void addFunctionBranch(const Term* header, TermList body);
+  void addPredicateBranch(const Literal* header, const LiteralStack& conditions);
 
   auto getGeneralizations(TypedTermList t)
   {
@@ -104,13 +104,13 @@ public:
     return _is->getGeneralizations(t);
   }
 
-  const RecursionTemplate* getRecursionTemplate(Term* t) const {
+  const RecursionTemplate* getRecursionTemplate(const Term* t) const {
     auto fn = t->functor();
     auto st = t->isLiteral() ? SymbolType::PRED : SymbolType::FUNC;
     return _templates.findPtr(std::make_pair(fn, st));
   }
 
-  const InductionTemplate* matchesTerm(Term* t, Stack<Term*>& inductionTerms) const;
+  const InductionTemplate* matchesTerm(const Term* t, Stack<const Term*>& inductionTerms) const;
 
 private:
   ScopedPtr<CodeTreeTIS<TermLiteralClause>> _is;
@@ -122,8 +122,8 @@ private:
  * the marked recursive function definitions from the parser.
  */
 struct InductionPreprocessor {
-  static bool checkWellFoundedness(const std::vector<std::pair<Term*,Term*>>& relatedTerms);
-  static bool checkWellDefinedness(const std::vector<Term*>& cases, std::vector<std::vector<TermList>>& missingCases);
+  static bool checkWellFoundedness(const std::vector<std::pair<const Term*,const Term*>>& relatedTerms);
+  static bool checkWellDefinedness(const std::vector<const Term*>& cases, std::vector<std::vector<TermList>>& missingCases);
 };
 
 } // Shell

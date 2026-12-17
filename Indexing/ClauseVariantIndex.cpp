@@ -34,7 +34,7 @@ using namespace Kernel;
 class ClauseVariantIndex::ResultClauseToVariantClauseFn
 {
 public:
-  ResultClauseToVariantClauseFn(Literal* const * lits, unsigned length)
+  ResultClauseToVariantClauseFn(const Literal* const * lits, unsigned length)
   : _lits(lits), _length(length), _queryIndex(new LiteralMiniIndex(lits, length))
   {
   }
@@ -57,7 +57,7 @@ public:
         goto fin;
       }
       while(vit.hasNext()) {
-        Literal* qVarLit=vit.next();
+        auto qVarLit=vit.next();
         unsigned qVarLitIndex=_length;
         for(unsigned j=0;j<_length;j++) {
           if(qVarLit==_lits[j]) {
@@ -90,7 +90,7 @@ public:
   }
 
 private:
-  Literal* const * _lits;
+  const Literal* const * _lits;
   unsigned _length;
   std::unique_ptr<LiteralMiniIndex> _queryIndex;
 };
@@ -152,7 +152,7 @@ void HashingClauseVariantIndex::insert(Clause* cl)
   // cout << _entries.size() << "buckets after " << ++insertions << " insertions" << endl;
 }
 
-ClauseIterator HashingClauseVariantIndex::retrieveVariants(Literal* const * lits, unsigned length)
+ClauseIterator HashingClauseVariantIndex::retrieveVariants(const Literal* const * lits, unsigned length)
 {
   TIME_TRACE("hvci retrieve");
 
@@ -175,10 +175,10 @@ ClauseIterator HashingClauseVariantIndex::retrieveVariants(Literal* const * lits
 }
 
 struct HashingClauseVariantIndex::VariableIgnoringComparator {
-  Literal* const * _lits;
-  VariableIgnoringComparator(Literal* const * lits) : _lits(lits) {}
+  const Literal* const * _lits;
+  VariableIgnoringComparator(const Literal* const * lits) : _lits(lits) {}
 
-  static Comparison disagreement(Term* t1,Term* t2)
+  static Comparison disagreement(const Term* t1,const Term* t2)
   {
     //now get just some total deterministic order while ignoring variables
     static DisagreementSetIterator dsit;
@@ -201,7 +201,7 @@ struct HashingClauseVariantIndex::VariableIgnoringComparator {
     return EQUAL;
   }
 
-  static Comparison compare(TermList* tl1, TermList* tl2)
+  static Comparison compare(const TermList* tl1, const TermList* tl2)
   {
     if(!tl1->isTerm()) {
       if(!tl2->isTerm()) {
@@ -214,8 +214,8 @@ struct HashingClauseVariantIndex::VariableIgnoringComparator {
       return GREATER;
     }
 
-    Term* t1 = tl1->term();
-    Term* t2 = tl2->term();
+    auto t1 = tl1->term();
+    auto t2 = tl2->term();
 
     if(t1->weight()!=t2->weight()) {
       // number of general symbol occurrences
@@ -239,7 +239,7 @@ struct HashingClauseVariantIndex::VariableIgnoringComparator {
     return disagreement(t1,t2);
   }
 
-  static Comparison compare(Literal* l1, Literal* l2)
+  static Comparison compare(const Literal* l1, const Literal* l2)
   {
     if(l1->weight()!=l2->weight()) {
       // number of general symbol occurrences
@@ -264,14 +264,14 @@ struct HashingClauseVariantIndex::VariableIgnoringComparator {
     if(l1->isEquality()) {
       ASS(l2->isEquality());
 
-      TermList* l1l = l1->nthArgument(0);
-      TermList* l1r = l1->nthArgument(1);
+      auto l1l = l1->nthArgument(0);
+      auto l1r = l1->nthArgument(1);
       if (compare(l1l,l1r) == LESS) {
         swap(l1l,l1r);
       }
 
-      TermList* l2l = l2->nthArgument(0);
-      TermList* l2r = l2->nthArgument(1);
+      auto l2l = l2->nthArgument(0);
+      auto l2r = l2->nthArgument(1);
       if (compare(l2l,l2r) == LESS) {
         swap(l2l,l2r);
       }
@@ -293,8 +293,8 @@ struct HashingClauseVariantIndex::VariableIgnoringComparator {
     // cout << "a = " << a << " lits[a]= " << _lits[a] << endl;
     // cout << "b = " << b << " lits[b]= " << _lits[b] << endl;
 
-    Literal* la = _lits[a];
-    Literal* lb = _lits[b];
+    auto la = _lits[a];
+    auto lb = _lits[b];
 
     // cout << "a " << la->toString() << endl;
     // cout << "b " << lb->toString() << endl;
@@ -303,12 +303,12 @@ struct HashingClauseVariantIndex::VariableIgnoringComparator {
   }
 };
 
-unsigned HashingClauseVariantIndex::computeHashAndCountVariables(TermList* ptl, VarCounts& varCnts, unsigned hash_begin) {
+unsigned HashingClauseVariantIndex::computeHashAndCountVariables(const TermList* ptl, VarCounts& varCnts, unsigned hash_begin) {
   if (ptl->isVar()) {
     return computeHashAndCountVariables(ptl->var(),varCnts,hash_begin);
   }
 
-  Term* t = ptl->term();
+  auto t = ptl->term();
 
   if (t->ground()) {
     // no variables to count
@@ -332,7 +332,7 @@ unsigned HashingClauseVariantIndex::computeHashAndCountVariables(TermList* ptl, 
   return hash;
 }
 
-unsigned HashingClauseVariantIndex::computeHashAndCountVariables(Literal* l, VarCounts& varCnts, unsigned hash_begin) {
+unsigned HashingClauseVariantIndex::computeHashAndCountVariables(const Literal* l, VarCounts& varCnts, unsigned hash_begin) {
   //cout << "Literal " << l->toString() << endl;
 
   if (l->ground()) {
@@ -349,8 +349,8 @@ unsigned HashingClauseVariantIndex::computeHashAndCountVariables(Literal* l, Var
   unsigned hash = FnvHash::hash(header, hash_begin);
 
   if(l->isEquality()) {
-    TermList* ll = l->nthArgument(0);
-    TermList* lr = l->nthArgument(1);
+    auto ll = l->nthArgument(0);
+    auto lr = l->nthArgument(1);
     if (VariableIgnoringComparator::compare(ll,lr) == LESS) {
       swap(ll,lr);
     }
@@ -358,7 +358,7 @@ unsigned HashingClauseVariantIndex::computeHashAndCountVariables(Literal* l, Var
     hash = computeHashAndCountVariables(ll,varCnts,hash);
     hash = computeHashAndCountVariables(lr,varCnts,hash);
   } else {
-    for(TermList* arg=l->args(); arg->isNonEmpty(); arg=arg->next()) {
+    for(auto arg=l->args(); arg->isNonEmpty(); arg=arg->next()) {
       hash = computeHashAndCountVariables(arg,varCnts,hash);
     }
   }
@@ -366,7 +366,7 @@ unsigned HashingClauseVariantIndex::computeHashAndCountVariables(Literal* l, Var
   return hash;
 }
 
-unsigned HashingClauseVariantIndex::computeHash(Literal* const * lits, unsigned length)
+unsigned HashingClauseVariantIndex::computeHash(const Literal* const * lits, unsigned length)
 {
   // cout << "length " <<  length << endl;
 
