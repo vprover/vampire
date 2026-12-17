@@ -94,11 +94,11 @@ private:
   static bool argNormGt(TermList t1, TermList t2);
 
   /** The set storing all terms */
-  Set<const Term*, TermSharing, Equal> _terms;
+  Set<Term*, TermSharing, Equal> _terms;
   /** The set storing all literals */
-  Set<const Literal*, TermSharing, Equal> _literals;
+  Set<Literal*, TermSharing, Equal> _literals;
   /** The set storing all sorts */
-  Set<const AtomicSort*, TermSharing, Equal> _sorts;
+  Set<AtomicSort*, TermSharing, Equal> _sorts;
 
   bool _poly;
   bool _wellSortednessCheckingDisabled;

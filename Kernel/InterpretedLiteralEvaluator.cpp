@@ -1545,8 +1545,7 @@ void InterpretedLiteralEvaluator::rememberEvalNormalForm(const Term* t)
       return;
     }
   }
-  // TODO bad
-  const_cast<Term*>(t)->markEvalNormalForm();
+  t->markEvalNormalForm();
 }
 
 bool InterpretedLiteralEvaluator::alreadyTransformed(const Term* t)

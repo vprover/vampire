@@ -659,7 +659,7 @@ public:
     return _kboWeight;
   }
 
-  void setKboWeight(int w, const void* kboInstance)
+  void setKboWeight(int w, const void* kboInstance) const
   {
 #if VDEBUG
     ASS(!_kboInstance);
@@ -852,7 +852,7 @@ public:
    */
   bool isEvalNormalForm() const { return _evalNormalForm; }
   /** @see isEvalNormalForm; only shared terms are ever marked */
-  void markEvalNormalForm() { ASS(shared()); _evalNormalForm = 1; }
+  void markEvalNormalForm() const { ASS(shared()); _evalNormalForm = 1; }
 
   /** Return true if term is either an if-then-else or a let...in expression */
   bool isSpecial() const { return functor() >= SPECIAL_FUNCTOR_LOWER_BOUND; }
@@ -917,7 +917,7 @@ protected:
   /** Arity of the symbol */
   unsigned _arity : 27;
   /** Evaluation cache bit, @see isEvalNormalForm() */
-  unsigned _evalNormalForm : 1;
+  mutable unsigned _evalNormalForm : 1;
   /** colour, used in interpolation and symbol elimination */
   unsigned _color : 2;
   /** Equal to 1 if the term/literal contains any interpreted constants */
@@ -928,10 +928,10 @@ protected:
   unsigned _weight;
   /** Cached weight of the term for KBO, otherwise -1 and invalid. Note that
    * KBO symbol weights are not necessarily 1, so this can differ from @b _weight. */
-  int _kboWeight;
+  mutable int _kboWeight;
 #if VDEBUG
   /** KBO instance that uses the cached value @b _kboWeight. */
-  const void* _kboInstance;
+  mutable const void* _kboInstance;
 #endif
   const SharedSet<unsigned>* _freeDBIndices;
   union {

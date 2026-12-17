@@ -937,7 +937,7 @@ unsigned KBO::computeWeight(AppliedTerm tt) const
 
       auto orig = recState.pop();
       if (!orig.t.aboveVar && useCache) {
-        const_cast<Term*>(orig.t.term.term())->setKboWeight(orig.weight, this);
+        orig.t.term.term()->setKboWeight(orig.weight, this);
       }
       if (recState.isEmpty()) {
         return orig.weight;

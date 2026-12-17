@@ -305,7 +305,7 @@ const Literal* TermSharing::tryGetOpposite(const Literal* l)
   if (!l->shared())
     return nullptr;
 
-  const Literal* res;
+  Literal* res;
   if (_literals.find(OpLitWrapper(l), res))
     return res;
 
