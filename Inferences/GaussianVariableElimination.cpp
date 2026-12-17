@@ -54,7 +54,7 @@ SimplifyingGeneratingInference1::Result GaussianVariableElimination::rewrite(Cla
 
   bool premiseRedundant = true;
 
-  auto checkLeq = [&](Literal* orig, Literal* rewritten) 
+  auto checkLeq = [&](const Literal* orig, const Literal* rewritten)
   { 
     if (doCheckOrdering) {
       if (rewritten != orig) {
@@ -67,7 +67,7 @@ SimplifyingGeneratingInference1::Result GaussianVariableElimination::rewrite(Cla
     return rewritten;
   };
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
   for (unsigned i = 0; i < cl.size(); i++) {
     if (i != skipLiteral) {
       resLits->push(checkLeq(cl[i], EqHelper::replace(cl[i], find, replace)));

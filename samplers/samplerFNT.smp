@@ -80,9 +80,10 @@ sa!=fmb > rawr ~cat on:4,off:1
 sa!=fmb > $nwc ~cat 1:2,666:1
 sa!=fmb $nwc=1 > nwc ~cat 1:1
 sa!=fmb $nwc!=1 > nwc ~uf 0.5,15.0
-sa!=fmb $nwc!=1 > nwat ~cat conjecture:2,assumption:3,axiom:1
 # TODO: we will most likely want a new distribution here for ($nwc!=1) just above!
 
+# nongoal_weight_affinity_threshold
+sa!=fmb $nwc!=1 > nwat ~cat conjecture:2,assumption:3,axiom:1
 
 # literal_maximality_aftercheck
 sa!=fmb  > lma ~cat off:500,on:83

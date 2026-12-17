@@ -73,11 +73,11 @@ private:
     ClWrapper(Clause* cl) : cl(cl), blocked(false) {}
   };
 
-  bool resolvesToTautology(bool equationally, Clause* cl, Literal* lit, Clause* pcl, Literal* plit);
+  bool resolvesToTautology(bool equationally, Clause* cl, const Literal* lit, Clause* pcl, const Literal* plit);
 
-  bool resolvesToTautologyUn(Clause* cl, Literal* lit, Clause* pcl, Literal* plit);
+  bool resolvesToTautologyUn(Clause* cl, const Literal* lit, Clause* pcl, const Literal* plit);
 
-  bool resolvesToTautologyEq(Clause* cl, Literal* lit, Clause* pcl, Literal* plit);
+  bool resolvesToTautologyEq(Clause* cl, const Literal* lit, Clause* pcl, const Literal* plit);
 };
 
 };

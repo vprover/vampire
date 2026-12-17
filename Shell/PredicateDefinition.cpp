@@ -414,7 +414,7 @@ Formula* PredicateDefinition::replacePurePredicates(Formula* f)
   switch (con) {
   case LITERAL:
   {
-    Literal* l = f->literal();
+    auto l = f->literal();
     bool value;
     if(!_purePreds.find(l->functor(), value)) {
       return f;
@@ -751,7 +751,7 @@ void PredicateDefinition::count (Clause* cl, int add)
 {
   unsigned clen=cl->length();
   for(unsigned i=0;i<clen;i++) {
-    Literal* l=(*cl)[i];
+    auto l=(*cl)[i];
     int pred = l->functor();
     _preds[pred].add(l->isPositive() ? 1 : -1, add, this);
     if(add==1) {
@@ -765,7 +765,7 @@ void PredicateDefinition::count (Formula* f,int polarity,int add, Unit* unit)
   switch (f->connective()) {
     case LITERAL:
     {
-      Literal* l=f->literal();
+      auto l=f->literal();
       int pred = l->functor();
       _preds[pred].add(l->isPositive() ? polarity : -polarity, add, this);
       if(add==1) {
@@ -827,14 +827,14 @@ void PredicateDefinition::count (TermList ts,int add, Unit* unit)
     return;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
 
   if (term->shared()) {
     return;
   }
 
   if (term->isSpecial()) {
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::FORMULA:
         count(sd->getFormula(), 0, add, unit);
@@ -862,7 +862,7 @@ void PredicateDefinition::count (TermList ts,int add, Unit* unit)
   }
 } // PredicateDefinition::count (TermList ts,...)
 
-bool PredicateDefinition::tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* unit)
+bool PredicateDefinition::tryGetDef(const Literal* lhs, Formula* rhs, FormulaUnit* unit)
 {
   if(lhs->isEquality()) {
     return false;
@@ -883,15 +883,14 @@ bool PredicateDefinition::tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* uni
     }
   }
 
-  SubformulaIterator sfit(rhs);
+  ;
   bool hasExtraVars = false;
 
-  while(sfit.hasNext()) {
-    Formula* sf=sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(rhs))) {
     if(sf->connective()!=LITERAL) {
       continue;
     }
-    Literal* lit=sf->literal();
+    auto lit=sf->literal();
     if(lit->functor()==lhs->functor()) {
       return false;
     }
@@ -899,7 +898,7 @@ bool PredicateDefinition::tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* uni
     while(vit.hasNext()) {
       unsigned v=vit.next().var();
       if(!counter.get(v)) {
-	hasExtraVars = true;
+        hasExtraVars = true;
       }
     }
   }

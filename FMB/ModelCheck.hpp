@@ -47,7 +47,7 @@ static void doCheck(UnitList* units)
   // looking for a domain axiom with a name starting 'finite_domain' (TODO search for something of the right shape)
 
   DHMap<unsigned,unsigned, FnvHash, IdentityHash> sortSizes;
-  DHMap<unsigned,std::unique_ptr<Set<Term*, FnvHash>>, FnvHash, IdentityHash> domainConstantsPerSort;
+  DHMap<unsigned,std::unique_ptr<Set<const Term*, FnvHash>>, FnvHash, IdentityHash> domainConstantsPerSort;
 
   // first just search for finite_domain axiom (TODO: do this for every sort!)
   {
@@ -72,7 +72,7 @@ static void doCheck(UnitList* units)
         unsigned curSort = formula->vars()->head().second.term()->functor();
 
         unsigned curModelSize = 0;
-        auto curDomainConstants = std::make_unique<Set<Term*, FnvHash>>();
+        auto curDomainConstants = std::make_unique<Set<const Term*, FnvHash>>();
 
         int single_var = -1;
         if (subformula->connective()==Connective::OR) {
@@ -82,7 +82,7 @@ static void doCheck(UnitList* units)
             curModelSize++;
             Formula* arg = fit.next();
             if(arg->connective()!=Connective::LITERAL) USER_ERROR("finite_domain is not a domain axiom");
-            Literal* l = arg->literal();
+            auto l = arg->literal();
             checkIsDomainLiteral(l,single_var,*curDomainConstants);
           }
         } else if (subformula->connective()==Connective::LITERAL) {
@@ -112,8 +112,8 @@ static void doCheck(UnitList* units)
   // TODO can we pass a reference here instead of clone()ing?
   FiniteModelMultiSorted model(sortSizesArray.clone());
 
-  Set<Term*, FnvHash> domainConstants; // union of all the perSort ones
-  DHMap<Term*,unsigned, FnvHash, PtrIdentityHash> domainConstantNumber;
+  Set<const Term*, FnvHash> domainConstants; // union of all the perSort ones
+  DHMap<const Term*,unsigned, FnvHash, PtrIdentityHash> domainConstantNumber;
 
   std::cout << "Detected model with " << sortSizes.size() << " sorts." << std::endl;
   auto it = sortSizes.items();
@@ -126,10 +126,10 @@ static void doCheck(UnitList* units)
     std::cout << ", domain elements are:" << std::endl;
 
     // number the domain constants
-    Set<Term*, FnvHash>::Iterator dit(curDomainConstants);
+    Set<const Term*, FnvHash>::Iterator dit(curDomainConstants);
     unsigned count=1;
     while(dit.hasNext()){
-      Term* con = dit.next();
+      auto con = dit.next();
       std::cout << "    " << con->toString() << std::endl;
       domainConstants.insert(con);
       domainConstantNumber.insert(con,count);
@@ -176,7 +176,7 @@ static void doCheck(UnitList* units)
             negated=true;
           }
           if(def->connective()!=Connective::LITERAL) USER_ERROR("Badly formed definition");
-          Literal* lit = def->literal();
+          auto lit = def->literal();
           addDefinition(model,lit,negated,domainConstants,domainConstantNumber);
         }
       }
@@ -206,15 +206,15 @@ static void doCheck(UnitList* units)
 
 private:
 
-static void checkIsDomainLiteral(Literal* l, int& single_var, Set<Term*, FnvHash>& domainConstants)
+static void checkIsDomainLiteral(const Literal* l, int& single_var, Set<const Term*, FnvHash>& domainConstants)
 {
   if(!l->isEquality()) USER_ERROR("finite_domain is not a domain axiom");
 
   // put var in left and constant in right
-  TermList* left = l->nthArgument(0);
-  TermList* right = l->nthArgument(1);
+  auto left = l->nthArgument(0);
+  auto right = l->nthArgument(1);
   if(right->isVar()){
-    TermList* temp = left;left=right;right=temp;
+    auto temp = left;left=right;right=temp;
   }
   if(right->isVar()) USER_ERROR("finite_domain is not a domain axiom");
 
@@ -223,7 +223,7 @@ static void checkIsDomainLiteral(Literal* l, int& single_var, Set<Term*, FnvHash
   if(left->var()!=(unsigned)single_var) USER_ERROR("finite_domain is not a domain axiom");
 
   // store and check the ground constant used
-  Term* constant = right->term();
+  auto constant = right->term();
   unsigned f = constant->functor();
   if(env.signature->functionArity(f)!=0) USER_ERROR("finite_domain is not a domain axiom");
   if(domainConstants.contains(constant)) USER_ERROR("finite_domain is not a domain axiom");
@@ -231,29 +231,29 @@ static void checkIsDomainLiteral(Literal* l, int& single_var, Set<Term*, FnvHash
   domainConstants.insert(constant);
 }
 
-static void addDefinition(FiniteModelMultiSorted& model,Literal* lit,bool negated,
-                          Set<Term*, FnvHash>& domainConstants,
-                          DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& domainConstantNumber)
+static void addDefinition(FiniteModelMultiSorted& model,const Literal* lit,bool negated,
+                          Set<const Term*, FnvHash>& domainConstants,
+                          DHMap<const Term*,unsigned, FnvHash, PtrIdentityHash>& domainConstantNumber)
 {
   if(lit->isEquality()){
     if(!lit->polarity() || negated) USER_ERROR("Cannot have negated function definition");
     // Defining a function or constant
-    TermList* left = lit->nthArgument(0);
-    TermList* right = lit->nthArgument(1);
+    auto left = lit->nthArgument(0);
+    auto right = lit->nthArgument(1);
     if(domainConstants.contains(left->term())){
-      TermList* temp = left; left=right;right=temp;
+      auto temp = left; left=right;right=temp;
     }
 
     if(domainConstants.contains(left->term()))
       USER_ERROR("Cannot have equality between domain elements:\n"+lit->toString());
     unsigned res = domainConstantNumber.get(right->term());
     if(left->isVar()) USER_ERROR("Expect term on left of definition");
-    Term* fun = left->term();
+    auto fun = left->term();
     unsigned f = fun->functor();
     unsigned arity = env.signature->functionArity(f);
     DArray<unsigned> args(arity);
     for(unsigned i=0;i<arity;i++){
-      TermList* arg = fun->nthArgument(i);
+      auto arg = fun->nthArgument(i);
       if(arg->isVar() || !domainConstants.contains(arg->term()))
         USER_ERROR("Expect term on left of definition to be grounded with domain constants");
       args[i] = domainConstantNumber.get(arg->term());
@@ -268,7 +268,7 @@ static void addDefinition(FiniteModelMultiSorted& model,Literal* lit,bool negate
 
     DArray<unsigned> args(arity);
     for(unsigned i=0;i<arity;i++){
-      TermList* arg = lit->nthArgument(i);
+      auto arg = lit->nthArgument(i);
       if(arg->isVar() || !domainConstants.contains(arg->term()))
         USER_ERROR("Expect term on left of definition to be grounded with domain constants");
       args[i] = domainConstantNumber.get(arg->term());

@@ -980,7 +980,7 @@ void CodeTree::Compiler<forLits>::handleSubterms(const Term* trm, Stack<unsigned
       continue;
     }
     ASS(s.isTerm());
-    Term* t = s.term();
+    auto t = s.term();
 
 #if GROUND_TERM_CHECK
     if (t->ground()) {

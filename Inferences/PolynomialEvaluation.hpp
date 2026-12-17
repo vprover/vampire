@@ -30,18 +30,18 @@ public:
 
   template<class NumTraits>
   static PolyNf simplifySummation(Stack<Monom<NumTraits>>, bool removeZeros);
-  TermList evaluateToTerm(Term* in) const;
+  TermList evaluateToTerm(const Term* in) const;
   TermList evaluateToTerm(TermList in) const { return in.isVar() ? in : evaluateToTerm(in.term()); }
-  Option<Inferences::SimplifyingGeneratingLiteralSimplification::Result> tryEvalPredicate(Literal* orig, PolyNf* evaluatedArgs) const;
+  Option<Inferences::SimplifyingGeneratingLiteralSimplification::Result> tryEvalPredicate(const Literal* orig, PolyNf* evaluatedArgs) const;
   Option<PolyNf> evaluate(PolyNf normalized) const;
 private:
 
   Option<PolyNf> evaluate(TermList in, SortId sortNumber) const;
-  Option<PolyNf> evaluate(Term* in) const;
+  Option<PolyNf> evaluate(const Term* in) const;
   Option<PolyNf> evaluate(TypedTermList in) const;
 
 
-  PolyNf evaluateStep(Term* orig, PolyNf* evaluatedArgs) const;
+  PolyNf evaluateStep(const Term* orig, PolyNf* evaluatedArgs) const;
 
   mutable Memo::Hashed<PolyNf, PolyNf, StlHash> _memo;
 };
@@ -56,7 +56,7 @@ public:
   ~PolynomialEvaluationRule() override;
 
 private:
-  Result simplifyLiteral(Literal*) override;
+  Result simplifyLiteral(const Literal*) override;
   // TODO make this one the same as in AlascaState
   PolynomialEvaluation _inner;
   const bool _alwaysEvaluate;

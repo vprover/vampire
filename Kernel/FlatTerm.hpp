@@ -47,7 +47,7 @@ public:
 
   void swapCommutativePredicateArguments();
   void changeLiteralPolarity()
-  { _data[0].fun = _data[0].fun^1; _data[0].term.setTerm(Literal::complementaryLiteral(static_cast<Literal*>(_data[0].term.term()))); }
+  { _data[0].fun = _data[0].fun^1; _data[0].term.setTerm(Literal::complementaryLiteral(static_cast<const Literal*>(_data[0].term.term()))); }
 
 private:
   template<bool mightBeLiteral>
@@ -64,7 +64,7 @@ private:
     } else {
       auto trm = t.term();
       if constexpr (mightBeLiteral) {
-        fun = trm->isLiteral() ? static_cast<Literal*>(trm)->header() : trm->functor();
+        fun = trm->isLiteral() ? static_cast<const Literal*>(trm)->header() : trm->functor();
       } else {
         ASS(!trm->isLiteral());
         fun = trm->functor();

@@ -36,11 +36,11 @@ public:
 
 private:
   Clause* trySplitClause(Clause* cl);
-  Literal* splitLiteral(Literal* lit, GoalAffinity affinity, Clause*& premise);
+  const Literal* splitLiteral(const Literal* lit, GoalAffinity affinity, Clause*& premise);
 
-  Literal* makeNameLiteral(unsigned predNum, TermList arg, bool polarity, TermStack vars);
+  const Literal* makeNameLiteral(unsigned predNum, TermList arg, bool polarity, TermStack vars);
 
-  bool isSplittable(Literal* lit);
+  bool isSplittable(const Literal* lit);
   bool isSplittableEqualitySide(TermList t);
 
   Stack<Clause*> _predDefs;

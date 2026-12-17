@@ -31,23 +31,23 @@ public:
 
   TermList applyToQuery(TermList t) final
   { return _subst->apply(t,_queryBank); }
-  Literal* applyToQuery(Literal* l) final
+  const Literal* applyToQuery(const Literal* l) final
   { return _subst->apply(l,_queryBank); }
 
   TermList applyToResult(TermList t) final
   { return _subst->apply(t,_resultBank); }
-  Literal* applyToResult(Literal* l) final
+  const Literal* applyToResult(const Literal* l) final
   { return _subst->apply(l,_resultBank); }
 
   TermList applyTo(TermList t,unsigned index) final
   { return _subst->apply(t,index); }
-  Literal* applyTo(Literal* l,unsigned index) final
+  const Literal* applyTo(const Literal* l,unsigned index) final
   { return _subst->apply(l,index); }
 
   size_t getQueryApplicationWeight(TermList t) final { return _subst->getApplicationResultWeight(t, _queryBank); }
-  size_t getQueryApplicationWeight(Literal* l) final { return _subst->getApplicationResultWeight(l, _queryBank); }
+  size_t getQueryApplicationWeight(const Literal* l) final { return _subst->getApplicationResultWeight(l, _queryBank); }
   size_t getResultApplicationWeight(TermList t) final { return _subst->getApplicationResultWeight(t, _resultBank); }
-  size_t getResultApplicationWeight(Literal* l) final { return _subst->getApplicationResultWeight(l, _resultBank); }
+  size_t getResultApplicationWeight(const Literal* l) final { return _subst->getApplicationResultWeight(l, _resultBank); }
 
 
   void output(std::ostream& out) const final { out << *_subst; }

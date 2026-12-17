@@ -48,16 +48,16 @@ class FloorBounds
   static TermList sum(Args... args) 
   { return NumTraits::sum(iterItems(args...)); }
 
-  static Literal* greater0(TermList t) 
+  static const Literal* greater0(TermList t)
   { return NumTraits::greater(/* polarity */ true, t, NumTraits::zero()); }
 
-  static Literal* geq0(TermList t) 
+  static const Literal* geq0(TermList t)
   { return NumTraits::geq(/* polarity */ true, t, NumTraits::zero()); }
 
-  static Literal* eq(TermList s, TermList t) 
+  static const Literal* eq(TermList s, TermList t)
   { return NumTraits::eq(/* polarity */ true, s, t); }
 
-  static Literal* eq0(TermList s) 
+  static const Literal* eq0(TermList s)
   { return NumTraits::eq(/* polarity */ true, s, numeral(0)); }
 
   static TermList numeral(int i) 

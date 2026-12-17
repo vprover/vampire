@@ -49,7 +49,7 @@ bool any(Range range, Pred p) {
 using expected_t = tuple<TermList, TermList>;
 
 template<class ConstantType>
-void test_rebalance(Literal* lit, initializer_list<expected_t> expected);
+void test_rebalance(const Literal* lit, initializer_list<expected_t> expected);
 
 #define ToConstantType(type)  typename type##Traits::ConstantType
 
@@ -318,10 +318,10 @@ std::ostream& operator<<(std::ostream& out, const Balancer<A>& b) {
 
 
 template<class A>
-void test_rebalance(Literal* lit_, initializer_list<expected_t> expected) {
+void test_rebalance(const Literal* lit_, initializer_list<expected_t> expected) {
   env.options->set("alasca", "off", /*longOpt=*/false);
   env.options->set("use_ac_eval", "on", /*longOpt=*/true);
-  Literal& lit = *lit_;
+  auto& lit = *lit_;
   ASS(lit.isEquality());
   using balancer_t = Balancer<NumberTheoryInverter>;
   auto simplified = [](TermList t) -> TermList { 

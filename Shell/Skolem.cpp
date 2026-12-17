@@ -288,8 +288,8 @@ Formula* Skolem::skolemise (Formula* f)
   switch (f->connective()) {
   case LITERAL:
     {
-      Literal* l = f->literal();
-      Literal* ll = l->apply(_subst);
+      auto l = f->literal();
+      auto ll = l->apply(_subst);
       if (l == ll) {
         return f;
       }
@@ -420,7 +420,7 @@ Formula* Skolem::skolemise (Formula* f)
         }
 
         SortHelper::normaliseSort(typeVars, rangeSort);
-        Term* skolemTerm;
+        const Term* skolemTerm;
 
         unsigned sym;
         if(!_appify || skolemisingTypeVar){

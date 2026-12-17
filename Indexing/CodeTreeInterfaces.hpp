@@ -154,7 +154,7 @@ public:
     }
   }
 
-  auto getGeneralizations(Literal* lit, bool complementary) const
+  auto getGeneralizations(const Literal* lit, bool complementary) const
   {
     if(_ct.isEmpty()) {
       return VirtualIterator<GenSubstitutionQR<Data>>::getEmpty();

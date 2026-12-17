@@ -38,8 +38,8 @@ public:
 
 private:
   Clause* performSuperposition(
-    Clause* rwClause, Literal* rwLiteral, TermList rwTerm,
-    Clause* eqClause, Literal* eqLiteral, TermList eqLHS,
+    Clause* rwClause, const Literal* rwLiteral, TermList rwTerm,
+    Clause* eqClause, const Literal* eqLiteral, TermList eqLHS,
     AbstractingUnifier* unifier, bool eqIsResult);
 
   bool checkClauseColorCompatibility(Clause* eqClause, Clause* rwClause);

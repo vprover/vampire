@@ -48,7 +48,7 @@ void __check(const char* operation, Idx& tree, Key key, Stack<Data> expected, It
 }
 
 template<class Data, class Iter, class Idx>
-void check_lit(const char* op, Idx& tree, Literal* key, Stack<Data> expected, Iter iter)
+void check_lit(const char* op, Idx& tree, const Literal* key, Stack<Data> expected, Iter iter)
 {
   auto ckey = Literal::complementaryLiteral(key);
   __check(op, tree,  key, expected, [&](auto key) { return iter(key, /* complementary */ false); });
@@ -57,18 +57,18 @@ void check_lit(const char* op, Idx& tree, Literal* key, Stack<Data> expected, It
 
 
 template<class Data>
-void check_unify(LiteralSubstitutionTree<Data>& tree, Literal* key, Stack<Data> expected)
-{ return check_lit("unify", tree, key, expected, [&](Literal* key, bool complementary) 
+void check_unify(LiteralSubstitutionTree<Data>& tree, const Literal* key, Stack<Data> expected)
+{ return check_lit("unify", tree, key, expected, [&](const Literal* key, bool complementary)
       { return tree.getUnifications(key, complementary, /* retrieveSubstitutions */ true); }); }
 
 template<class Data>
-void check_inst(LiteralSubstitutionTree<Data>& tree, Literal* key, Stack<Data> expected)
-{ return check_lit("getInst", tree, key, expected, [&](Literal* key, bool complementary) 
+void check_inst(LiteralSubstitutionTree<Data>& tree, const Literal* key, Stack<Data> expected)
+{ return check_lit("getInst", tree, key, expected, [&](const Literal* key, bool complementary)
       { return tree.getInstances(key, complementary, /* retrieveSubstitutions */ true); }); }
 
 template<class Data>
-void check_gen(CodeTreeLIS<Data>& tree, Literal* key, Stack<Data> expected)
-{ return check_lit("getGen", tree, key, expected, [&](Literal* key, bool complementary) 
+void check_gen(CodeTreeLIS<Data>& tree, const Literal* key, Stack<Data> expected)
+{ return check_lit("getGen", tree, key, expected, [&](const Literal* key, bool complementary)
       { return tree.getGeneralizations(key, complementary); }); }
 
 
@@ -100,14 +100,14 @@ TEST_FUN(basic01) {
   DECL_FUNC(f, {srt}, srt)
   DECL_PRED(g, {srt})
   
-  TermSubstitutionTree<TermWithValue<Literal*>> tree;
-  auto dat = [](TypedTermList k, Literal* v)  { return TermWithValue<Literal*>(k, v); };
+  TermSubstitutionTree<TermWithValue<const Literal*>> tree;
+  auto dat = [](TypedTermList k, const Literal* v)  { return TermWithValue<const Literal*>(k, v); };
   tree.insert(dat(f(a), g(a)));
   tree.insert(dat(f(a), g(b)));
   tree.insert(dat(f(a), g(c)));
 
   check_unify(tree, f(a), { dat(f(a), g(a)), dat(f(a), g(b)), dat(f(a), g(c)), });
-  check_unify(tree, f(b), Stack<TermWithValue<Literal*>>{});
+  check_unify(tree, f(b), Stack<TermWithValue<const Literal*>>{});
   check_unify(tree, f(x), { dat(f(a), g(a)), dat(f(a), g(b)), dat(f(a), g(c)), });
 }
 
@@ -159,16 +159,16 @@ TEST_FUN(custom_data_literal_01) {
   DECL_CONST(b, srt)
   DECL_PRED(p, {srt})
 
-  auto dat = [](Literal* l, auto r) { return MyData<Literal*>(l,r); };
-  LiteralSubstitutionTree<MyData<Literal*>> tree;
+  auto dat = [](const Literal* l, auto r) { return MyData<const Literal*>(l,r); };
+  LiteralSubstitutionTree<MyData<const Literal*>> tree;
   tree.insert(dat( p(a), "a"));
   tree.insert(dat(~p(a), "b"));
   tree.insert(dat( p(a), "c"));
 
   check_unify(tree,  p(a), { dat(p(a), "a"), dat(p(a), "c") });
   check_unify(tree, ~p(a), { dat(~p(a), "b") });
-  check_unify(tree,  p(b), Stack<MyData<Literal*>>{});
-  check_unify(tree, ~p(b), Stack<MyData<Literal*>>{});
+  check_unify(tree,  p(b), Stack<MyData<const Literal*>>{});
+  check_unify(tree, ~p(b), Stack<MyData<const Literal*>>{});
   check_unify(tree,  p(x), { dat( p(a), "a"), dat(p(a), "c") });
   check_unify(tree, ~p(x), { dat(~p(a), "b") });
 }
@@ -258,9 +258,9 @@ TEST_FUN(zero_arity_predicate) {
   DECL_PRED(p0, {})
   DECL_PRED(p1, {srt})
 
-  using Data = MyData<Literal*>;
+  using Data = MyData<const Literal*>;
   LiteralSubstitutionTree<Data> tree;
-  auto dat = [](Literal* k,std::string s) { return Data(k, std::move(s)); };
+  auto dat = [](const Literal* k,std::string s) { return Data(k, std::move(s)); };
   tree.insert(dat( p0() , " p0()"));
   tree.insert(dat( p1(a), " p1(a)"));
   tree.insert(dat( p1(b), " p1(b)"));
@@ -304,9 +304,9 @@ TEST_FUN(zero_arity_predicate_gen) {
   DECL_PRED(p0, {})
   DECL_PRED(p1, {srt})
 
-  using Data = MyData<Literal*>;
+  using Data = MyData<const Literal*>;
   CodeTreeLIS<Data> tree;
-  auto dat = [](Literal* k,std::string s) { return Data(k, std::move(s)); };
+  auto dat = [](const Literal* k,std::string s) { return Data(k, std::move(s)); };
   tree.handle(dat( p0() , " p0()"), /*insert=*/true);
   tree.handle(dat( p1(a), " p1(a)"), /*insert=*/true);
   tree.handle(dat( p1(b), " p1(b)"), /*insert=*/true);
@@ -344,10 +344,10 @@ TEST_FUN(gen_equality_sort_variable_order) {
   // the first variable met among the arguments
   DECL_POLY_FUNC(k, 2, {alpha}, beta)
 
-  using Data = MyData<Literal*>;
+  using Data = MyData<const Literal*>;
   CodeTreeLIS<Data> tree;
-  Literal* key = k(alpha, beta, x) == y;
-  Literal* query = k(A, B, a) == b;
+  const Literal* key = k(alpha, beta, x) == y;
+  const Literal* query = k(A, B, a) == b;
   tree.handle(Data(key, "k(alpha,beta,x) = y"), /*insert=*/true);
 
   unsigned found = 0;
@@ -379,7 +379,7 @@ TEST_FUN(gen_equality_agrees_with_matching_utils) {
   DECL_POLY_FUNC(cons, 1, {alpha, list(alpha)}, list(alpha))
   DECL_PRED(p, {A, A})
 
-  Stack<Literal*> keys = {
+  LiteralStack keys = {
     sorted(x, alpha) == y,
     sorted(x, A) == y,
     sorted(x, B) == y,
@@ -403,7 +403,7 @@ TEST_FUN(gen_equality_agrees_with_matching_utils) {
     p(x, y),
     p(x, x),
   };
-  Stack<Literal*> queries = {
+  LiteralStack queries = {
     a == a,
     a == f(a),
     ~(a == a),
@@ -445,26 +445,26 @@ TEST_FUN(gen_equality_agrees_with_matching_utils) {
     p(x, x),
   };
 
-  using Data = MyData<Literal*>;
+  using Data = MyData<const Literal*>;
   CodeTreeLIS<Data> tree;
   for (unsigned i = 0; i < keys.size(); i++) {
     tree.handle(Data(keys[i], std::to_string(i)), /*insert=*/true);
   }
 
-  auto reversed = [](Literal* l) {
+  auto reversed = [](const Literal* l) {
     return Literal::createEquality(l->polarity(), *l->nthArgument(1), *l->nthArgument(0),
                                    SortHelper::getEqualityArgumentSort(l));
   };
 
   for (auto query : queries) {
     for (bool complementary : {false, true}) {
-      Literal* target = complementary ? Literal::complementaryLiteral(query) : query;
+      auto target = complementary ? Literal::complementaryLiteral(query) : query;
 
       std::set<unsigned> found;
       auto it = tree.getGeneralizations(query, complementary);
       while (it.hasNext()) {
         auto res = it.next();
-        Literal* inst = res.unifier.apply(res.data->key());
+        auto inst = res.unifier.apply(res.data->key());
         if (inst != target && !(target->isEquality() && inst == reversed(target))) {
           std::cout << "wrong substitution: key " << *res.data->key() << " query " << *target
                     << " instance " << *inst << std::endl;
