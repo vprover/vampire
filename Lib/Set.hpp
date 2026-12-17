@@ -86,7 +86,6 @@ public:
     typename Storage::ConstIterator _it;
   public:
     using ElementType = Val;
-    Iterator() = default;
     explicit Iterator(const Set& set) : _it(set._map) {}
     bool hasNext() { return _it.hasNext(); }
     Val next() { return _it.nextKey(); }

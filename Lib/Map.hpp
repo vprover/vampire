@@ -85,6 +85,7 @@ private:
   unsigned _generation = 1;
 
 public:
+  // Vampire hashers provide a static hash(). std::hash and other function objects use operator().
   template<class K>
   static unsigned hashCode(const K& key)
   {
@@ -100,6 +101,7 @@ private:
   template<class Matches>
   Entry* probe(unsigned code, Matches matches) const
   {
+    // Capacities are powers of two, so masking also wraps the probe index.
     unsigned mask = _capacity - 1;
     Entry* vacant = nullptr;
     for (unsigned i = code & mask; ; i = (i + 1) & mask) {
@@ -130,6 +132,11 @@ private:
 
   void rehash(unsigned capacity)
   {
+    ASS_G(capacity, _size);
+    // Doubling the largest power of two wraps to zero even in release builds.
+    if (!capacity) {
+      throw Exception("Map capacity exceeded");
+    }
     // A throwing move of a move-only value may leave moved-from values,
     // but every key must still match its cached hash.
     static_assert(std::is_nothrow_move_constructible_v<Data> ||
@@ -164,9 +171,6 @@ private:
       return {slot, false};
     }
     if (slot->_generation != _generation + 1 && _used >= _capacity - _capacity / 4) {
-      if (_size >= _capacity / 2 && _capacity > std::numeric_limits<unsigned>::max() / 2) {
-        throw Exception("Map capacity exceeded");
-      }
       rehash(_size < _capacity / 2 ? _capacity : _capacity * 2);
       slot = probe(code, [](const Key&) { return false; });
     }
@@ -406,17 +410,16 @@ public:
   template<bool Const>
   class BasicIterator {
     using Parent = std::conditional_t<Const, const Map, Map>;
-    Parent* _map = nullptr;
+    Parent& _map;
     unsigned _next = 0;
   public:
     using ElementType = std::conditional_t<Const, const Entry&, Entry&>;
-    BasicIterator() = default;
-    explicit BasicIterator(Parent& map) : _map(&map) {}
+    explicit BasicIterator(Parent& map) : _map(map) {}
 
     bool hasNext()
     {
-      while (_map && _next < _map->_capacity) {
-        if (_map->_entries[_next]._generation == _map->_generation) {
+      while (_next < _map._capacity) {
+        if (_map._entries[_next]._generation == _map._generation) {
           return true;
         }
         ++_next;
@@ -427,7 +430,7 @@ public:
     ElementType next()
     {
       ASS(hasNext());
-      return _map->_entries[_next++];
+      return _map._entries[_next++];
     }
 
     Key nextKey() { return next().key(); }

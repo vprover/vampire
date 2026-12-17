@@ -25,13 +25,15 @@ class MultiSet
 public:
   MultiSet() = default;
   MultiSet(const MultiSet&) = default;
+  // Moving the map empties it. Reset the source's total to match.
   MultiSet(MultiSet&& other) noexcept
     : _counts(std::move(other._counts)), _size(std::exchange(other._size, 0)) {}
 
-  MultiSet& operator=(MultiSet other)
+  MultiSet& operator=(const MultiSet&) = default;
+  MultiSet& operator=(MultiSet&& other) noexcept
   {
-    swap(_counts, other._counts);
-    std::swap(_size, other._size);
+    _counts = std::move(other._counts);
+    _size = std::exchange(other._size, 0);
     return *this;
   }
 

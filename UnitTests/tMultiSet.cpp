@@ -124,6 +124,27 @@ TEST_FUN(multiplicitiesAcrossCollisions)
   ASS_EQ(moved.size(), 0);
 }
 
+TEST_FUN(copyAndMoveAssignment)
+{
+  MySet source;
+  source.insert(1, 3);
+  MySet copy;
+  copy.insert(2);
+  copy = source;
+  ASS_EQ(copy.size(), 3u);
+  ASS_EQ(copy.multiplicity(1), 3u);
+  ASS(!copy.find(2));
+
+  source.remove(1);
+  source = std::move(copy);
+  ASS_EQ(source.size(), 3u);
+  ASS_EQ(source.multiplicity(1), 3u);
+  ASS(copy.isEmpty());
+  ASS(!copy.find(1));
+  copy.insert(2);
+  ASS_EQ(copy.size(), 1u);
+}
+
 TEST_FUN(zeroAndOverflowLeaveCountsIntact)
 {
   MySet bag;
