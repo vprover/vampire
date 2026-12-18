@@ -39,7 +39,7 @@ struct EqualityCheck {
   { return equalityCheck(lhs, rhs); }
 };
 
-bool equalityCheck(Literal& l, Literal& r) 
+bool equalityCheck(const Literal& l, const Literal& r)
 { return TestUtils::eqModAC(&l,&r); }
 
 bool equalityCheck(bool l, bool r) 
@@ -89,7 +89,7 @@ struct TestOrdering {
 struct Failure { };
 static Failure evaluationFail;
 
-Option<LitSimplResult> evaluate(Literal* lit) 
+Option<LitSimplResult> evaluate(const Literal* lit)
 {
   auto ord = KBO::testKBO();
   Ordering::trySetGlobalOrdering(SmartPtr<Ordering>(&ord, true));
@@ -139,9 +139,9 @@ Option<LitSimplResult> evaluate(Literal* lit)
 }
 
 void check_eval(Lit orig_, Failure) {
-  Literal& orig = *orig_;
+  auto& orig = *orig_;
 
-  Literal* src = Literal::create(&orig, orig.polarity());
+  auto src = Literal::create(&orig, orig.polarity());
   auto res = evaluate(src);
   // auto expected = LitSimplResult::literal(src);
   auto expected = Option<LitSimplResult>();
@@ -155,11 +155,11 @@ void prettyPrint(std::ostream& out, LitSimplResult const& self)
 
 
 void check_eval(Lit orig_, bool expected) {
-  Literal& orig = *orig_;
+  auto& orig = *orig_;
 
 
-  auto sideConditions = Stack<Literal*>();
-  Literal* src = Literal::create(&orig, orig.polarity());
+  auto sideConditions = LiteralStack();
+  auto src = Literal::create(&orig, orig.polarity());
 
   auto result = evaluate(src);
   CHECK_EQ(result.isSome(), true, "evaluation not successful", orig)
@@ -168,11 +168,11 @@ void check_eval(Lit orig_, bool expected) {
 }
 
 void check_eval(Lit orig_, Lit expected_) {
-  Literal& orig = *orig_;
-  Literal& expected = *expected_;
+  auto& orig = *orig_;
+  auto& expected = *expected_;
 
-  auto sideConditions = Stack<Literal*>();
-  Literal* src = Literal::create(&orig, orig.polarity());
+  auto sideConditions = LiteralStack();
+  auto src = Literal::create(&orig, orig.polarity());
 
   auto result = evaluate(src);
 
@@ -214,6 +214,43 @@ void check_eval(Lit orig_, Lit expected_) {
   NUM_TEST(Int , name, formula, expected)                                                 \
   NUM_TEST(Rat , name, formula, expected)                                                 \
   NUM_TEST(Real, name, formula, expected)                                                 \
+
+template<class NumTraits>
+void checkForcedNormalization()
+{
+  env.options->set("alasca", "off", /*longOpt*/ false);
+  env.options->set("evaluation", "force");
+  syntaxSugarGlobals().setNumTraits(NumTraits{});
+  DECL_DEFAULT_VARS
+  auto sort = SortSugar(NumTraits::sort());
+  DECL_PRED(p, {sort})
+  auto ord = KBO::testKBO();
+  PolynomialEvaluationRule rule(ord);
+
+  // Arithmetic rearrangement alone must reach a stable normal form in force mode.
+  auto check = [&](std::initializer_list<Lit> literals) {
+    const Literal* normal = nullptr;
+    for (auto literal : literals) {
+      auto result = rule.asISE().simplify(clause({literal}));
+      ASS(result);
+      ASS_EQ(result->length(), 1);
+      if (normal) {
+        ASS_EQ((*result)[0], normal);
+      } else {
+        normal = (*result)[0];
+      }
+      ASS_EQ(rule.asISE().simplify(result), result);
+    }
+  };
+  auto add = FuncSugar(NumTraits::addF());
+  auto mul = FuncSugar(NumTraits::mulF());
+  check({ p(add(add(x,y),z)), p(add(x,add(y,z))), p(add(z,add(y,x))) });
+  check({ p(mul(mul(x,y),z)), p(mul(x,mul(y,z))), p(mul(z,mul(y,x))) });
+}
+
+TEST_FUN(force_normalizes_int) { checkForcedNormalization<IntTraits>(); }
+TEST_FUN(force_normalizes_rat) { checkForcedNormalization<RatTraits>(); }
+TEST_FUN(force_normalizes_real) { checkForcedNormalization<RealTraits>(); }
 
 /////////////////////////////////////////////// Test cases ///////////////////////////////////////////////////////
 
@@ -575,6 +612,41 @@ INT_TEST(div_zero_1,
 INT_TEST(div_zero_2,
     r(remainderE(num(7), 0), num(10) + 1),
     r(remainderE(num(7), 0),     11     )
+    )
+
+INT_TEST(divisible_01,
+    divisible(num(2), num(6)),
+    true
+    )
+
+INT_TEST(divisible_01b,
+    ~divisible(num(2), num(6)),
+    false
+    )
+
+INT_TEST(divisible_02,
+    divisible(num(2), num(-6)),
+    true
+    )
+
+INT_TEST(divisible_03,
+    divisible(a, num(-6)),
+    evaluationFail
+    )
+
+INT_TEST(divisible_04,
+    divisible(num(2), a),
+    evaluationFail
+    )
+
+INT_TEST(divisible_05,
+    divisible(num(5), num(-6)),
+    false
+    )
+
+INT_TEST(divisible_05b,
+    ~divisible(num(5), num(-6)),
+    true
     )
 
 

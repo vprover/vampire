@@ -16,6 +16,7 @@
 #include "Lib/Exception.hpp"
 
 #include "Shell/Options.hpp"
+#include "Shell/UIHelper.hpp"
 
 #include "Clause.hpp"
 #include "Signature.hpp"
@@ -31,6 +32,7 @@
 #include "RndLiteralSelector.hpp"
 
 #include "LiteralComparators.hpp"
+#include "Kernel/HOL/HOL.hpp"
 
 #undef LOGGING
 #define LOGGING 0
@@ -49,7 +51,7 @@ using namespace std;
  * consider all literals except for equality to be of
  * opposite polarity.
  */
-bool LiteralSelector::isPositiveForSelection(Literal* l) const
+bool LiteralSelector::isPositiveForSelection(const Literal* l) const
 {
   if(l->isEquality()) {
     return l->isPositive(); //we don't change polarity for equality
@@ -61,11 +63,14 @@ bool LiteralSelector::isPositiveForSelection(Literal* l) const
  * The selection will be performed among the literals with the
  * highest selection priority in the clause
  */
-int LiteralSelector::getSelectionPriority(Literal* l) const
+int LiteralSelector::getSelectionPriority(const Literal* l) const
 {
-  Signature::Symbol* psym=env.signature->getPredicate(l->functor());
+  const Signature::Symbol* psym=env.signature->getPredicate(l->functor());
   if(psym->label() || psym->answerPredicate() || (env.higherOrder() && l->isFlexFlexConstraint())) {
     return -2;
+  }
+  if (_opt.typeGuardSelection() && env.higherOrder() && !l->ground() && HOL::isTypeGuard(l)) {
+    return -1;
   }
   return 0;
 }
@@ -104,6 +109,12 @@ LiteralSelector* LiteralSelector::getSelector(const Ordering& ordering, const Op
 	    Composite<Negative, LexComparator> > > > Comparator10;
 
   int absNum = abs(selectorNumber);
+
+  if (env.higherOrder() && (absNum == 11 || absNum == 1011)) {
+    addCommentSignForSZS(std::cout);
+    std::cout << "WARNING: Look ahead literal selection is not currently compatible with higher-order. Ignoring request to use" << std::endl;
+    absNum = 10; // set to some arbitrary hopefully good value
+  }
 
   LiteralSelector* res;
   switch(absNum) {

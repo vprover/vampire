@@ -48,11 +48,12 @@ namespace Kernel {
   class Literal;
 };
 
+#include <cmath>
 #include <list>
 
 namespace Shell {
 
-typedef std::pair<unsigned, Term*> Binding; // used for skolem bindings of the form <existential variable z, corresponding Skolem term f_z(U,V,...) >
+typedef std::pair<unsigned, const Term*> Binding; // used for skolem bindings of the form <existential variable z, corresponding Skolem term f_z(U,V,...) >
 typedef List<Binding> BindingList;
 
 /**
@@ -114,7 +115,7 @@ private:
 
   // generalized literal
   typedef std::pair<Formula*, SIGN> GenLit;
-  typedef std::pair<Literal*, List<GenLit>*> LPair;
+  typedef std::pair<const Literal*, List<GenLit>*> LPair;
 
   inline static Formula* &formula(GenLit &gl) {
     return gl.first;
@@ -215,8 +216,8 @@ private:
    * without it popping the first occurrence of a formula will invalidate the
    * entire generalised clause, and other occurrences will never be seen.
    */
-  DHMap<Literal*, SIGN> _literalsCache;
-  DHMap<Formula*, SIGN> _formulasCache;
+  DHMap<const Literal*, SIGN, FnvHash, PtrIdentityHash> _literalsCache;
+  DHMap<Formula*, SIGN, FnvHash, PtrIdentityHash> _formulasCache;
   inline void pushLiteral(SPGenClause gc, GenLit gl) {
     if (formula(gl)->connective() == LITERAL) {
       /**
@@ -227,9 +228,9 @@ private:
        * with the positive sign. Hence, proper literals with negative sign are
        * replaces with their complements.
        */
-      Literal* l = formula(gl)->literal();
+      auto l = formula(gl)->literal();
       if (l->shared() && ((SIGN)l->polarity() != POSITIVE)) {
-        Literal* cl = Literal::complementaryLiteral(l);
+        auto cl = Literal::complementaryLiteral(l);
         gl = GenLit(new AtomicFormula(cl), OPPOSITE(sign(gl)));
       }
     } else if (formula(gl)->connective() == NOT) {
@@ -239,7 +240,7 @@ private:
     Formula* f = formula(gl);
 
     if (f->connective() == LITERAL && f->literal()->shared()) {
-      Literal* l = f->literal();
+      auto l = f->literal();
       if (l->shared() && !_literalsCache.insert(l, sign(gl))) {
         if (sign(gl) != _literalsCache.get(l)) {
           gc->valid = false;
@@ -354,11 +355,23 @@ private:
       Occurrences::Iterator occit(*this);
 
       bool negateOccurrenceSign = false;
+      if (f->connective() == NOT) {
+        /**
+         * Generalised clauses store formulas without negations (cf. pushLiteral),
+         * so the negation is dropped here and the sign of every occurrence is
+         * flipped instead. Otherwise the stored formula would not match the
+         * formula the occurrences are registered under in _occurrences, and
+         * pushLiteral would flip the sign a second time when the generalised
+         * literal is copied to another generalised clause.
+         */
+        f = f->uarg();
+        negateOccurrenceSign = true;
+      }
       if (f->connective() == LITERAL) {
-        Literal* l = f->literal();
+        auto l = f->literal();
         if (l->shared() && ((SIGN)l->polarity() != POSITIVE)) {
           f = new AtomicFormula(Literal::complementaryLiteral(l));
-          negateOccurrenceSign = true;
+          negateOccurrenceSign = !negateOccurrenceSign;
         }
       }
 
@@ -369,15 +382,6 @@ private:
         if (negateOccurrenceSign) {
           sign(gl) = OPPOSITE(sign(gl));
         }
-      }
-    }
-
-    void invert() {
-      Occurrences::Iterator occit(*this);
-      while (occit.hasNext()) {
-        Occurrence occ = occit.next();
-        GenLit& gl = occ.gc->_literals[occ.position];
-        sign(gl) = OPPOSITE(sign(gl));
       }
     }
 
@@ -465,6 +469,20 @@ private:
     SPGenClause gc = occ.gc;
     unsigned position = occ.position;
 
+    /**
+     * The formula being expanded can occupy more than one generalised literal
+     * of gc: Occurrences::replaceBy writes into generalised clauses directly
+     * and so bypasses pushLiteral, which normally keeps one formula from being
+     * stored twice. Two distinct subformulas replaced by the same formula are
+     * enough, as happens when a let-bound symbol occurring twice is inlined.
+     * The other generalised literals say the same thing as the one occ points
+     * at, so they are dropped instead of copied over. A copy would stay in the
+     * new clause unprocessed forever, because a formula is out of _occurrences
+     * while it is being processed, so registerGenClause registers nothing
+     * for it.
+     */
+    GenLit expanded = gc->_literals[position];
+
     unsigned size = gc->size() + List<GenLit>::length(gls) - 1;
     SPGenClause newGc = SPGenClause(new GenClause(size, gc->bindings, gc->foolBindings));
 
@@ -479,6 +497,11 @@ private:
         List<GenLit>::Iterator glit(gls);
         while (glit.hasNext()) {
           pushLiteral(newGc, glit.next());
+        }
+      } else if (formula(gl) == formula(expanded)) {
+        if (sign(gl) != sign(expanded)) {
+          // the clause holds both the formula and its negation
+          newGc->valid = false;
         }
       } else {
         pushLiteral(newGc, gl);
@@ -511,8 +534,14 @@ private:
     occ.gc->valid = false;
     _genClauses.erase(occ.gc->iter);
 
+    // the formula whose occurrence was popped can occupy further generalised
+    // literals of the clause (see introduceExtendedGenClause). Those are
+    // counted by `occurrences`, not by an entry of _occurrences: dequeue
+    // removed that when the formula was taken out for processing.
+    Formula* popped = formula(occ.gc->_literals[occ.position]);
+
     GenClause::Iterator glit = occ.gc->genLiterals();
-    while (glit.hasNext()) {
+    for (unsigned position = 0; glit.hasNext(); position++) {
       GenLit gl = glit.next();
       Formula* f = formula(gl);
 
@@ -521,16 +550,18 @@ private:
       Occurrences* fOccurrences = _occurrences.findPtr(f);
       if (fOccurrences) {
         fOccurrences->decrement();
+      } else if (f == popped && position != occ.position) {
+        occurrences.decrement();
       }
     }
 
     return occ;
   }
 
-  DHMap<Formula*, Occurrences> _occurrences;
+  DHMap<Formula*, Occurrences, FnvHash, PtrIdentityHash> _occurrences;
 
   /** map var --> sort */
-  DHMap<unsigned,TermList> _varSorts;
+  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varSorts;
   bool _collectedVarSorts;
   unsigned _maxVar;
 
@@ -542,45 +573,45 @@ private:
   // sort with the Skolemizations of type variables.
   TermList getInstantiatedVarSort(unsigned var) const;
 
-  Term* createSkolemTerm(unsigned var, VarSet* free);
+  const Term* createSkolemTerm(unsigned var, VarSet* free);
 
   bool _forInduction;
 
   // caching of free variables for subformulas
-  DHMap<Formula*,VarSet*> _freeVars;
+  DHMap<Formula*,VarSet*, FnvHash, PtrIdentityHash> _freeVars;
   VarSet* freeVars(Formula* g);
 
   // two level caching scheme for quantifier bindings
   // reset after skolemizing a particular subformula
-  DHMap<BindingList*,BindingList*> _skolemsByBindings;
-  DHMap<VarSet*,BindingList*>      _skolemsByFreeVars;
+  DHMap<BindingList*,BindingList*, FnvHash, PtrIdentityHash> _skolemsByBindings;
+  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>      _skolemsByFreeVars;
 
-  DHMap<BindingList*,BindingList*> _foolSkolemsByBindings;
-  DHMap<VarSet*,BindingList*>      _foolSkolemsByFreeVars;
+  DHMap<BindingList*,BindingList*, FnvHash, PtrIdentityHash> _foolSkolemsByBindings;
+  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>      _foolSkolemsByFreeVars;
 
   // caching binding substitutions for the final phase of GenClause -> Clause transformation
   // this saves time, because bindings are potentially shared
-  DHMap<BindingList*,Substitution*> _substitutionsByBindings;
+  DHMap<BindingList*,Substitution*, FnvHash, PtrIdentityHash> _substitutionsByBindings;
 
   void skolemise(QuantifiedFormula* g, BindingList* &bindings, BindingList*& foolBindings);
 
-  Literal* createNamingLiteral(Formula* g, VList* free);
+  const Literal* createNamingLiteral(Formula* g, VList* free);
   void nameSubformula(Formula* g, Occurrences &occurrences);
 
   void enqueue(Formula* formula, Occurrences occurrences = Occurrences()) {
-    if ((formula->connective() == LITERAL) && formula->literal()->shared()) return;
-
     if (formula->connective() == NOT) {
       /**
        * Formulas are always stored without negations in genclauses,
-       * therefore it is safe to drop the negation before queueing,
-       * all the occurrences of the formula won't have it either
+       * therefore it is safe to drop the negation before queueing.
+       * The signs of the occurrences are not touched here: whoever puts
+       * a formula into a generalised clause is responsible for dropping
+       * its negation and flipping the sign of the generalised literal
+       * (cf. pushLiteral and Occurrences::replaceBy).
        */
       formula = formula->uarg();
-      ASS_REP(formula->connective() != LITERAL, formula->toString());
-
-      occurrences.invert();
     }
+
+    if ((formula->connective() == LITERAL) && formula->literal()->shared()) return;
 
     if (_occurrences.find(formula)) {
       Occurrences oldOccurrences;
@@ -603,16 +634,16 @@ private:
   void process(QuantifiedFormula* g, Occurrences &occurrences);
 
   void processBoolterm(TermList ts, Occurrences &occurrences);
-  void process(Literal* l, Occurrences &occurrences);
+  void process(const Literal* l, Occurrences &occurrences);
   void processConstant(bool constant, Occurrences &occurrences);
   void processBoolVar(SIGN sign, unsigned var, Occurrences &occurrences);
   void processITE(Formula* condition, Formula* thenBranch, Formula* elseBranch, Occurrences &occurrences);
-  void processMatch(Term::SpecialTermData* sd, Term* term, Occurrences &occurrences);
-  void processLet(Term* term, Occurrences &occurrences);
-  TermList eliminateLet(Term* term);
+  void processMatch(const Term::SpecialTermData* sd, const Term* term, Occurrences &occurrences);
+  void processLet(const Term* term, Occurrences &occurrences);
+  TermList eliminateLet(const Term* term);
 
-  TermList nameLetBinding(Term* lhs, TermList rhs, TermList body, VSList* boundVars);
-  TermList inlineLetBinding(Term* lhs, TermList rhs, TermList body);
+  TermList nameLetBinding(const Term* lhs, TermList rhs, TermList body, VSList* boundVars);
+  TermList inlineLetBinding(const Term* lhs, TermList rhs, TermList body);
 
   TermList findITEs(TermList ts, Stack<unsigned> &variables, Stack<Formula*> &conditions,
                     Stack<TermList> &thenBranches, Stack<TermList> &elseBranches,

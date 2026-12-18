@@ -27,7 +27,6 @@
 
 #include "Kernel/UnificationWithAbstraction.hpp"
 #include "Lib/Exception.hpp"
-#include "Lib/Reflection.hpp"
 #include "Lib/VirtualIterator.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Lib/Comparison.hpp"
@@ -56,6 +55,7 @@
 #include "Lib/Allocator.hpp"
 
 #include "Index.hpp"
+#include "ResultSubstitution.hpp"
 
 #if VDEBUG
 #include <iostream>
@@ -227,7 +227,7 @@ public:
   template<class I> using QueryResultIter = VirtualIterator<QueryRes<LeafData, typename I::Unifier>>;
   template<class I, class TermOrLit, class... Args>
   auto iterator(TermOrLit query, bool retrieveSubstitutions, bool reversed, Args... args)
-  { return isEmpty() ? VirtualIterator<ELEMENT_TYPE(I)>::getEmpty()
+  { return isEmpty() ? VirtualIterator<typename I::ElementType>::getEmpty()
                      : pvi(iterPointer(Recycled<I>(this, _root, query, retrieveSubstitutions, reversed, std::move(args)...)));
   }
 
@@ -246,7 +246,7 @@ public:
   template<class A, class B>
   static bool isGround(Coproduct<A,B> t)
   { return t.apply([&](auto& t){ return isGround(t); }); }
-  static bool isGround(Literal* literal) { return literal->ground(); }
+  static bool isGround(const Literal* literal) { return literal->ground(); }
   static bool isGround(TermList term) { return term.ground(); }
   static bool isGround(TypedTermList term) { return term.ground() && term.sort().ground(); }
 
@@ -539,7 +539,7 @@ public:
       Binding(int v,TermList t) : var(v), term(t) {}
     }; // class SubstitutionTree::Binding
 
-    typedef DHMap<unsigned,TermList,IdentityHash,DefaultHash> BindingMap;
+    typedef DHMap<unsigned,TermList,IdentityHash,FnvHash> BindingMap;
     typedef Stack<unsigned> VarStack;
 
     Leaf* findLeaf(BindingMap& svBindings)
@@ -562,7 +562,7 @@ public:
     }
 
 
-    void setSort(Literal* literal, LeafData &ld)
+    void setSort(const Literal* literal, LeafData &ld)
     { 
       ASS_EQ(ld.literal, literal); 
       if (literal->isEquality()) {
@@ -604,29 +604,21 @@ public:
       RenamingSubstitution(): _query(), _result() {}
       ~RenamingSubstitution() override {}
       TermList applyToQuery(TermList t) final { return _query->apply(t); }
-      Literal* applyToQuery(Literal* l) final { return _query->apply(l); }
+      const Literal* applyToQuery(const Literal* l) final { return _query->apply(l); }
       TermList applyToResult(TermList t) final { return _result->apply(t); }
-      Literal* applyToResult(Literal* l) final { return _result->apply(l); }
+      const Literal* applyToResult(const Literal* l) final { return _result->apply(l); }
 
       TermList applyTo(TermList t, unsigned index) final { ASSERTION_VIOLATION; }
-      Literal* applyTo(Literal* l, unsigned index) final { NOT_IMPLEMENTED; }
+      const Literal* applyTo(const Literal* l, unsigned index) final { NOT_IMPLEMENTED; }
 
       size_t getQueryApplicationWeight(TermList t) final { return t.weight(); }
-      size_t getQueryApplicationWeight(Literal* l) final  { return l->weight(); }
+      size_t getQueryApplicationWeight(const Literal* l) final  { return l->weight(); }
       size_t getResultApplicationWeight(TermList t) final { return t.weight(); }
-      size_t getResultApplicationWeight(Literal* l) final { return l->weight(); }
+      size_t getResultApplicationWeight(const Literal* l) final { return l->weight(); }
 
       void output(std::ostream& out) const final
       { out << "{ _query: " << _query << ", _result: " << _result << " }"; }
     };
-
-    template<class Query>
-    bool generalizationExists(Query query)
-    {
-      return _root == nullptr 
-        ? false
-        : FastGeneralizationsIterator(this, _root, query, /* retrieveSubstitutions */ false, /* reversed */ false).hasNext();
-    }
 
     template<class Query>
     VirtualIterator<QueryRes<ResultSubstitutionSP, LeafData>> getVariants(Query query, bool retrieveSubstitutions)
@@ -670,7 +662,7 @@ public:
     public:
       LeafIterator(LeafIterator&&) = default;
       LeafIterator& operator=(LeafIterator&&) = default;
-      DECL_ELEMENT_TYPE(Leaf*);
+      using ElementType = Leaf*;
       LeafIterator(SubstitutionTree* st);
       bool hasNext()
       { return _curr != nullptr; }
@@ -679,104 +671,6 @@ public:
       void skipToNextLeaf();
       Node* _curr;
       Stack<NodeIterator> _nodeIterators;
-    };
-
-
-
-     /**
-     * Class that supports matching operations required by
-     * retrieval of generalizations in substitution trees.
-     */
-    class GenMatcher
-    {
-      static unsigned weight(Literal* l) { return l->weight(); }
-      static unsigned weight(TermList t) { return  t.weight(); }
-    public:
-      GenMatcher(GenMatcher&&) = default;
-      GenMatcher& operator=(GenMatcher&&) = default;
-
-
-
-      template<class TermOrLit>
-      void init(TermOrLit query, unsigned nextSpecVar)
-      {
-        _boundVars.reset();
-        // _specVars->reset(); <- does not need to be reset as we only write before we read 
-        _bindings.reset();
-
-        _maxVar = weight(query) - 1;
-        if(_specVars.size()<nextSpecVar) {
-          //_specVars can get really big, but it was introduced instead of hash table
-          //during optimizations, as it raised performance by about 5%.
-          _specVars.ensure(std::max(static_cast<unsigned>(_specVars.size()*2), nextSpecVar));
-        }
-        _bindings.ensure(weight(query));
-      }
-
-      /**
-       * @b nextSpecVar Number higher than any special variable present in the tree.
-       * 	It's used to determine size of the array that stores bindings of
-       * 	special variables.
-       */
-      template<class TermOrLit>
-      GenMatcher(TermOrLit query, unsigned nextSpecVar)
-      { init(query,nextSpecVar); }
-
-      USE_ALLOCATOR(GenMatcher);
-
-      /**
-       * Bind special variable @b var to @b term. This method
-       * should be called only before any calls to @b matchNext()
-       * and @b backtrack().
-       */
-      void bindSpecialVar(unsigned var, TermList term)
-      {
-        (_specVars)[var]=term;
-      }
-      /**
-       * Return term bound to special variable @b specVar
-       */
-      TermList getSpecVarBinding(unsigned specVar)
-      { return (_specVars)[specVar]; }
-
-      bool matchNext(unsigned specVar, TermList nodeTerm, bool separate=true);
-      bool matchNextAux(TermList queryTerm, TermList nodeTerm, bool separate=true);
-      void backtrack();
-
-      ResultSubstitutionSP getSubstitution(Renaming* resultNormalizer);
-
-      int getBSCnt()
-      {
-        int res=0;
-        VarStack::Iterator vsit(_boundVars);
-        while(vsit.hasNext()) {
-      if(vsit.next()==BACKTRACK_SEPARATOR) {
-        res++;
-      }
-        }
-        return res;
-      }
-
-    protected:
-      static const unsigned BACKTRACK_SEPARATOR=0xFFFFFFFF;
-
-      struct Binder;
-      struct Applicator;
-      class Substitution;
-
-      VarStack _boundVars;
-      DArray<TermList> _specVars;
-      /**
-       * Inheritors must assign the maximal possible number of an ordinary
-       * variable that can be bound during the retrievall process.
-       */
-      unsigned _maxVar;
-
-      /**
-       * Inheritors must ensure that the size of this map will
-       * be at least @b _maxVar+1
-       */
-      ArrayMap<TermList> _bindings;
     };
 
     /**
@@ -794,7 +688,7 @@ public:
 
     /** see createBindings(TypedTermList,...) */
     template<class BindingFunction>
-    void createBindings(Literal* lit, bool reversed, BindingFunction bindSpecialVar)
+    void createBindings(const Literal* lit, bool reversed, BindingFunction bindSpecialVar)
     {
       if (lit->isEquality()) {
 
@@ -809,7 +703,7 @@ public:
         bindSpecialVar(2, SortHelper::getEqualityArgumentSort(lit));
       } else {
 
-        TermList* args=lit->args();
+        auto args=lit->args();
         int nextVar = 0;
         while (! args->isEmpty()) {
           unsigned var = nextVar++;
@@ -818,82 +712,6 @@ public:
         }
       }
     }
-
-    /**
-     * Iterator, that yields generalizations of given term/literal.
-     */
-    class FastGeneralizationsIterator
-    {
-    public:
-
-      FastGeneralizationsIterator(FastGeneralizationsIterator&&) = default;
-      FastGeneralizationsIterator& operator=(FastGeneralizationsIterator&&) = default;
-      DECL_ELEMENT_TYPE(QueryRes<ResultSubstitutionSP, LeafData>);
-      using Unifier = ResultSubstitutionSP;
-
-      void reset() {
-        _iterCntr.reset();
-        _resultNormalizer.reset();
-        _alternatives.reset();
-        _specVarNumbers.reset();
-        _nodeTypes.reset();
-      }
-
-      template<class TermOrLit>
-      void init(SubstitutionTree* parent, Node* root, TermOrLit query, bool retrieveSubstitution, bool reversed) {
-        _retrieveSubstitution = retrieveSubstitution;
-        _inLeaf = root->isLeaf();
-        _subst.init(query, parent->_nextVar);
-        _ldIterator = _inLeaf ? static_cast<Leaf*>(root)->allChildren() : LDIterator::getEmpty();
-        _root = root;
-
-        _iterCntr = parent->_iterCnt;
-        ASS(root);
-
-        parent->createBindings(query, reversed,
-            [&](unsigned var, TermList t) { _subst.bindSpecialVar(var, t); });
-      }
-
-      /**
-       * If @b reversed If true, parameters of supplied binary literal are
-       * 	reversed. (useful for retrieval commutative terms)
-       */
-      template<class TermOrLit>
-      FastGeneralizationsIterator(SubstitutionTree* parent, Node* root, TermOrLit query, bool retrieveSubstitution, bool reversed)
-      : _subst(query, parent->_nextVar)
-      { init(parent, root, query, retrieveSubstitution, reversed); }
-
-      QueryRes<ResultSubstitutionSP, LeafData> next();
-      bool hasNext();
-    protected:
-
-      bool findNextLeaf();
-      bool enterNode(Node*& node);
-
-      /** We should include substitutions in the results */
-      bool _retrieveSubstitution;
-      /** The iterator is currently in a leaf
-       *
-       * This is false in the beginning when it is in the root */
-      bool _inLeaf;
-
-      GenMatcher _subst;
-
-      LDIterator _ldIterator;
-
-      Renaming _resultNormalizer;
-
-      Node* _root;
-
-      Stack<void*> _alternatives;
-      Stack<unsigned> _specVarNumbers;
-      Stack<NodeAlgorithm> _nodeTypes;
-      InstanceCntr _iterCntr;
-    public:
-      bool keepRecycled() const 
-      { return _resultNormalizer.keepRecycled() || _alternatives.keepRecycled() || _specVarNumbers.keepRecycled() || _nodeTypes.keepRecycled(); }
-    };
-
 
     /**
      * Class that supports matching operations required by
@@ -1017,7 +835,7 @@ public:
 
       TermSpec deref(TermList var);
 
-      typedef DHMap<TermList, TermSpec> BindingMap;
+      typedef DHMap<TermList, TermSpec, TermListHash, TermListHash2> BindingMap;
       typedef Stack<TermList> TermStack;
 
       /** Stacks of bindings made on each backtrack level. Backtrack
@@ -1031,7 +849,7 @@ public:
        *
        * The map is reset whenever we enter a new leaf
        */
-      DHMap<TermList,TermList> _derefBindings;
+      DHMap<TermList,TermList, TermListHash, TermListHash2> _derefBindings;
 
       struct DerefTask
       {
@@ -1074,7 +892,7 @@ public:
     public:
       FastInstancesIterator(FastInstancesIterator&&) = default;
       FastInstancesIterator& operator=(FastInstancesIterator&&) = default;
-      DECL_ELEMENT_TYPE(QueryRes<ResultSubstitutionSP, LeafData>);
+      using ElementType = QueryRes<ResultSubstitutionSP, LeafData>;
       using Unifier = ResultSubstitutionSP;
 
       void reset() {
@@ -1168,10 +986,10 @@ public:
       BacktrackData _normalizationBacktrackData;
       InstanceCntr _iterCntr;
     public:
-      Iterator(Iterator&&) = default;
-      Iterator& operator=(Iterator&&) = default;
+      Iterator(Iterator&&) = delete;
+      Iterator& operator=(Iterator&&) = delete;
       using Unifier = typename RetrievalAlgorithm::Unifier;
-      DECL_ELEMENT_TYPE(QueryRes<Unifier, LeafData>);
+      using ElementType = QueryRes<Unifier, LeafData>;
 
       void reset() {
         _iterCntr.reset();
@@ -1183,9 +1001,7 @@ public:
           _normalizationRecording=false;
           _normalizationBacktrackData.backtrack();
         }
-        while(_bdStack.isNonEmpty()) {
-          _bdStack.pop().backtrack();
-        }
+        ASS(_bdStack.isEmpty())
         _queryInitBacktrackData.backtrack();
       }
 
@@ -1384,6 +1200,37 @@ public:
 
       using DefaultVarBanks = VarBanksN<0>;
 
+      /**
+       * For higher-order syntactic unification (RobSubstitution::unify, so getUnifications and, under
+       * -uwa off, getUwa): true unless @b unifier binds a variable of @b query (query bank) or of
+       * @b result (internal bank) to a term with a loose de Bruijn index, i.e. lets a bound variable
+       * escape its lambda. RobSubstitution::unify refuses such bindings only for terms it sees whole;
+       * inside a substitution tree a binding can still be completed later through special variables,
+       * so the final unifier has to be checked as well.
+       */
+      template <class Query, class Result>
+      bool keepsDBIndicesBound(AbstractingUnifier const &unifier, Query query, Result result)
+      {
+        auto allBound = [&](auto t, unsigned bank) {
+          return iterTraits(VariableIterator(t)).all([&](TermList v) {
+            return !unifier.subs().apply(v, bank).containsLooseDBIndex();
+          });
+        };
+        return allBound(query, DefaultVarBanks::query) && allBound(result, DefaultVarBanks::internal);
+      }
+
+      /** The same check for the unifiers that RobUnification (getUnifications) retrieves. */
+      template <class Query, class Result>
+      bool keepsDBIndicesBound(ResultSubstitution &unifier, Query query, Result result)
+      {
+        auto allBound = [&](auto t, bool inResult) {
+          return iterTraits(VariableIterator(t)).all([&](TermList v) {
+            return !(inResult ? unifier.applyToResult(v) : unifier.applyToQuery(v)).containsLooseDBIndex();
+          });
+        };
+        return allBound(query, /*inResult=*/false) && allBound(result, /*inResult=*/true);
+      }
+
       template<class LD>
       static typename SubstitutionTree<LD>::NodeIterator __selectPotentiallyUnifiableChildren(typename SubstitutionTree<LD>::IntermediateNode* n, RobSubstitution& subs, unsigned normInternalBank)
       {
@@ -1488,7 +1335,7 @@ public:
         void init(AU unif, AbstractionOracle ao, bool fixedPointIteration) { 
           _unif = std::move(unif);
           // TODO set ao outside (?)
-          unifier()->setAo(ao);
+          unifier()->_uwa = std::move(ao);
           _fixedPointIteration = fixedPointIteration;
         }
 
@@ -1561,7 +1408,6 @@ public:
 
 #include "Indexing/SubstitutionTree_impl.hpp"
 #include "Indexing/SubstitutionTree_Nodes.hpp"
-#include "Indexing/SubstitutionTree_FastGen.hpp"
 #include "Indexing/SubstitutionTree_FastInst.hpp"
 
 #undef DEBUG_ITER

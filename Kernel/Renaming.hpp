@@ -60,11 +60,11 @@ public:
   }
   unsigned get(unsigned v) const
   { return _data.get(v); }
-  bool contains(unsigned v)
+  bool contains(unsigned v) const
   { return _data.find(v); }
 
-  Literal* apply(Literal* l);
-  Term* apply(Term* l);
+  const Literal* apply(const Literal* l);
+  const Term* apply(const Term* l);
   TermList apply(TermList l);
   bool identity() const;
 
@@ -85,15 +85,14 @@ public:
   static Coproduct<A,B> normalize(Coproduct<A, B> t)
   { return t.apply([&](auto& t){ return Coproduct<A,B>(normalize(t)); }); }
 
-  static Literal* normalize(Literal* l);
+  static const Literal* normalize(const Literal* l);
   static TypedTermList normalize(TypedTermList l);
-  static Term* normalize(Term* t);
+  static const Term* normalize(const Term* t);
   static TermList normalize(TermList t);
   friend std::ostream& operator<<(std::ostream& out, Renaming const& self)
   { return out << self._data; }
 
 #if VDEBUG
-  void assertValid() const;
   std::string toString() const;
 #endif
 private:
@@ -107,7 +106,7 @@ private:
     Renaming* _parent;
   };
 
-  typedef DHMap<unsigned, unsigned, IdentityHash, DefaultHash> VariableMap;
+  typedef DHMap<unsigned, unsigned, IdentityHash, FnvHash> VariableMap;
   VariableMap _data;
   unsigned _nextVar;
   bool _identity;

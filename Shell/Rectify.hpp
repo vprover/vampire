@@ -46,6 +46,7 @@ public:
   Rectify() : _free(0), _removeUnusedVars(true) {}
   static FormulaUnit* rectify(FormulaUnit*, bool removeUnusedVars=true);
   static void rectify(UnitList*& units);
+  static std::pair<Formula*,FormulaUnit*> closeOverGivenVars(VList* vars, Formula* f, Unit* u);
 private:
   typedef std::pair<unsigned,bool> VarWithUsageInfo;
   typedef List<VarWithUsageInfo> VarUsageTrackingList;
@@ -80,10 +81,10 @@ private:
   void unbindVars(VSList*);
   VSList* rectifyBoundVars(VSList*);
   TermList rectify(TermList);
-  Term* rectify(Term* t);
-  Term* rectifySpecialTerm(Term* t);
-  Literal* rectify(Literal*);
-  Literal* rectifyShared(Literal* lit);
+  const Term* rectify(const Term* t);
+  const Term* rectifySpecialTerm(const Term* t);
+  const Literal* rectify(const Literal*);
+  const Literal* rectifyShared(const Literal* lit);
   template<class From, class To>
   bool rectify(From from, To to, unsigned cnt);
 

@@ -21,7 +21,7 @@
 #include "Ordering.hpp"
 
 namespace Inferences {
-  template<bool higherOrder> class ForwardGroundJoinability;
+  class ForwardGroundJoinability;
 }
 
 namespace Kernel {
@@ -62,7 +62,7 @@ public:
   /** After calling @b init, repeated calls to @b next results in all
    *  user-defined (non-null) data that has true corresponding ordering
    *  constraints, or in null when no further such data can be retrieved. */
-  void* next();
+  const void* next();
 
   /** Inserts a conjunctions of term ordering constraints and user-allocated data. */
   void insert(const Stack<TermOrderingConstraint>& cons, void* data);
@@ -98,7 +98,7 @@ protected:
    *  except the node takes care of its own lifecycle. */
   struct Branch {
     Branch() = default;
-    Branch(void* data, Branch alt);
+    Branch(const void* data, Branch alt);
     Branch(TermList lhs, TermList rhs);
     Branch(const Polynomial* p);
 
@@ -127,7 +127,7 @@ protected:
       T_POLY = 2u,
     } tag;
 
-    explicit Node(void* data, Branch alternative);
+    explicit Node(const void* data, Branch alternative);
     explicit Node(TermList lhs, TermList rhs);
     explicit Node(const Polynomial* p);
 
@@ -149,7 +149,7 @@ protected:
 
     // Tag specific data
     union {
-      void* data = nullptr;
+      const void* data = nullptr;
       TermList lhs;
       const Polynomial* poly;
     };
@@ -173,7 +173,6 @@ protected:
 
     auto asTuple() const { return std::make_tuple(constant, varCoeffPairs); }
 
-    IMPL_HASH_FROM_TUPLE(Polynomial);
     IMPL_COMPARISONS_FROM_TUPLE(Polynomial);
 
     int constant;
@@ -181,6 +180,17 @@ protected:
     // (positive first), and then by variable
     // e.g. X1 + 2 ⋅ X4 - 5 ⋅ X0 - X3
     Stack<VarCoeffPair> varCoeffPairs;
+  };
+
+  // hash a Polynomial by its constant and its variable-coefficient pairs
+  struct PolynomialHash {
+    static unsigned hash(Polynomial const& p)
+    { return TupleHash<FnvHash, StackHash<PairHash<FnvHash,FnvHash>>>::hash(p.asTuple()); }
+  };
+
+  struct PolynomialHash2 {
+    static unsigned hash(Polynomial const& p)
+    { return TupleHash<IdentityHash, LengthHash>::hash(p.asTuple()); }
   };
 
   friend std::ostream& operator<<(std::ostream& out, const Node::Tag& t);
@@ -195,7 +205,7 @@ protected:
   const SubstApplicator* _appl;
   bool _ground;
 
-  template<bool higherOrder> friend class Inferences::ForwardGroundJoinability;
+  friend class Inferences::ForwardGroundJoinability;
 
 public:
   template<class Iterator, typename ...Args>

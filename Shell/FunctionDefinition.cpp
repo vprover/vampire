@@ -17,7 +17,11 @@
 
 #include "Debug/Assertion.hpp"
 #include "Lib/Allocator.hpp"
+#include "Lib/ArrayMap.hpp"
+#include "Lib/DArray.hpp"
 #include "Lib/Environment.hpp"
+#include "Lib/Random.hpp"
+#include "Lib/Recycled.hpp"
 #include "Lib/ScopedLet.hpp"
 
 #include "Kernel/Clause.hpp"
@@ -66,9 +70,9 @@ struct FunctionDefinition::Def
 
   int fun;
   /** The lhs of the definition */
-  Term* lhs;
+  const Term* lhs;
   /** The rhs of the definition */
-  Term* rhs;
+  const Term* rhs;
 
   Mark mark;
   /** is the definition linear? */
@@ -97,7 +101,7 @@ struct FunctionDefinition::Def
    */
   bool* argOccurs;
 
-  Def(Term* l, Term* r, bool lin, bool str)
+  Def(const Term* l, const Term* r, bool lin, bool str)
     : fun(l->functor()),
       lhs(l),
       rhs(r),
@@ -182,8 +186,16 @@ bool FunctionDefinition::removeUnusedDefinitions(UnitList*& units, Problem* prb)
     }
   }
 
+  // under randomized preprocessing, each unused definition is with this probability
+  // kept in the problem instead of being removed (to be tuned)
+  constexpr double RPR_SKIP_PROB = 0.5; // unused usually don't matter than much (TPTP eval)
+  bool rpr = env.options->randomizedPreprocessing();
+
   while(toDo.isNonEmpty()) {
     Def* d=toDo.pop();
+    if(rpr && Random::getDouble(0.0,1.0) < RPR_SKIP_PROB) {
+      continue; // d->mark stays UNTOUCHED and the definition gets reinserted below
+    }
     d->mark=Def::REMOVED;
     ASS_EQ(d->defCl->length(), 1);
     ASS_EQ(occCounter[d->fun], 1);
@@ -204,8 +216,8 @@ bool FunctionDefinition::removeUnusedDefinitions(UnitList*& units, Problem* prb)
     if(d->mark==Def::REMOVED) {
       modified = true;
       if(prb) {
-	ASS_EQ(d->defCl->length(), 1);
-	prb->addEliminatedFunction(d->fun, (*d->defCl)[0]);
+        ASS_EQ(d->defCl->length(), 1);
+        prb->addEliminatedFunction(d->fun, (*d->defCl)[0]);
       }
     }
     else {
@@ -227,7 +239,7 @@ void FunctionDefinition::removeAllDefinitions(Problem& prb)
 
 void FunctionDefinition::reverse(Def* def){
   ASS(def->twoConstDef);
-  Term* temp = def->lhs;
+  auto temp = def->lhs;
   IGNORE_MAYBE_UNINITIALIZED(
   def->lhs = def->rhs;
   )
@@ -241,11 +253,20 @@ void FunctionDefinition::reverse(Def* def){
  */
 bool FunctionDefinition::removeAllDefinitions(UnitList*& units)
 {
+  // under randomized preprocessing, each discovered definition is with this probability
+  // ignored, i.e. kept in the problem as a plain clause and never unfolded (to be tuned)
+  constexpr double RPR_SKIP_PROB = 0.2; // TPTP eval was much more sensitive to these
+  bool rpr = env.options->randomizedPreprocessing();
+
   UnitList::DelIterator scanIterator(units);
   while(scanIterator.hasNext()) {
     Clause* cl=static_cast<Clause*>(scanIterator.next());
     ASS(cl->isClause());
     Def* d=isFunctionDefinition(cl);
+    if(d && rpr && Random::getDouble(0.0,1.0) < RPR_SKIP_PROB) {
+      delete d;
+      d = 0;
+    }
     if(d) {
       d->defCl=cl;
       bool inserted = false;
@@ -324,7 +345,7 @@ bool FunctionDefinition::removeAllDefinitions(UnitList*& units)
 //    cout<<" unfolded into "<<(*(*d->defCl)[0])<<endl;
 
     //update d->rhs with the right hand side of the equality
-    Literal* defEq=(*d->defCl)[0];
+    auto defEq=(*d->defCl)[0];
     if( defEq->nthArgument(0)->term()==d->lhs ) {
       d->rhs=defEq->nthArgument(1)->term();
     } else {
@@ -372,7 +393,7 @@ void FunctionDefinition::checkDefinitions(Def* def0)
   //Definition whose lhs is the current-level term (or zero if none).
   static Stack<Def*> defArgStack(4);
   //Current-level term.
-  static Stack<Term*> termArgStack(4);
+  static Stack<const Term*> termArgStack(4);
 
   //loop invariant: the four above stacks contain the same number of elements
   for(;;) {
@@ -390,7 +411,7 @@ void FunctionDefinition::checkDefinitions(Def* def0)
       }
     } else if(t.isTerm() && !t.term()->isSort()) {
       //the sort check above is defensive programming
-      Term* trm=t.term();
+      const Term* trm=t.term();
       Def* checkedDef=0;
     toplevel_def:
       if(!_defs.find(trm->functor(), d) || d->mark==Def::BLOCKED) {
@@ -426,7 +447,7 @@ void FunctionDefinition::checkDefinitions(Def* def0)
         } else {
           ASS_EQ(d->mark, Def::SAFE);
         }
-      }      
+      }
     }
     if(stack.isEmpty()) {
       break;
@@ -436,7 +457,7 @@ void FunctionDefinition::checkDefinitions(Def* def0)
       Def* argDef=defArgStack.top();
       if(argDef) {
         ASS_EQ(argDef->mark,Def::SAFE);
-        Term* parentTerm=termArgStack.top();
+        auto parentTerm=termArgStack.top();
         while(ts->isNonEmpty() && !argDef->argOccurs[parentTerm->getArgumentIndex(ts)]) {
           ts=ts->next();
         }
@@ -470,26 +491,26 @@ void FunctionDefinition::assignArgOccursData(Def* updDef)
 	    "FunctionDefinition::Def::argOccurs"));
   std::memset(updDef->argOccurs, 0, updDef->lhs->arity() * sizeof(bool));
 
-  static DHMap<unsigned, unsigned, IdentityHash, DefaultHash> var2argIndex;
+  static DHMap<unsigned, unsigned, IdentityHash, FnvHash> var2argIndex;
   var2argIndex.reset();
   int argIndex=0;
-  for (TermList* ts = updDef->lhs->args(); ts->isNonEmpty(); ts=ts->next()) {
+  for (auto ts = updDef->lhs->args(); ts->isNonEmpty(); ts=ts->next()) {
     int w = ts->var();
     var2argIndex.insert(w, argIndex);
     argIndex++;
   }
 
   TermList t=TermList(updDef->rhs);
-  static Stack<TermList*> stack(4);
+  static Stack<const TermList*> stack(4);
   static Stack<Def*> defArgStack(4);
-  static Stack<Term*> termArgStack(4);
+  static Stack<const Term*> termArgStack(4);
   for(;;) {
     Def* d;
     if(t.isEmpty()) {
       defArgStack.pop();
       termArgStack.pop();
     } else if(t.isTerm()) {
-      Term* trm=t.term();
+      auto trm=t.term();
       if(trm->arity()) {
         if(trm->isSort() || !_defs.find(trm->functor(), d) || d->mark==Def::BLOCKED) {
           d=0;
@@ -506,11 +527,11 @@ void FunctionDefinition::assignArgOccursData(Def* updDef)
     if(stack.isEmpty()) {
       break;
     }
-    TermList* ts=stack.pop();
+    auto ts=stack.pop();
     if(!ts->isEmpty()) {
       Def* argDef=defArgStack.top();
       if(argDef) {
-        Term* parentTerm=termArgStack.top();
+        auto parentTerm=termArgStack.top();
         while(ts->isNonEmpty() && !argDef->argOccurs[parentTerm->getArgumentIndex(ts)]) {
           ts=ts->next();
         }
@@ -528,10 +549,10 @@ void FunctionDefinition::assignArgOccursData(Def* updDef)
 
 
 typedef pair<unsigned,unsigned> BindingSpec;
-typedef DHMap<BindingSpec, TermList> BindingMap;
-typedef DHMap<BindingSpec, bool> UnfoldedSet;
+typedef DHMap<BindingSpec, TermList, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> BindingMap;
+typedef DHMap<BindingSpec, bool, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> UnfoldedSet;
 
-Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
+const Term* FunctionDefinition::applyDefinitions(const Literal* lit, Stack<Def*>* usedDefs)
 {
   //cout << "applying definitions to " + lit->toString() << endl;
 
@@ -545,8 +566,8 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
   Stack<unsigned> defIndexes;
   //Terms that to be unfolded. When zero element appears on the
   //stack, a task from @b tasks stack should be finished.
-  Stack<TermList*> toDo;
-  Stack<Term*> terms;
+  Stack<const TermList*> toDo;
+  Stack<const Term*> terms;
   Stack<bool> modified;
   Stack<TermList> args;
 
@@ -564,7 +585,7 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
   toDo.push(lit->args());
 
   for(;;) {
-    TermList* tt=toDo.pop();
+    auto tt=toDo.pop();
     if(!tt) {
       BindingSpec spec=bindingsBeingUnfolded.pop();
       bindings.set(spec, args.top());
@@ -579,7 +600,7 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
         break;
       }
       defIndexes.pop();
-      Term* orig=terms.pop();
+      auto orig=terms.pop();
       if(!modified.pop()) {
         args.truncate(args.length() - orig->arity());
         args.push(TermList(orig));
@@ -588,11 +609,11 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
       //here we assume, that stack is an array with
       //second topmost element at &top()-1, third at
       //&top()-2, etc...
-      TermList* argLst=&args.top() - (orig->arity()-1);
+      TermList* argLst = args.end() - orig->arity();
 
-      Term* newTrm;
+      const Term* newTrm;
       if(orig->isSort()){
-        newTrm=AtomicSort::create(static_cast<AtomicSort*>(orig), argLst);
+        newTrm=AtomicSort::create(static_cast<const AtomicSort*>(orig), argLst);
       } else {
         newTrm=Term::create(orig,argLst);
       }
@@ -606,7 +627,7 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
 
     TermList tl=*tt;
     unsigned defIndex=defIndexes.top();
-    Term* t;
+    const Term* t;
 
     if(tl.isVar()) {
       ASS(tl.isOrdinaryVar());
@@ -637,7 +658,10 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
 
     Def* d;
     //sorts can never contain definitions
-    if(!t->isSort() && !defIndex && _defs.find(t->functor(), d) && d->mark!=Def::BLOCKED) {
+    if(!t->isSort() && !defIndex && _defs.find(t->functor(), d) && d->mark!=Def::BLOCKED
+      // safeguard for HOL to avoid unsound variable capture inside lambdas
+      && (!env.higherOrder() || iterTraits(anyArgIter(t)).all([](TermList t) { return !t.containsLooseDBIndex(); })))
+    {
       ASS_EQ(d->mark, Def::UNFOLDED);
       usedDefs->push(d);
       if (env.options->showPreprocessing()) {
@@ -647,8 +671,8 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
       defIndex=nextDefIndex++;
 
       //bind arguments of definition lhs
-      TermList* dargs=d->lhs->args();
-      TermList* targs=t->args();
+      auto dargs=d->lhs->args();
+      auto targs=t->args();
       while(dargs->isNonEmpty()) {
         ASS(targs->isNonEmpty());
         ALWAYS(bindings.insert(make_pair(defIndex, dargs->var()), *targs));
@@ -677,8 +701,8 @@ Term* FunctionDefinition::applyDefinitions(Literal* lit, Stack<Def*>* usedDefs)
   //here we assume, that stack is an array with
   //second topmost element as &top()-1, third at
   //&top()-2, etc...
-  TermList* argLst=&args.top() - (lit->arity()-1);
-  return Literal::create(static_cast<Literal*>(lit),argLst);
+  TermList* argLst = args.end() - lit->arity();
+  return Literal::create(static_cast<const Literal*>(lit),argLst);
 }
 
 
@@ -687,13 +711,13 @@ Clause* FunctionDefinition::applyDefinitions(Clause* cl)
   unsigned clen=cl->length();
 
   static Stack<Def*> usedDefs(8);
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
   ASS(usedDefs.isEmpty());
 
   bool modified=false;
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
-    Literal* rlit=static_cast<Literal*>(applyDefinitions(lit, &usedDefs));
+    auto lit=(*cl)[i];
+    auto rlit=static_cast<const Literal*>(applyDefinitions(lit, &usedDefs));
     resLits->push(rlit);
     modified|= rlit!=lit;
   }
@@ -703,7 +727,7 @@ Clause* FunctionDefinition::applyDefinitions(Clause* cl)
   }
 
   UnitList* premises=0;
-  std::vector<Term *> extra;
+  std::vector<const Term *> extra;
   while(usedDefs.isNonEmpty()) {
     Def *def = usedDefs.pop();
     Clause* defCl=def->defCl;
@@ -741,7 +765,7 @@ FunctionDefinition::~FunctionDefinition ()
 FunctionDefinition::Def*
 FunctionDefinition::isFunctionDefinition (Unit& unit)
 {
-  if(unit.derivedFromGoal() && env.options->ignoreConjectureInPreprocessing()){
+  if(unit.goalAffinity() >= GoalAffinity::CONJECTURE && env.options->ignoreConjectureInPreprocessing()){
     return 0;
   }
 
@@ -772,7 +796,7 @@ FunctionDefinition::isFunctionDefinition (Clause* clause)
  * return the Def structure representing information about the definition.
  */
 FunctionDefinition::Def*
-FunctionDefinition::isFunctionDefinition (Literal* lit)
+FunctionDefinition::isFunctionDefinition (const Literal* lit)
 {
   if (! lit->isPositive() ||
       ! lit->isEquality() ||
@@ -781,16 +805,16 @@ FunctionDefinition::isFunctionDefinition (Literal* lit)
   }
 
   // the atom is an equality
-  TermList* args = lit->args();
+  auto args = lit->args();
   if (args->isVar()) {
     return 0;
   }
-  Term* l = args->term();
+  auto l = args->term();
   args = args->next();
   if (args->isVar()) {
     return 0;
   }
-  Term* r = args->term();
+  auto r = args->term();
   Def* def = defines(l,r);
   if (def) {
     return def;
@@ -818,7 +842,7 @@ FunctionDefinition::isFunctionDefinition (Literal* lit)
   *   and check for equality added
   */
 FunctionDefinition::Def*
-FunctionDefinition::defines (Term* lhs, Term* rhs)
+FunctionDefinition::defines (const Term* lhs, const Term* rhs)
 {
   if(!lhs->shared() || !rhs->shared()) {
     return 0;
@@ -834,59 +858,88 @@ FunctionDefinition::defines (Term* lhs, Term* rhs)
     return 0;
   }
 
-  if (occurs(f,*rhs)) {
-    return 0;
+  // A necessary condition for lhs to be a definition head, checked before occurs()
+  // below because that one is a full walk of rhs while this looks only at lhs's own
+  // arguments. Note lhs->args() leads with the type arguments, which are sorts rather
+  // than variables, so a polymorphic or higher-order application dies on the first one.
+  // Vacuous when lhs->arity()==0, which is what lets it sit above the arity-0 block.
+  // While here, note the largest variable number, which bounds the map used below.
+  unsigned varBound = 0;
+  for (const TermList* ts = lhs->args(); ts->isNonEmpty(); ts=ts->next()) {
+    if (! ts->isVar()) {
+      return 0;
+    }
+    if (ts->var() >= varBound) {
+      varBound = ts->var() + 1;
+    }
   }
+
+  // An arity-0 lhs passes the loop above vacuously, so for a constant these are the first
+  // real tests -- and each is O(1) where occurs() below is a full walk of rhs. None of them
+  // depends on what occurs() would answer, so they belong above it. (Only the Def returned
+  // at the end of the block has to stay below: that is what occurs() actually guards, by
+  // ruling out f = t[f], which the rhs->functor() test catches only at the top of rhs.)
+  bool isArrowSort = false;
   if (!lhs->arity()) {
     if(env.signature->isFoolConstantSymbol(true , f) ||
        env.signature->isFoolConstantSymbol(false, f)){
       return 0;
     }
     //Higher-order often contains definitions of the form f = ^x^y...
-    auto isArrowSort = SortHelper::getResultSort(lhs).isArrowSort();
+    isArrowSort = SortHelper::getResultSort(lhs).isArrowSort();
     if (rhs->arity() && !isArrowSort) { // c = f(...)
       return 0;
     }
     if (rhs->functor() == f) {
       return 0;
     }
-    if(!isArrowSort){
-      return new Def(lhs,rhs,true,true);
-    }
+  }
+
+  if (occurs(f,*rhs)) {
+    return 0;
+  }
+  if (!lhs->arity() && !isArrowSort) {
+    return new Def(lhs,rhs,true,true);
   }
 
   int vars = 0; // counter of variables occurring in the lhs
 
-  // First, iterate subterms in lhs and check that all of them are variables
-  // and each of them occurs exactly once. counter will contain variables
-  // occurring in lhs
-  ZIArray<unsigned> counter;
+  // counter records, for each variable of lhs, whether rhs has met it yet: 1 = not yet,
+  // 2 = met once, and a second sighting means the definition is not linear. Keyed by
+  // variable number and bounded by varBound above, so a rhs variable at or past that bound
+  // cannot be one of lhs's and is rejected on the spot. Recycled because defines() is
+  // called twice per equational literal of every unit: the array is taken from a pool and
+  // reset in O(1) by a timestamp, rather than allocated and zeroed afresh each time.
+  Recycled<ArrayMap<unsigned>> counter;
+  counter->ensure(varBound);
+  counter->reset();
+
+  // Check that each of lhs's arguments occurs exactly once; that they are all variables
+  // is already known from the loop above.
   for (const TermList* ts = lhs->args(); ts->isNonEmpty(); ts=ts->next()) {
-    if (! ts->isVar()) {
+    ASS(ts->isVar());
+    unsigned w = ts->var();
+    if (counter->find(w)) { // more than one occurrence
       return 0;
     }
-    int w = ts->var();
-    if (counter[w]++) { // more than one occurrence
-      return 0;
-    }
+    counter->insert(w, 1);
     vars++;
   }
 
   bool linear = true;
   // now check that rhs contains only variables in the counter
-  // Iterate over variables in rhs and check that they
-  // are counted as 1 or 2.
-  // found will be increased by the number of different variables
-  // marked 1.
   TermVarIterator vs(rhs->args());
   while (vs.hasNext()) {
-    int v = vs.next();
-    switch (counter.get(v)) {
+    unsigned v = vs.next();
+    if (v >= varBound) { // cannot be one of lhs's variables
+      return 0;
+    }
+    switch (counter->get(v, 0u)) {
     case 0: // v does not occur in lhs
       return 0;
 
     case 1: // v occurs in lhs, it is first occurrence in rhs
-      counter[v]++;
+      counter->set(v, 2);
       vars--;
       break;
 
@@ -901,7 +954,7 @@ FunctionDefinition::defines (Term* lhs, Term* rhs)
   if(!lhs->arity() && !rhs->arity()){
     res->twoConstDef = true;
   }
-  
+
   return res;
 } // FunctionDefinition::defines
 
@@ -911,7 +964,7 @@ FunctionDefinition::defines (Term* lhs, Term* rhs)
  * @since 28/09/2002 Manchester, changed to use numeric terms
  * @since 06/01/2004 Manchester, changed to use iterator
  */
-bool FunctionDefinition::occurs (unsigned f, Term& t)
+bool FunctionDefinition::occurs (unsigned f, const Term& t)
 {
   TermFunIterator funs(&t);
   while (funs.hasNext()) {
@@ -957,7 +1010,7 @@ void FunctionDefinition::deleteDef (Def* def)
 void FunctionDefinitionExtra::output(std::ostream &out) const {
   bool first = true;
   out << "inlined=[";
-  for(Term *t : lhs) {
+  for(auto t : lhs) {
     if(!first)
       out << ",";
     first = false;

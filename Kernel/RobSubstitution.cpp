@@ -40,6 +40,9 @@ std::ostream& operator<<(std::ostream& out, TermSpec const& self)
 TermList TermSpec::toTerm(RobSubstitution& s) const
 { return s.apply(this->term, this->index); }
 
+TermList TermSpec::toGluedTerm(RobSubstitution& s) const
+{ return s.applyGlue(this->term, this->index); }
+
 /**
  * Unify @b t1 and @b t2, and return true iff it was successful.
  */
@@ -51,7 +54,7 @@ bool RobSubstitution::unify(TermList t1,int index1, TermList t2, int index2)
  *
  * @b t1 and @b t2 can be either terms or literals.
  */
-bool RobSubstitution::unifyArgs(Term* t1,int index1, Term* t2, int index2)
+bool RobSubstitution::unifyArgs(const Term* t1,int index1, const Term* t2, int index2)
 {
   ASS_EQ(t1->functor(),t2->functor());
   return unify(TermSpec(TermList(t1),index1), TermSpec(TermList(t2),index2));
@@ -67,8 +70,8 @@ bool RobSubstitution::match(TermList base,int baseIndex,
  *
  * @b t1 and @b t2 can be either terms or literals.
  */
-bool RobSubstitution::matchArgs(Term* base,int baseIndex,
-	Term* instance, int instanceIndex)
+bool RobSubstitution::matchArgs(const Term* base,int baseIndex,
+	const Term* instance, int instanceIndex)
 {
   ASS_EQ(base->functor(),instance->functor());
 
@@ -234,7 +237,7 @@ void RobSubstitution::bindVar(const VarSpec& var, const VarSpec& to)
 bool RobSubstitution::occurs(VarSpec const& toFind, TermSpec const& ts) 
 {
 
-   Recycled<DHSet<TermSpec>> encountered;
+   Recycled<DHSet<TermSpec, TermSpecHash, TermSpecHash2>> encountered;
    Recycled<Stack<TermSpec>> todo;
    todo->push(std::move(ts));
 
@@ -278,7 +281,7 @@ bool RobSubstitution::unify(TermSpec s, TermSpec t)
 
   // Save encountered unification pairs to avoid
   // recomputing their unification
-  static DHSet<pair<TermSpec, TermSpec>> encountered_;
+  static DHSet<pair<TermSpec, TermSpec>, PairHash<TermSpecHash,TermSpecHash>, PairHash<TermSpecHash2,TermSpecHash2>> encountered_;
   auto encountered = &encountered_;
   encountered->reset();
   
@@ -292,8 +295,7 @@ bool RobSubstitution::unify(TermSpec s, TermSpec t)
       if (pair.first.isVar() && isUnbound(pair.first.varSpec()) &&
           pair.second.isVar() && isUnbound(pair.second.varSpec())) {
         toDo.push(std::move(pair));
-      } else if (!encountered->find(pair)) {
-        encountered->insert(pair);
+      } else if (encountered->insert(pair)) {
         toDo.push(std::move(pair));
       }
   };
@@ -313,15 +315,22 @@ bool RobSubstitution::unify(TermSpec s, TermSpec t)
     // Deal with the case where eithe rare variables
     // Do an occurs-check and note that the variable 
     // cannot be currently bound as we already dereferenced
-    } else if(dt1.isVar() && !occurs(dt1.varSpec(), dt2)) {
+    // Inside a lambda body, an ordinary variable must not be bound to a term with a loose
+    // de Bruijn index: it stands for a term outside the binder (the rule code-tree matching
+    // applies in CodeTree::Matcher::doAssignVar). Special variables of the substitution trees
+    // stand for subterm positions, so they may; a special variable's binding can still bring a
+    // loose index into an ordinary variable's binding later, which is why retrieval post-filters
+    // with RetrievalAlgorithms::keepsDBIndicesBound (getUnifications always, getUwa under -uwa off).
+    } else if(dt1.isVar() && (dt1.term.isSpecialVar() || !dt2.term.containsLooseDBIndex()) && !occurs(dt1.varSpec(), dt2)) {
       bind(dt1.varSpec(), dt2);
 
-    } else if(dt2.isVar() && !occurs(dt2.varSpec(), dt1)) {
+    } else if(dt2.isVar() && (dt2.term.isSpecialVar() || !dt1.term.containsLooseDBIndex()) && !occurs(dt2.varSpec(), dt1)) {
       bind(dt2.varSpec(), dt1);
 
-    // TODO remove check for lambda term once HOL unification is properly done
-    } else if(dt1.isTerm() && dt2.isTerm() 
-           && dt1.functor() == dt2.functor() && !dt1.term.isLambdaTerm()) {
+    // decomposing lambdas (into their sorts and body) is first-order unification of the
+    // bodies; the loose-index check above keeps it sound
+    } else if(dt1.isTerm() && dt2.isTerm()
+           && dt1.functor() == dt2.functor()) {
 
       for (auto c : dt1.allArgs().zip(dt2.allArgs())) {
         pushTodo(make_pair(std::move(c.first), std::move(c.second)));
@@ -350,7 +359,7 @@ bool RobSubstitution::unify(TermSpec s, TermSpec t)
     localBD.drop();
   }
 
-  DEBUG_UNIFY(0, *this)
+  DEBUG_UNIFY(0, *this, " (", mismatch ? "fail" : "success", ")");
   return !mismatch;
 }
 
@@ -373,13 +382,13 @@ bool RobSubstitution::match(TermSpec base, TermSpec instance)
   BacktrackData localBD;
   bdRecord(localBD);
 
-  static Stack<TermList*> subterms(64);
+  static Stack<const TermList*> subterms(64);
   ASS(subterms.isEmpty());
 
   auto obase     = base;
   auto oinstance = instance;
-  TermList* bt=&obase.term;
-  TermList* it=&oinstance.term;
+  const TermList* bt=&obase.term;
+  const TermList* it=&oinstance.term;
 
   TermSpec binding1;
   TermSpec binding2;
@@ -389,8 +398,8 @@ bool RobSubstitution::match(TermSpec base, TermSpec instance)
     TermSpec its(*it,instance.index);
 
     if (!bts.sameTermContent(its) && TermList::sameTopFunctor(bts.term,its.term)) {
-      Term* s = bts.term.term();
-      Term* t = its.term.term();
+      auto s = bts.term.term();
+      auto t = its.term.term();
       ASS(s->arity() > 0);
 
       bt = s->args();
@@ -470,7 +479,7 @@ bool RobSubstitution::match(TermSpec base, TermSpec instance)
 }
 
 
-Stack<Literal*> RobSubstitution::apply(Stack<Literal*> cl, int index) const
+LiteralStack RobSubstitution::apply(LiteralStack cl, int index) const
 {
   for (unsigned i = 0; i < cl.size(); i++) {
     cl[i] = apply(cl[i], index);
@@ -478,7 +487,7 @@ Stack<Literal*> RobSubstitution::apply(Stack<Literal*> cl, int index) const
   return cl;
 }
 
-Literal* RobSubstitution::apply(Literal* lit, int index) const
+const Literal* RobSubstitution::apply(const Literal* lit, int index) const
 {
   static DArray<TermList> ts(32);
 
@@ -489,7 +498,7 @@ Literal* RobSubstitution::apply(Literal* lit, int index) const
   int arity = lit->arity();
   ts.ensure(arity);
   int i = 0;
-  for (TermList* args = lit->args(); ! args->isEmpty(); args = args->next()) {
+  for (auto args = lit->args(); ! args->isEmpty(); args = args->next()) {
     ts[i++]=apply(*args,index);
   }
   if(lit->isTwoVarEquality()){
@@ -521,6 +530,28 @@ TermList RobSubstitution::apply(TermList trm, int index) const
     .apply(AutoDerefTermSpec(TermSpec(trm, index), this));
 }
 
+TermList RobSubstitution::applyGlue(TermList trm, int index)
+{
+  return BottomUpEvaluation<AutoDerefTermSpec, TermList>()
+    .function([&](auto const& orig, TermList* args) -> TermList {
+        if (orig.term.isVar()) {
+          // TODO: find out if this is reasonable to assert, probably not
+          // ASS(!orig.term.varSpec().special());
+          auto vs = introGlueVar(orig.term.varSpec());
+          ASS_EQ(vs.index, GLUE_INDEX);
+          return vs.varAsTermlist();
+        }
+        return TermList(orig.term.isSort() ? AtomicSort::create(orig.term.functor(), orig.term.nAllArgs(), args)
+                                           : Term::create(orig.term.functor(), orig.term.nAllArgs(), args));
+    })
+    .evNonRec([](auto& t) { return someIf(t.term.definitelyGround(), 
+                                          [&]() { return t.term.term; }); })
+    // TODO this caused some issues in backtracking
+    // .memo<decltype(_applyMemo)&>(_applyMemo)
+    .context(AutoDerefTermSpec::Context { .subs = this, })
+    .apply(AutoDerefTermSpec(TermSpec(trm, index), this));
+}
+
 TermList RobSubstitution::apply(TermSpec t) 
 { return t.toTerm(*this); }
 
@@ -541,7 +572,7 @@ size_t RobSubstitution::getApplicationResultWeight(TermList trm, int index) cons
     ;
 }
 
-size_t RobSubstitution::getApplicationResultWeight(Literal* lit, int index) const
+size_t RobSubstitution::getApplicationResultWeight(const Literal* lit, int index) const
 {
   static DArray<TermList> ts(32);
 
@@ -550,7 +581,7 @@ size_t RobSubstitution::getApplicationResultWeight(Literal* lit, int index) cons
   }
 
   size_t res = 1; //the predicate symbol weight
-  for (TermList* args = lit->args(); ! args->isEmpty(); args = args->next()) {
+  for (auto args = lit->args(); ! args->isEmpty(); args = args->next()) {
     size_t argWeight = getApplicationResultWeight(*args,index);
     res += argWeight;
   }
@@ -564,8 +595,8 @@ size_t RobSubstitution::getApplicationResultWeight(Literal* lit, int index) cons
  * For guides on use of the iterator, see the documentation of
  * RobSubstitution::AssocIterator.
  */
-SubstIterator RobSubstitution::matches(Literal* base, int baseIndex,
-	Literal* instance, int instanceIndex, bool complementary)
+SubstIterator RobSubstitution::matches(const Literal* base, int baseIndex,
+	const Literal* instance, int instanceIndex, bool complementary)
 {
   return getAssocIterator<MatchingFn>(this, base, baseIndex,
 	  instance, instanceIndex, complementary);
@@ -577,8 +608,8 @@ SubstIterator RobSubstitution::matches(Literal* base, int baseIndex,
  * For guides on use of the iterator, see the documentation of
  * RobSubstitution::AssocIterator.
  */
-SubstIterator RobSubstitution::unifiers(Literal* l1, int l1Index,
-	Literal* l2, int l2Index, bool complementary)
+SubstIterator RobSubstitution::unifiers(const Literal* l1, int l1Index,
+	const Literal* l2, int l2Index, bool complementary)
 {
   return getAssocIterator<UnificationFn>(this, l1, l1Index,
 	  l2, l2Index, complementary);
@@ -586,7 +617,7 @@ SubstIterator RobSubstitution::unifiers(Literal* l1, int l1Index,
 
 template<class Fn>
 SubstIterator RobSubstitution::getAssocIterator(RobSubstitution* subst,
-	  Literal* l1, int l1Index, Literal* l2, int l2Index, bool complementary)
+	  const Literal* l1, int l1Index, const Literal* l2, int l2Index, bool complementary)
 {
   if( !Literal::headersMatch(l1,l2,complementary) ) {
     return SubstIterator::getEmpty();
@@ -604,7 +635,7 @@ SubstIterator RobSubstitution::getAssocIterator(RobSubstitution* subst,
 template<class Fn>
 struct RobSubstitution::AssocContext
 {
-  AssocContext(Literal* l1, int l1Index, Literal* l2, int l2Index)
+  AssocContext(const Literal* l1, int l1Index, const Literal* l2, int l2Index)
   : _l1(l1), _l1i(l1Index), _l2(l2), _l2i(l2Index) { ASS(!l1->isEquality()); ASS(!l2->isEquality()); } // only used for non-commutative, i.e. also non-equality, literals
   bool enter(RobSubstitution* subst)
   {
@@ -622,9 +653,9 @@ struct RobSubstitution::AssocContext
     _bdata.backtrack();
   }
 private:
-  Literal* _l1;
+  const Literal* _l1;
   int _l1i;
-  Literal* _l2;
+  const Literal* _l2;
   int _l2i;
   BacktrackData _bdata;
 };
@@ -664,7 +695,7 @@ private:
 template<class Fn>
 class RobSubstitution::AssocIterator: public IteratorCore<RobSubstitution*> {
 public:
-  AssocIterator(RobSubstitution* subst, Literal* l1, int l1Index, Literal* l2,
+  AssocIterator(RobSubstitution* subst, const Literal* l1, int l1Index, const Literal* l2,
       int l2Index) :
       _subst(subst), _l1(l1), _l1i(l1Index), _l2(l2), _l2i(l2Index),
       _state(FIRST), _used(true) {
@@ -757,9 +788,9 @@ private:
   };
 
   RobSubstitution* _subst;
-  Literal* _l1;
+  const Literal* _l1;
   int _l1i;
-  Literal* _l2;
+  const Literal* _l2;
   int _l2i;
   BacktrackData _bdataMain;
   BacktrackData _bdataEqAssoc;
@@ -774,8 +805,8 @@ private:
 };
 
 struct RobSubstitution::MatchingFn {
-  static bool associateEqualitySorts(RobSubstitution* subst, Literal* l1, int l1Index,
-      Literal* l2, int l2Index) {
+  static bool associateEqualitySorts(RobSubstitution* subst, const Literal* l1, int l1Index,
+      const Literal* l2, int l2Index) {
     /* Only in the case l1 is of the form X = Y ad l2 is of the form 
        t1 = t2 can the literals be matched without their sorts being matched */
     if(l1->isTwoVarEquality()){
@@ -786,8 +817,8 @@ struct RobSubstitution::MatchingFn {
     }
     return true;
   }
-  static bool associate(RobSubstitution* subst, Literal* l1, int l1Index,
-	  Literal* l2, int l2Index)
+  static bool associate(RobSubstitution* subst, const Literal* l1, int l1Index,
+	  const Literal* l2, int l2Index)
   { return subst->matchArgs(l1,l1Index,l2,l2Index); }
 
   static bool associate(RobSubstitution* subst, TermList t1, int t1Index,
@@ -797,8 +828,8 @@ struct RobSubstitution::MatchingFn {
 
 struct RobSubstitution::UnificationFn {
 
-  static bool associateEqualitySorts(RobSubstitution* subst, Literal* l1, int l1Index,
-      Literal* l2, int l2Index) {
+  static bool associateEqualitySorts(RobSubstitution* subst, const Literal* l1, int l1Index,
+      const Literal* l2, int l2Index) {
     if(l1->isEquality()) {
       ASS(l2->isEquality());
       TermList s1 = SortHelper::getEqualityArgumentSort(l1);
@@ -808,8 +839,8 @@ struct RobSubstitution::UnificationFn {
     return true;
   }
 
-  static bool associate(RobSubstitution* subst, Literal* l1, int l1Index,
-	  Literal* l2, int l2Index)
+  static bool associate(RobSubstitution* subst, const Literal* l1, int l1Index,
+	  const Literal* l2, int l2Index)
   { return subst->unifyArgs(l1,l1Index,l2,l2Index); }
 
   static bool associate(RobSubstitution* subst, TermList t1, int t1Index,

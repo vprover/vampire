@@ -122,7 +122,7 @@ public:
   }
 
   InfType getType() const override { return PROP_INF; }
-  SATClauseList* getPremises() const { return const_cast<SATClauseList*>(_premises); }
+  const SATClauseList* getPremises() const { return _premises; }
   void setPremises(SATClauseList* prems) { _premises = prems; }
 private:
   SATClauseList* _premises;
@@ -158,7 +158,7 @@ template<typename Receiver>
 void SATInference::visitFOConversions(SATClause* cl, Receiver receive)
 {
   static Stack<SATClause*> toDo;
-  static DHSet<SATClause*> seen;
+  static DHSet<SATClause*, FnvHash, PtrIdentityHash> seen;
   toDo.reset();
   seen.reset();
 

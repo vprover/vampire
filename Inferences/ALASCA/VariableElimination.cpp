@@ -141,7 +141,7 @@ class PartitionIter {
   Option<std::vector<bool>> _partition;
   bool _finished;
 public:
-  DECL_ELEMENT_TYPE(PartitionIter&);
+  using ElementType = PartitionIter&;
   PartitionIter(Stack<A> orig) : _orig(std::move(orig)), _partition(), _finished(false) {}
   bool hasNext() { return !_finished; }
   PartitionIter& next() { 
@@ -200,12 +200,7 @@ ClauseIterator VariableElimination::applyRule(Clause* premise, FoundVariable<Num
 
   auto Csize = premise->size() - Ksize - I.size() - J.size() - L.size();
 
-  auto withoutX = [x](auto foundVarInLiteral) 
-    { return foundVarInLiteral.literal.term().iterSummands()
-                              .filter([&](auto monom) { return monom.factors != x; }); };
-
-
-  Stack<Literal*> common(Csize + I.size() * J.size() + I.size() * L.size() + J.size() * L.size());
+  LiteralStack common(Csize + I.size() * J.size() + I.size() * L.size() + J.size() * L.size());
 
   { /* adding C */
 
@@ -297,8 +292,7 @@ ClauseIterator VariableElimination::applyRule(Clause* premise, FoundVariable<Num
       .map([common = std::move(common), 
             I = std::move(I), 
             J = std::move(J), 
-            L = std::move(L), 
-            withoutX, 
+            L = std::move(L),
             premise, 
             Ksize,
             sum, minus, b](auto& par) {
@@ -309,7 +303,7 @@ ClauseIterator VariableElimination::applyRule(Clause* premise, FoundVariable<Num
         auto Kpsize = par.partitionSize(0);
         auto Kmsize = Ksize - Kpsize;
 
-        Stack<Literal*> concl(common.size() + I.size() * Kpsize + + J.size() * Kmsize);
+        LiteralStack concl(common.size() + I.size() * Kpsize + + J.size() * Kmsize);
         concl.loadFromIterator(common.iterFifo());
 
         // adding {  bi - bk  >= 0 |   i ∈ I,   k ∈ Km }

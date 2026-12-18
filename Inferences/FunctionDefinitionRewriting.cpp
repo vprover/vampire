@@ -21,7 +21,6 @@
 #include "Kernel/Inference.hpp"
 #include "Kernel/Ordering.hpp"
 #include "Kernel/Term.hpp"
-#include "Kernel/SubstHelper.hpp"
 #include "Kernel/TermIterators.hpp"
 
 #include "Saturation/SaturationAlgorithm.hpp"
@@ -35,19 +34,9 @@ using namespace Lib;
 using namespace Kernel;
 using namespace Saturation;
 
-namespace {
-struct Applicator : SubstApplicator {
-  Applicator(ResultSubstitution* subst) : subst(subst) {}
-  TermList operator()(unsigned v) const override {
-    return subst->applyToBoundResult(v);
-  }
-  ResultSubstitution* subst;
-};
-}
-
 Clause* performRewriting(
-    Clause *rwClause, Literal *rwLit, TermList rwTerm, Clause *eqClause,
-    Literal *eqLit, TermList eqLHS, ResultSubstitutionSP subst,
+    Clause *rwClause, const Literal *rwLit, TermList rwTerm, Clause *eqClause,
+    const Literal *eqLit, TermList eqLHS, const GenSubstitution<TermLiteralClause>* subst,
     const DemodulationHelper* helper, bool& isEqTautology, Inference&& inf)
 {
   ASS(!eqLHS.isVar());
@@ -55,26 +44,23 @@ Clause* performRewriting(
   TermList tgtTerm = EqHelper::getOtherEqualitySide(eqLit, eqLHS);
 
   // This should be the case for code trees
-  ASS(subst->isIdentityOnQueryWhenResultBound());
-  TermList tgtTermS = subst->applyToBoundResult(tgtTerm);
+  TermList tgtTermS = subst->apply(tgtTerm);
 
-  Applicator appl(subst.ptr());
-
-  if (helper && !helper->isPremiseRedundant(rwClause,rwLit,rwTerm,tgtTermS,eqLHS,&appl)) {
+  if (helper && !helper->isPremiseRedundant(rwClause,rwLit,rwTerm,tgtTermS,eqClause,eqLHS,subst)) {
     return 0;
   }
 
-  Literal *tgtLitS = EqHelper::replace(rwLit, rwTerm, tgtTermS);
+  auto tgtLitS = EqHelper::replace(rwLit, rwTerm, tgtTermS);
   if (EqHelper::isEqTautology(tgtLitS)) {
     isEqTautology = true;
     return 0;
   }
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   resLits->push(tgtLitS);
 
-  for (Literal *curr : rwClause->iterLits()) {
+  for (auto curr : rwClause->iterLits()) {
     if (curr == rwLit) {
       continue;
     }
@@ -88,11 +74,11 @@ Clause* performRewriting(
     resLits->push(curr);
   }
 
-  for (Literal* curr : eqClause->iterLits()) {
+  for (auto curr : eqClause->iterLits()) {
     if (curr == eqLit) {
       continue;
     }
-    Literal* currAfter = subst->applyToBoundResult(curr);
+    auto currAfter = subst->apply(curr);
 
     if (EqHelper::isEqTautology(currAfter)) {
       isEqTautology = true;
@@ -106,17 +92,17 @@ Clause* performRewriting(
 }
 
 FunctionDefinitionRewriting::FunctionDefinitionRewriting(SaturationAlgorithm& salg)
-  : _salg(salg), _helper(DemodulationHelper(salg.getOptions(), &salg.getOrdering()))
+  : _salg(salg), _helper(salg.getOptions(), salg.getOrdering())
 {}
 
 Kernel::ClauseIterator FunctionDefinitionRewriting::generateClauses(Clause *premise)
 {
   return pvi(premise->iterLits()
-    .flatMap([](Literal *lit) {
+    .flatMap([](const Literal* lit) {
       NonVariableNonTypeIterator nvi(lit);
-      return pvi(pushPairIntoRightIterator(lit, getUniquePersistentIteratorFromPtr(&nvi)));
+      return pvi(pushPairIntoRightIterator(lit, getUniquePersistentIteratorFromPtr<FnvHash, PtrIdentityHash>(&nvi)));
     })
-    .flatMap([this](std::pair<Literal*, Term*> arg){
+    .flatMap([this](std::pair<const Literal*, const Term*> arg){
       return pvi(pushPairIntoRightIterator(arg,
         _salg.getFunctionDefinitionHandler().getGeneralizations(arg.second)));
     })
@@ -124,24 +110,24 @@ Kernel::ClauseIterator FunctionDefinitionRewriting::generateClauses(Clause *prem
       auto &qr = arg.second;
       bool temp;
       return (Clause*)performRewriting(premise, arg.first.first, TermList(arg.first.second), qr.data->clause,
-        qr.data->literal, qr.data->term, qr.unifier, nullptr, temp,
+        qr.data->literal, qr.data->term, &qr.unifier, nullptr, temp,
         Inference(GeneratingInference2(InferenceRule::FUNCTION_DEFINITION_REWRITING, premise, qr.data->clause)));
     })
     .filter(NonzeroFn()));
 }
 
 FunctionDefinitionDemodulation::FunctionDefinitionDemodulation(SaturationAlgorithm& salg)
-  : _ord(salg.getOrdering()), _helper(salg.getOptions(), &_ord), _fnDefHandler(salg.getFunctionDefinitionHandler())
+  : _ord(salg.getOrdering()), _helper(salg.getOptions(), _ord), _fnDefHandler(salg.getFunctionDefinitionHandler())
 {}
 
 bool FunctionDefinitionDemodulation::perform(Clause* cl, Clause*& replacement, ClauseIterator& premises)
 {
-  static DHSet<Term*> attempted;
+  static DHSet<const Term*, FnvHash, PtrIdentityHash> attempted;
   attempted.reset();
 
   unsigned cLen = cl->length();
   for (unsigned li = 0; li < cLen; li++) {
-    Literal* lit = (*cl)[li];
+    auto lit = (*cl)[li];
     NonVariableNonTypeIterator it(lit);
     while (it.hasNext()) {
       TypedTermList trm = it.next();
@@ -165,7 +151,7 @@ bool FunctionDefinitionDemodulation::perform(Clause* cl, Clause*& replacement, C
         }
         bool isEqTautology = false;
         auto res = performRewriting(
-          cl, lit, trm, qr.data->clause, qr.data->literal, qr.data->term, qr.unifier, redundancyCheck ? &_helper : nullptr,
+          cl, lit, trm, qr.data->clause, qr.data->literal, qr.data->term, &qr.unifier, redundancyCheck ? &_helper : nullptr,
           isEqTautology, Inference(SimplifyingInference2(InferenceRule::FUNCTION_DEFINITION_DEMODULATION, cl, qr.data->clause)));
         if (!res && !isEqTautology) {
           continue;

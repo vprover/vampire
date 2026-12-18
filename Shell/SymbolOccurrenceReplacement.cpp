@@ -18,11 +18,21 @@ using namespace Lib;
 using namespace Kernel;
 using namespace Shell;
 
-Term* SymbolOccurrenceReplacement::process(Term* term) {
+/** Process an argument of a term or a literal, leaving variables and sorts
+ *  alone: process(const Term*) must not be called on a sort. Type arguments of the
+ *  replaced symbol are usually variables, but need not be. */
+TermList SymbolOccurrenceReplacement::processArgument(TermList arg) {
+  if (arg.isVar() || arg.term()->isSort()) {
+    return arg;
+  }
+  return process(arg);
+}
+
+const Term* SymbolOccurrenceReplacement::process(const Term* term) {
   ASS(!term->isSort());
 
   if (term->isSpecial()) {
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (term->specialFunctor()) {
       case SpecialFunctor::ITE:
         return Term::createITE(process(sd->getITECondition()), process(*term->nthArgument(0)), process(*term->nthArgument(1)), sd->getSort());
@@ -49,18 +59,15 @@ Term* SymbolOccurrenceReplacement::process(Term* term) {
   if (!_isPredicate && (term->functor() == _oldApplication->functor())) {
     Substitution substitution;
     for (unsigned i = 0; i < term->arity(); i++) {
-      ALWAYS(MatchingUtils::matchTerms(*_oldApplication->nthArgument(i), process(*term->nthArgument(i)), substitution));
+      ALWAYS(MatchingUtils::matchTerms(*_oldApplication->nthArgument(i),
+                                       processArgument(*term->nthArgument(i)), substitution));
     }
     return SubstHelper::apply(_freshApplication, substitution);
   }
 
   TermStack arguments;
   for (const auto& arg : anyArgIter(term)) {
-    if(arg.isVar() || arg.term()->isSort()){
-      arguments.push(arg);
-    } else {
-      arguments.push(process(arg));        
-    }
+    arguments.push(processArgument(arg));
   }
   return Term::create(term, arguments.begin());
 }
@@ -76,15 +83,16 @@ TermList SymbolOccurrenceReplacement::process(TermList ts) {
 Formula* SymbolOccurrenceReplacement::process(Formula* formula) {
   switch (formula->connective()) {
     case LITERAL: {
-      Literal* literal = formula->literal();
+      auto literal = formula->literal();
 
       if (_isPredicate && (literal->functor() == _oldApplication->functor())) {
         Substitution substitution;
         for (unsigned i = 0; i < literal->arity(); i++) {
-          ALWAYS(MatchingUtils::matchTerms(*_oldApplication->nthArgument(i), process(*literal->nthArgument(i)), substitution));
+          ALWAYS(MatchingUtils::matchTerms(*_oldApplication->nthArgument(i),
+                                           processArgument(*literal->nthArgument(i)), substitution));
         }
 
-        auto processedLiteral = SubstHelper::apply(static_cast<Literal*>(_freshApplication), substitution);
+        auto processedLiteral = SubstHelper::apply(static_cast<const Literal*>(_freshApplication), substitution);
         if(!literal->polarity()){
           processedLiteral = Literal::complementaryLiteral(processedLiteral);
         }
@@ -93,11 +101,7 @@ Formula* SymbolOccurrenceReplacement::process(Formula* formula) {
 
       TermStack arguments;
       for (const auto& arg : anyArgIter(literal)) {
-        if(arg.isVar() || arg.term()->isSort()){
-          arguments.push(arg);
-        } else {
-          arguments.push(process(arg));
-        }
+        arguments.push(processArgument(arg));
       }
       return new AtomicFormula(Literal::create(literal, arguments.begin()));
     }

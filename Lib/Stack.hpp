@@ -27,7 +27,6 @@
 #include "Debug/Assertion.hpp"
 
 #include "Allocator.hpp"
-#include "Lib/Reflection.hpp"
 
 namespace std
 {
@@ -54,8 +53,7 @@ public:
   class ConstIterator;
   class BottomFirstIterator;
 
-  DECL_ELEMENT_TYPE(C);
-  DECL_ITERATOR_TYPE(Iterator);
+  using ElementType = C;
 
   USE_ALLOCATOR(Stack);
 
@@ -119,7 +117,7 @@ public:
     _cursor = _stack;
     _end = _stack+_capacity;
 
-    loadFromIterator(BottomFirstIterator(const_cast<Stack&>(s)));
+    loadFromIterator(BottomFirstIterator(s));
   }
 
   Stack(Stack&& s) noexcept
@@ -156,7 +154,7 @@ public:
       return *this;
     }
     reset();
-    loadFromIterator(BottomFirstIterator(const_cast<Stack&>(s)));
+    loadFromIterator(BottomFirstIterator(s));
     return *this;
   }
 
@@ -270,19 +268,6 @@ public:
   } // Stack::top()
 
   /**
-   * Return the top but one of the stack.
-   */
-  inline
-  C& scnd() const
-  {
-    ASS(_cursor > _stack + 1);
-    ASS(_cursor <= _end);
-
-    return _cursor[-2];
-  } // Stack::top()
-
-
-  /**
    * Set top to a new value.
    * @since 14/03/2006 Bellevue
    */
@@ -383,11 +368,6 @@ public:
     }
     self.pop(self.size() - (offs + 1));
   }
-
-  /** like Stack::dedup but moves the content out of `this` and returns the resulting Stack instead of changing the contents of this  */
-  template<class Equal = std::equal_to<C>>
-  Stack deduped(Equal eq = std::equal_to<C>{})
-  { dedup(); return std::move(*this); }
 
   template<class Less = std::less<C>>
   void sort(Less less = std::less<C>{})
@@ -515,10 +495,10 @@ public:
 
   bool find(const C& el) const
   {
-    Iterator it(const_cast<Stack&>(*this));
+    ConstIterator it(*this);
     while(it.hasNext()) {
       if(it.next()==el) {
-	return true;
+        return true;
       }
     }
     return false;
@@ -537,7 +517,7 @@ public:
    */
   class RefIterator {
   public:
-    DECL_ELEMENT_TYPE(C&);
+    using ElementType = C&;
     /** create an iterator for @b s */
     inline
     explicit RefIterator (Stack& s)
@@ -616,13 +596,13 @@ public:
   class Iterator : public RefIterator {
   public:
     Iterator(Stack & s) : RefIterator(s) {}
-    DECL_ELEMENT_TYPE(C);
+    using ElementType = C;
     C next() { return RefIterator::next(); }
   };
 
   class ConstRefIterator {
   public:
-    DECL_ELEMENT_TYPE(C const&);
+    using ElementType = C const&;
     /** create an iterator for @b s */
     inline
     explicit ConstRefIterator (const Stack& s)
@@ -657,7 +637,7 @@ public:
   class ConstIterator : public ConstRefIterator {
   public:
     ConstIterator(Stack const& s) : ConstRefIterator(s) {}
-    DECL_ELEMENT_TYPE(C);
+    using ElementType = C;
     C next() { return ConstRefIterator::next(); }
   };
 
@@ -681,7 +661,7 @@ public:
    */
   class BottomFirstIterator {
   public:
-    DECL_ELEMENT_TYPE(C);
+    using ElementType = C;
     /** create an iterator for @b s */
     inline
     explicit BottomFirstIterator (const Stack& s)
@@ -725,7 +705,7 @@ public:
     StableDelIterator(const StableDelIterator&);
     StableDelIterator& operator=(const StableDelIterator&);
   public:
-    DECL_ELEMENT_TYPE(C);
+    using ElementType = C;
     /** create an iterator for @b s */
     inline
     explicit StableDelIterator (Stack& s)

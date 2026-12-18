@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "Debug/Assertion.hpp"
 #include "Debug/RuntimeStatistics.hpp"
 
 #include "Lib/Comparison.hpp"
@@ -33,7 +34,18 @@
 #include "CopyPatchJit.hpp"
 
 
-#define GROUND_TERM_CHECK 0
+#define ISATTY 1
+#if ISATTY
+#define CRESET "\e[0m"
+#define YELLOW "\e[0;33m"
+#define GREEN  "\e[0;32m"
+#define RED    "\e[0;31m"
+#else
+#define CRESET ""
+#define YELLOW ""
+#define GREEN  ""
+#define RED    ""
+#endif
 
 #undef RSTAT_COLLECTION
 #define RSTAT_COLLECTION 0
@@ -86,10 +98,6 @@ CodeTree::LitInfo CodeTree::LitInfo::getOpposite(const LitInfo& li)
 {
   FlatTerm* ft=FlatTerm::copy(li.ft);
   ft->changeLiteralPolarity();
-#if GROUND_TERM_CHECK
-  ASS_EQ((*ft)[1]._tag(), FlatTerm::FUN_TERM_PTR);
-  (*ft)[1]._ptr=Literal::complementaryLiteral(static_cast<Literal*>((*ft)[1]._term()));
-#endif
 
   LitInfo res=li;
   res.ft=ft;
@@ -106,13 +114,7 @@ CodeTree::LitInfo CodeTree::LitInfo::getOpposite(const LitInfo& li)
  */
 CodeTree::MatchInfo* CodeTree::MatchInfo::alloc(unsigned bindCnt)
 {
-  //We have to get sizeof(MatchInfo) + (bindCnt-1)*sizeof(TermList)
-  //this way, because bindCnt-1 wouldn't behave well for
-  //bindCnt==0 on x64 platform.
-  size_t size=sizeof(MatchInfo)+bindCnt*sizeof(TermList);
-  size-=sizeof(TermList);
-
-  void* mem=ALLOC_KNOWN(size,"CodeTree::MatchInfo");
+  void* mem=ALLOC_KNOWN(bytesRequiredFor(bindCnt),"CodeTree::MatchInfo");
   return reinterpret_cast<MatchInfo*>(mem);
 }
 
@@ -121,13 +123,7 @@ CodeTree::MatchInfo* CodeTree::MatchInfo::alloc(unsigned bindCnt)
  */
 void CodeTree::MatchInfo::destroy(unsigned bindCnt)
 {
-  //We have to get sizeof(MatchInfo) + (bindCnt-1)*sizeof(TermList)
-  //this way, because bindCnt-1 wouldn't behave well for
-  //bindCnt==0 on x64 platform.
-  size_t size=sizeof(MatchInfo)+bindCnt*sizeof(TermList);
-  size-=sizeof(TermList);
-
-  DEALLOC_KNOWN(this, size,"CodeTree::MatchInfo");
+  DEALLOC_KNOWN(this, bytesRequiredFor(bindCnt),"CodeTree::MatchInfo");
 }
 
 
@@ -138,7 +134,7 @@ void CodeTree::MatchInfo::init(ILStruct* ils, unsigned liIndex_, DArray<TermList
   if(bindCnt) {
     unsigned* perm=ils->globalVarPermutation;
     for(size_t i=0;i<bindCnt;i++) {
-      bindings[perm[i]]=bindingArray[i];
+      bindings()[perm[i]]=bindingArray[i];
     }
   }
 }
@@ -152,7 +148,7 @@ CodeTree::ILStruct::ILStruct(const Literal* lit, unsigned varCnt, Stack<unsigned
   if(varCnt) {
     size_t gvnSize=sizeof(unsigned)*varCnt;
     globalVarNumbers=static_cast<unsigned*>(
-	ALLOC_KNOWN(gvnSize, "CodeTree::ILStruct::globalVarNumbers"));
+      ALLOC_KNOWN(gvnSize, "CodeTree::ILStruct::globalVarNumbers"));
     memcpy(globalVarNumbers, gvnStack.begin(), gvnSize);
   }
   else {
@@ -176,14 +172,14 @@ CodeTree::ILStruct::~ILStruct()
   if(globalVarNumbers) {
     size_t gvSize=sizeof(unsigned)*varCnt;
     DEALLOC_KNOWN(globalVarNumbers, gvSize,
-		"CodeTree::ILStruct::globalVarNumbers");
+      "CodeTree::ILStruct::globalVarNumbers");
     if(sortedGlobalVarNumbers) {
       DEALLOC_KNOWN(sortedGlobalVarNumbers, gvSize,
-		  "CodeTree::ILStruct::sortedGlobalVarNumbers");
+        "CodeTree::ILStruct::sortedGlobalVarNumbers");
     }
     if(globalVarPermutation) {
       DEALLOC_KNOWN(globalVarPermutation, gvSize,
-		  "CodeTree::ILStruct::globalVarPermutation");
+        "CodeTree::ILStruct::globalVarPermutation");
     }
   }
 }
@@ -222,9 +218,9 @@ void CodeTree::ILStruct::putIntoSequence(ILStruct* previous_)
 
   size_t gvSize=sizeof(unsigned)*varCnt;
   sortedGlobalVarNumbers=static_cast<unsigned*>(
-	ALLOC_KNOWN(gvSize, "CodeTree::ILStruct::sortedGlobalVarNumbers"));
+    ALLOC_KNOWN(gvSize, "CodeTree::ILStruct::sortedGlobalVarNumbers"));
   globalVarPermutation=static_cast<unsigned*>(
-	ALLOC_KNOWN(gvSize, "CodeTree::ILStruct::globalVarPermutation"));
+    ALLOC_KNOWN(gvSize, "CodeTree::ILStruct::globalVarPermutation"));
 
   for(unsigned i=0;i<varCnt;i++) {
     sortedGlobalVarNumbers[i]=gvArr[i].first;
@@ -305,6 +301,15 @@ CodeTree::MatchInfo*& CodeTree::ILStruct::getMatch(unsigned matchIndex)
   return matches[matchIndex];
 }
 
+const CodeTree::MatchInfo* CodeTree::ILStruct::getMatch(unsigned matchIndex) const
+{
+  ASS(!finished);
+  ASS_L(matchIndex, matchCnt);
+  ASS(matches[matchIndex]);
+
+  return matches[matchIndex];
+}
+
 CodeTree::CodeOp CodeTree::CodeOp::getLitEnd(ILStruct* ils)
 {
   CodeOp res;
@@ -324,6 +329,7 @@ CodeTree::CodeOp CodeTree::CodeOp::getTermOp(Instruction i, unsigned num)
   return res;
 }
 
+#if GROUND_TERM_CHECK
 CodeTree::CodeOp CodeTree::CodeOp::getGroundTermCheck(const Term* trm)
 {
   ASS(trm->ground());
@@ -334,6 +340,7 @@ CodeTree::CodeOp CodeTree::CodeOp::getGroundTermCheck(const Term* trm)
   ASS(res.isCheckGroundTerm());
   return res;
 }
+#endif
 
 /**
  * Return true iff @b o is equal to the object for the purpose
@@ -348,7 +355,9 @@ bool CodeTree::CodeOp::equalsForOpMatching(const CodeOp& o) const
   case LIT_END:
     return getILS()->equalsForOpMatching(*o.getILS());
   case SUCCESS_OR_FAIL:
+#if GROUND_TERM_CHECK
   case CHECK_GROUND_TERM:
+#endif
   case CHECK_FUN:
   case ASSIGN_VAR:
   case CHECK_VAR:
@@ -363,7 +372,7 @@ bool CodeTree::CodeOp::equalsForOpMatching(const CodeOp& o) const
 void CodeTree::dumpAllOpsWithAddr(std::ostream& out) const
 {
   // out << "==== CodeTree dump @" << (const void*)this << " ====" << std::endl;
-  visitAllOps([&out](const CodeTree::CodeOp* op, unsigned depth) {
+  visitAllOps([&out,this](const CodeTree::CodeOp* op, unsigned depth, bool litStart) {
     for (unsigned i = 0; i < depth; i++) { out << "  "; }
     out << "[op=" << (const void*)op
         << "] mcode=" << (const void*)op->_mcode;
@@ -371,14 +380,19 @@ void CodeTree::dumpAllOpsWithAddr(std::ostream& out) const
       out << " alt=" << (const void*)op->alternative()
           << " alt_mcode=" << (const void*)op->alternative()->_mcode;
     }
-    out << " :: " << *op << std::endl;
+    out << " :: ";
+    printOp(out, *op, litStart);
+    out << std::endl;
     if (op->isSearchStruct()) {
       const auto* ss = op->getSearchStruct();
       for (size_t i = 0; i < ss->targets.size(); i++) {
         const CodeOp* tgt = ss->targets[i];
         for (unsigned j = 0; j < depth+1; j++) { out << "  "; }
         out << "  target[" << i << "]=" << (const void*)tgt;
-        if (tgt) { out << " mcode=" << (const void*)tgt->_mcode << " :: " << *tgt; }
+        if (tgt) {
+          out << " mcode=" << (const void*)tgt->_mcode << " :: ";
+          printOp(out, *tgt, litStart);
+        }
         out << std::endl;
       }
     }
@@ -398,75 +412,83 @@ CodeTree::SearchStruct* CodeTree::CodeOp::getSearchStruct()
   return GET_CONTAINING_OBJECT(CodeTree::SearchStruct,landingOp,this);
 }
 
-std::ostream& operator<<(std::ostream& out, const CodeTree::CodeOp& op)
+std::string functorStr(unsigned functor, bool litStart)
+{
+  // TODO without slowing code trees down by adding new operations, it's hard to distinguish
+  // between predicates/functions and type constructors, so we just avoid failure now.
+  if (litStart) {
+    if (env.signature->predicates() <= (functor / 2)) {
+      return env.signature->getTypeCon(functor)->name();
+    }
+    return (functor % 2 == 0 ? "~" : "") + env.signature->getPredicate(functor / 2)->name();
+  }
+
+  if (env.signature->functions() <= functor) {
+    return env.signature->getTypeCon(functor)->name();
+  }
+  return env.signature->getFunction(functor)->name();
+}
+
+void CodeTree::printOp(std::ostream& out, const CodeTree::CodeOp& op, bool litStart) const
 {
   switch (op._instruction()) {
     case CodeTree::SUCCESS_OR_FAIL:
       if (op.isSuccess()) {
-        out << "success";
+        out << GREEN << "success " << CRESET;
+        printSuccess(out, op);
       } else {
-        out << "fail";
+        out << RED << "fail" << CRESET;
       }
       break;
     case CodeTree::LIT_END:
-      out << "lit end";
+      out << GREEN << "lit end" << CRESET;
       break;
+#if GROUND_TERM_CHECK
     case CodeTree::CHECK_GROUND_TERM:
-      out << "check ground term " << *op.getTargetTerm();
+      out << YELLOW << "ground " << CRESET << *op.getTargetTerm();
       break;
-    case CodeTree::CHECK_FUN:
-      out << "check fun " << env.signature->getFunction(op._arg())->name();
+#endif
+    case CodeTree::CHECK_FUN: {
+      out << YELLOW << "check " << CRESET << functorStr(op._arg(), litStart);
       break;
+    }
     case CodeTree::ASSIGN_VAR:
-      out << "assign var X" << op._arg();
+      out << YELLOW << "assign" << CRESET << " X" << op._arg();
       break;
     case CodeTree::CHECK_VAR:
-      out << "check var X" << op._arg();
+      out << YELLOW << "check" << CRESET << " X" << op._arg();
       break;
-    case CodeTree::SEARCH_STRUCT:
-      out << "search struct ";
+    case CodeTree::SEARCH_STRUCT: {
       auto ss = op.getSearchStruct();
-      switch(ss->kind) {
-        case CodeTree::SearchStruct::FN_STRUCT: {
-          auto fn_ss = static_cast<const CodeTree::FnSearchStruct*>(ss);
-          out << "length " << fn_ss->length();
-          for (unsigned i = 0; i < fn_ss->length(); i++) {
-            out << " " << fn_ss->values[i] << " ";
-            if (fn_ss->targets[i]) {
-              out << *fn_ss->targets[i];
-            } else {
-              out << "nullptr";
-            }
+      out << YELLOW;
+      if (ss->kind == CodeTree::SearchStruct::FN_STRUCT) {
+        out << "fn";
+      } else if (ss->kind == CodeTree::SearchStruct::FN_TABLE) {
+        // Sparse: print the live partitions only, keyed by symbol number.
+        out << "root table, " << ss->live << " live of " << ss->length();
+      } else {
+        out << "gt";
+      }
+      out << " search: " << CRESET;
+      for (unsigned i = 0; i < ss->length(); i++) {
+        if (ss->kind == CodeTree::SearchStruct::FN_STRUCT) {
+          out << functorStr(static_cast<const CodeTree::FnSearchStruct*>(ss)->values[i], litStart);
+        } else if (ss->kind == CodeTree::SearchStruct::FN_TABLE) {
+          if (ss->targets[i]) {
+            out << " " << i << " ";
+            printOp(out, *ss->targets[i], false);TODO which one
           }
-          break;
-        }
-        case CodeTree::SearchStruct::GROUND_TERM_STRUCT: {
-          auto gt_ss = static_cast<const CodeTree::GroundTermSearchStruct*>(ss);
-          out << "length " << gt_ss->length();
-          for (unsigned i = 0; i < gt_ss->length(); i++) {
-            out << " " << *gt_ss->values[i] << " ";
-            if (gt_ss->targets[i]) {
-              out << *gt_ss->targets[i];
-            } else {
-              out << "nullptr";
-            }
-          }
-          break;
-        }
-        case CodeTree::SearchStruct::FN_TABLE: {
-          //  Sparse: print the live partitions only, keyed by symbol number.
-          out << "root table, " << ss->live << " live of " << ss->length();
-          for (size_t i = 0; i < ss->length(); i++) {
-            if (ss->targets[i]) {
-              out << " " << i << " " << *ss->targets[i];
-            }
-          }
-          break;
+        } else {
+#if GROUND_TERM_CHECK
+          out << *static_cast<const CodeTree::GroundTermSearchStruct*>(ss)->values[i];
+#else
+          ASSERTION_VIOLATION;
+#endif
         }
       }
       break;
+    }
   }
-  return out;
 }
 
 CodeTree::SearchStruct::SearchStruct(Kind kind, size_t length)
@@ -484,12 +506,16 @@ void CodeTree::SearchStruct::destroy()
   case FN_STRUCT:
     delete static_cast<FnSearchStruct*>(this);
     break;
+#if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
     delete static_cast<GroundTermSearchStruct*>(this);
     break;
+#endif
   case FN_TABLE:
     delete static_cast<FnTableStruct*>(this);
     break;
+  default:
+    ASSERTION_VIOLATION;
   }
 }
 
@@ -501,10 +527,12 @@ bool CodeTree::SearchStruct::getTargetOpPtr(const CodeOp& insertedOp, CodeOp**& 
     if(!insertedOp.isCheckFun()) { return false; }
     tgt=&static_cast<FnSearchStruct*>(this)->targetOp<doInsert>(insertedOp._arg());
     return true;
+#if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
     if(!insertedOp.isCheckGroundTerm()) { return false; }
     tgt=&static_cast<GroundTermSearchStruct*>(this)->targetOp<doInsert>(insertedOp.getTargetTerm());
     return true;
+#endif
   case FN_TABLE: {
     if(!insertedOp.isCheckFun()) { return false; }
     unsigned f=insertedOp._arg();
@@ -531,7 +559,7 @@ bool CodeTree::SearchStruct::getTargetOpPtr(const CodeOp& insertedOp, CodeOp**& 
 // expose for ClauseCodeTree.cpp
 template bool CodeTree::SearchStruct::getTargetOpPtr<false>(const CodeOp&, CodeOp**&);
 
-CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftPos)
+CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry& fte)
 {
   //  FN_STRUCT and GROUND_TERM_STRUCT only, and this body is the committed
   //  one, character for character in the code. FN_TABLE is NOT handled here,
@@ -550,14 +578,14 @@ CodeTree::CodeOp* CodeTree::SearchStruct::getTargetOp(const FlatTerm::Entry* ftP
   //  always through the root dispatch stub (emitSearchStruct guarantees a
   //  root landing stub can never fall back to the generic stub), and the
   //  interpreter in doSearchStruct. Debug asserts if one ever arrives here.
-  if(!ftPos->isFun()) { return 0; }
   switch(kind) {
   case FN_STRUCT:
-    return static_cast<FnSearchStruct*>(this)->targetOp<false>(ftPos->_number());
+    return static_cast<FnSearchStruct*>(this)->targetOp<false>(fte.fun);
+#if GROUND_TERM_CHECK
   case GROUND_TERM_STRUCT:
-    ftPos++;
-    ASS_EQ(ftPos->_tag(), FlatTerm::FUN_TERM_PTR);
-    return static_cast<GroundTermSearchStruct*>(this)->targetOp<false>(ftPos->_term());
+    if(fte.term.isVar()) { return 0; }
+    return static_cast<GroundTermSearchStruct*>(this)->targetOp<false>(fte.term.term());
+#endif
   default:
     ASSERTION_VIOLATION;
   }
@@ -654,8 +682,8 @@ CodeTree::CodeOp*& CodeTree::SearchStructImpl<k>::targetOp(const T& val)
 
 //////////////// Matcher ////////////////////
 
-template<bool removing, bool checkRange, bool higherOrder>
-bool CodeTree::Matcher<removing, checkRange, higherOrder>::execute()
+template<bool removing, bool checkRange>
+bool CodeTree::Matcher<removing, checkRange>::execute()
 {
   if(fresh) {
     fresh=false;
@@ -683,33 +711,25 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::execute()
           break;
         }
         if constexpr (removing) {
-          if (RemovingBase::matchingClauses) {
-            //we can succeed only in certain depth and that will be handled separately
-            shouldBacktrack=true;
-          }
-          else {
+          if (!RemovingBase::matchingClauses) {
             //we are matching terms in a TermCodeTree
             return true;
           }
+          //otherwise we can succeed only in certain depth and that will be handled separately
         } else {
           //yield successes only in the first round (we don't want to yield the
           //same thing for each query literal)
-          if(curLInfo==0) {
+          if(curLInfo==firstLInfo) {
             return true;
           }
-          else {
-            shouldBacktrack=true;
-          }
         }
+        shouldBacktrack=true;
         break;
       case LIT_END:
         if constexpr (removing) {
           ASS(RemovingBase::matchingClauses);
         }
         return true;
-      case CHECK_GROUND_TERM:
-        shouldBacktrack=!doCheckGroundTerm();
-        break;
       case CHECK_FUN:
         shouldBacktrack=!doCheckFun();
         break;
@@ -728,6 +748,11 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::execute()
           shouldBacktrack=true;
         }
         break;
+#if GROUND_TERM_CHECK
+      case CHECK_GROUND_TERM:
+        shouldBacktrack=!doCheckGroundTerm();
+        break;
+#endif
       default: {
         ASSERTION_VIOLATION;
       }
@@ -759,8 +784,8 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::execute()
 //  Reached only from the soft-budget path. A retrieval refused entry to JIT
 //  code mid-match still owns live entries in _jitBtBuf, and the interpreter it
 //  falls back to reads btStack.
-template<bool removing, bool checkRange, bool higherOrder>
-void CodeTree::Matcher<removing, checkRange, higherOrder>::handBacktrackStateToInterpreter()
+template<bool removing, bool checkRange>
+void CodeTree::Matcher<removing, checkRange>::handBacktrackStateToInterpreter()
 {
   if constexpr (!removing && !checkRange) {
     static_assert(sizeof(BTPoint) == 16, "JIT backtrack entries must be BTPoints");
@@ -771,8 +796,8 @@ void CodeTree::Matcher<removing, checkRange, higherOrder>::handBacktrackStateToI
   }
 }
 
-template<bool removing, bool checkRange, bool higherOrder>
-bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
+template<bool removing, bool checkRange>
+bool CodeTree::Matcher<removing, checkRange>::executeMachineCode()
 {
   if constexpr (removing || checkRange) { return execute(); }
   // if (!tree->_clauseCodeTree) { return execute(); }
@@ -905,11 +930,13 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::executeMachineCode()
   _matched = false;
   return false;
 }
-template<bool removing, bool checkRange,bool higherOrder>
-void CodeTree::Matcher<removing, checkRange, higherOrder>::init(CodeTree* tree_, CodeOp* entry_, LitInfo* linfos_, size_t linfoCnt_, Stack<CodeOp*>* firstsInBlocks_)
+
+template<bool removing, bool checkRange>
+void CodeTree::Matcher<removing, checkRange>::init(CodeTree& tree_, CodeOp* entry_, LitInfoOccupation occupied_, LitInfo* linfos_, size_t linfoCnt_, Stack<CodeOp*>* firstsInBlocks_)
 {
-  tree=tree_;
+  tree=&tree_;
   entry=entry_;
+  occupied = occupied_;
 
   linfos=linfos_;
   linfoCnt=linfoCnt_;
@@ -923,6 +950,7 @@ void CodeTree::Matcher<removing, checkRange, higherOrder>::init(CodeTree* tree_,
   fresh=true;
   _matched=false;
   curLInfo=0;
+  firstLInfo=0;
 
   bindings.ensure(tree->_maxVarCnt);
   btStack.reset();
@@ -942,8 +970,8 @@ void CodeTree::Matcher<removing, checkRange, higherOrder>::init(CodeTree* tree_,
  * entry point and starts evaluating new literal info (if there
  * is some left).
  */
-template<bool removing, bool checkRange, bool higherOrder>
-bool CodeTree::Matcher<removing, checkRange, higherOrder>::backtrack()
+template<bool removing, bool checkRange>
+bool CodeTree::Matcher<removing, checkRange>::backtrack()
 {
   if(btStack.isEmpty()) {
     curLInfo++;
@@ -959,11 +987,14 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::backtrack()
   return true;
 }
 
-template<bool removing, bool checkRange, bool higherOrder>
-bool CodeTree::Matcher<removing, checkRange, higherOrder>::prepareLiteral()
+template<bool removing, bool checkRange>
+bool CodeTree::Matcher<removing, checkRange>::prepareLiteral()
 {
   if constexpr (removing) {
     RemovingBase::firstsInBlocks->truncate(RemovingBase::initFIBDepth);
+  }
+  while (curLInfo < linfoCnt && occupied.isOccupied(linfos[curLInfo])) {
+    curLInfo++;
   }
   if(curLInfo>=linfoCnt) {
     return false;
@@ -974,149 +1005,99 @@ bool CodeTree::Matcher<removing, checkRange, higherOrder>::prepareLiteral()
   return true;
 }
 
-template<bool removing, bool checkRange, bool higherOrder>
-inline bool CodeTree::Matcher<removing, checkRange, higherOrder>::doAssignVar()
+template<bool removing, bool checkRange>
+inline bool CodeTree::Matcher<removing, checkRange>::doAssignVar()
 {
   ASS_EQ(op->_instruction(), ASSIGN_VAR);
 
-  unsigned var=op->_arg();
-  const FlatTerm::Entry* fte=&(*ft)[tp];
-  if(fte->isVar()) {
-    if constexpr (checkRange) {
-      if (!RemovingBase::range.insert(fte->_number())) {
-        return false;
-      }
-    }
-    bindings[var]=TermList::var(fte->_number());
-    tp++;
-  }
-  else {
-    // in the removing case we are looking for variants
-    // and they match only other variables into variables
-    if constexpr (removing) {
+  const auto& fte=(*ft)[tp];
+  // in the removing case we are looking for variants
+  // and they match only other variables into variables
+  if constexpr (removing) {
+    if (fte.term.isTerm()) {
       return false;
     }
-    ASS(fte->isFun());
-    fte++;
-    ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
-    ASS(fte->_term());
-    if constexpr (higherOrder) {
-      // When dealing with HOL we want to avoid binding to
-      // any terms that contain loose DB indices.
-      if (TermList(fte->_term()).containsLooseDBIndex()) {
-        return false;
-      }
-    }
-    bindings[var]=TermList(fte->_term());
-    fte++;
-    ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
-    tp+=fte->_number();
   }
-  return true;
+  if constexpr (checkRange) {
+    if (fte.term.isVar() && !RemovingBase::range.insert(fte.term.var())) {
+      return false;
+    }
+  }
+  bindings[op->_arg()]=fte.term;
+  tp += fte.cnt;
+  // When dealing with HOL we want to avoid binding to
+  // any terms that contain loose DB indices.
+  return !env.higherOrder() || !fte.term.containsLooseDBIndex();
 }
 
-template<bool removing, bool checkRange, bool higherOrder>
-inline bool CodeTree::Matcher<removing, checkRange, higherOrder>::doCheckVar()
+template<bool removing, bool checkRange>
+inline bool CodeTree::Matcher<removing, checkRange>::doCheckVar()
 {
   ASS_EQ(op->_instruction(), CHECK_VAR);
 
-  unsigned var=op->_arg();
-  const FlatTerm::Entry* fte=&(*ft)[tp];
-  if (fte->isVar()) {
-    if(bindings[var]!=TermList::var(fte->_number())) {
+  const auto& fte=(*ft)[tp];
+  // in the removing case we are looking for variants
+  // and they match only other variables into variables
+  if constexpr (removing) {
+    if (fte.term.isTerm()) {
       return false;
     }
-    tp++;
   }
-  else {
-    // in the removing case we are looking for variants
-    // and they match only other variables into variables
-    if constexpr (removing) {
-      return false;
-    }
-    ASS(fte->isFun());
-    fte++;
-    ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
-    if(bindings[var]!=TermList(fte->_term())) {
-      return false;
-    }
-    fte++;
-    ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
-    tp+=fte->_number();
-  }
-  return true;
+  tp += fte.cnt;
+  return bindings[op->_arg()]==fte.term;
 }
 
-template<bool removing, bool checkRange, bool higherOrder>
-inline bool CodeTree::Matcher<removing, checkRange, higherOrder>::doCheckFun()
+template<bool removing, bool checkRange>
+inline bool CodeTree::Matcher<removing, checkRange>::doCheckFun()
 {
   ASS_EQ(op->_instruction(), CHECK_FUN);
 
-  unsigned functor=op->_arg();
-  FlatTerm::Entry& fte=(*ft)[tp];
-  if(!fte.isFun(functor)) {
+  auto& fte = (*ft)[tp];
+  if (fte.fun!=op->_arg()) {
     return false;
   }
-  fte.expand();
-  tp+=FlatTerm::FUNCTION_ENTRY_COUNT;
+  FlatTerm::expand(fte);
+  tp++;
   return true;
 }
 
-template<bool removing, bool checkRange, bool higherOrder>
-inline bool CodeTree::Matcher<removing, checkRange, higherOrder>::doCheckGroundTerm()
+#if GROUND_TERM_CHECK
+template<bool removing, bool checkRange>
+inline bool CodeTree::Matcher<removing, checkRange>::doCheckGroundTerm()
 {
   ASS_EQ(op->_instruction(), CHECK_GROUND_TERM);
 
-  const FlatTerm::Entry* fte=&(*ft)[tp];
-  if(!fte->isFun()) {
-    return false;
-  }
-
-  Term* trm=op->getTargetTerm();
-
-  fte++;
-  ASS_EQ(fte->_tag(), FlatTerm::FUN_TERM_PTR);
-  ASS(fte->_term());
-  if(trm!=fte->_term()) {
-    return false;
-  }
-  fte++;
-  ASS_EQ(fte->_tag(), FlatTerm::FUN_RIGHT_OFS);
-  tp+=fte->_number();
-  return true;
+  const auto& fte=(*ft)[tp];
+  tp += fte.cnt;
+  return TermList(op->getTargetTerm())==fte.term;
 }
+#endif
 
-template<bool removing, bool checkRange, bool higherOrder>
-inline bool CodeTree::Matcher<removing, checkRange, higherOrder>::doSearchStruct()
+template<bool removing, bool checkRange>
+inline bool CodeTree::Matcher<removing, checkRange>::doSearchStruct()
 {
   ASS_EQ(op->_instruction(), SEARCH_STRUCT);
 
-  const FlatTerm::Entry* fte=&(*ft)[tp];
+  const auto& fte=(*ft)[tp];
   SearchStruct* ss=op->getSearchStruct();
   //  The root table is looked up here, not in getTargetOp - see there. The
   //  extra test is paid only by interpreted SearchStruct lookups (removal,
   //  and retrievals past the soft code budget).
-  CodeOp* target = (ss->kind==SearchStruct::FN_TABLE) ? ss->tableLookup(fte) : ss->getTargetOp(fte);
-  if(!target) {
-    return false;
-  }
-  op=target;
+  op = (ss->kind==SearchStruct::FN_TABLE) ? ss->tableLookup(fte) : ss->getTargetOp(fte);
   if constexpr (removing) {
     RemovingBase::firstsInBlocks->push(op);
   }
-  return true;
+  return op;
 }
 
-template struct CodeTree::Matcher<true, false, false>;
-template struct CodeTree::Matcher<true, false, true>;
-template struct CodeTree::Matcher<true, true, false>;
-template struct CodeTree::Matcher<false, false, false>;
-template struct CodeTree::Matcher<false, false, true>;
+template struct CodeTree::Matcher<true, false>;
+template struct CodeTree::Matcher<true, true>;
+template struct CodeTree::Matcher<false, false>;
 
 //////////////// auxiliary ////////////////////
 
 CodeTree::CodeTree()
-: _onCodeOpDestroying(0), _curTimeStamp(0), _maxVarCnt(1), _entryPoint(0), _root(0), _entryOp(0), _cpJit(new CopyPatchJit())
+: _curTimeStamp(0), _maxVarCnt(1), _entryPoint(0), _root(0), _entryOp(0), _cpJit(new CopyPatchJit())
 {
   // Cap emitted code at a quarter of Vampire's memory limit (-m, in MB).
   // JIT slabs come straight from mmap and are invisible to the allocator's
@@ -1162,7 +1143,7 @@ CodeTree::~CodeTree()
       if(top_op->alternative()) {
         top_ops.push(top_op->alternative());
       }
-      
+
       auto ss = top_op->getSearchStruct();
       for (size_t i = 0; i < ss->length(); i++) {
         if (ss->targets[i]!=0) { // zeros are allowed as targets (they are holes after removals)
@@ -1176,9 +1157,7 @@ CodeTree::~CodeTree()
       CodeOp* op=&(*cb)[0];
       ASS_EQ(top_op,op);
       for(size_t rem=cb->length(); rem; rem--,op++) {
-        if (_onCodeOpDestroying) {
-          (*_onCodeOpDestroying)(op);
-        }
+        onCodeOpDestroying(op);
         if(op->alternative()) {
           top_ops.push(op->alternative());
         }
@@ -1211,29 +1190,28 @@ CodeTree::CodeBlock* CodeTree::firstOpToCodeBlock(CodeOp* op)
 template<class Visitor>
 void CodeTree::visitAllOps(Visitor visitor) const
 {
-  static Stack<pair<CodeOp*,unsigned>> top_ops;
+  // operation, depth, and flag indicating whether the next functor is a predicate
+  static Stack<tuple<CodeOp*,unsigned,bool>> top_ops;
   // each top_op is either a first op of a Block or a SearchStruct
   // but it cannot be both since SearchStructs don't occur inside blocks
   top_ops.reset();
 
-  if(!isEmpty()) { top_ops.push(make_pair(getEntryPoint(),0)); }
+  if(!isEmpty()) { top_ops.emplace(getEntryPoint(),0,_clauseCodeTree); }
 
   while(top_ops.isNonEmpty()) {
-    auto kv = top_ops.pop();
-    CodeOp* top_op = kv.first;
-    unsigned depth = kv.second;
+    auto [top_op,depth,litStart] = top_ops.pop();
 
     if (top_op->isSearchStruct()) {
-      visitor(top_op, depth); // visit the landingOp inside the SearchStruct
+      visitor(top_op, depth, litStart); // visit the landingOp inside the SearchStruct
 
       if(top_op->alternative()) {
-        top_ops.push(make_pair(top_op->alternative(),depth));
+        top_ops.emplace(top_op->alternative(),depth,litStart);
       }
 
       auto ss = top_op->getSearchStruct();
       for (size_t i = 0; i < ss->length(); i++) {
         if (ss->targets[i]!=0) { // zeros are allowed as targets (they are holes after removals)
-          top_ops.push(make_pair(ss->targets[i],depth+1));
+          top_ops.emplace(ss->targets[i],depth+1,litStart);
         }
       }
     } else {
@@ -1242,22 +1220,34 @@ void CodeTree::visitAllOps(Visitor visitor) const
       CodeOp* op=&(*cb)[0];
       ASS_EQ(top_op,op);
       for(size_t rem=cb->length(); rem; rem--,op++) {
-        visitor(op, depth+(cb->length()-rem));
+        visitor(op, depth+(cb->length()-rem), litStart);
         if(op->alternative()) {
-          top_ops.push(make_pair(op->alternative(),depth+(cb->length()-rem)));
+          top_ops.emplace(op->alternative(),depth+(cb->length()-rem),litStart);
         }
+        litStart = op->isLitEnd();
       }
     }
   }
 }
 
+void CodeTree::printOps(std::ostream& out, const CodeTree& ct, const CodeTree::CodeStack& st) const
+{
+  bool litStart = _clauseCodeTree;
+  for (const auto& op : st) {
+    printOp(out, op, litStart);
+    out << std::endl;
+    litStart = op.isLitEnd();
+  }
+}
+
 std::ostream& operator<<(std::ostream& out, const CodeTree& ct)
 {
-  ct.visitAllOps([&out](const CodeTree::CodeOp* op, unsigned depth) {
+  ct.visitAllOps([&out,&ct](const CodeTree::CodeOp* op, unsigned depth, bool litStart) {
     for (unsigned i = 0; i < depth; i++) {
       out << "  ";
     }
-    out << *op << std::endl;
+    ct.printOp(out, *op, litStart);
+    out << std::endl;
   });
   return out;
 }
@@ -1295,18 +1285,29 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
   static Stack<unsigned> globalCounterparts;
   globalCounterparts.reset();
 
-  if (GROUND_TERM_CHECK && trm->ground()) {
+#if GROUND_TERM_CHECK
+  // TODO add LIT_END for the ground term check, but there is also
+  // some problem with subsumption resolution with ground literals
+  if (trm->ground() && !trm->isLiteral()) {
     code.push(CodeOp::getGroundTermCheck(trm));
     return;
   }
+#endif
 
   if (trm->isLiteral()) {
     auto lit = static_cast<const Literal*>(trm);
     code.push(CodeOp::getTermOp(CHECK_FUN, lit->header()));
+  } else {
+    code.push(CodeOp::getTermOp(CHECK_FUN, trm->functor()));
+  }
 
-    // If literal is equality, we add a type argument
-    // to properly match with two variable equalities.
-    // This has to be done also in flat terms.
+  handleSubterms(trm, globalCounterparts);
+
+  // If literal is equality, we add a type argument
+  // to properly match with two variable equalities.
+  // This has to be done also in flat terms.
+  if (trm->isLiteral()) {
+    auto lit = static_cast<const Literal*>(trm);
     if (lit->isEquality()) {
       auto sort = SortHelper::getEqualityArgumentSort(lit);
       if (sort.isVar()) {
@@ -1316,11 +1317,7 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
         handleSubterms(sort.term(), globalCounterparts);
       }
     }
-  } else {
-    code.push(CodeOp::getTermOp(CHECK_FUN, trm->functor()));
   }
-
-  handleSubterms(trm, globalCounterparts);
 
   if constexpr (forLits) {
     ASS(trm->isLiteral());  //LIT_END operation makes sense only for literals
@@ -1362,13 +1359,15 @@ void CodeTree::Compiler<forLits>::handleSubterms(const Term* trm, Stack<unsigned
       continue;
     }
     ASS(s.isTerm());
-    Term* t = s.term();
+    auto t = s.term();
 
-    if (GROUND_TERM_CHECK && t->ground()) {
+#if GROUND_TERM_CHECK
+    if (t->ground()) {
       code.push(CodeOp::getGroundTermCheck(t));
       sti.right();
       continue;
     }
+#endif
 
     code.push(CodeOp::getTermOp(CHECK_FUN, t->functor()));
   }
@@ -1429,13 +1428,17 @@ void CodeTree::incorporate(CodeStack& code)
     }
   }
 
-  #ifdef NO_SEARCH_STRUCTS
-    static const unsigned checkFunOpThreshold=UINT16_MAX;
-    static const unsigned checkGroundTermOpThreshold=UINT16_MAX;
-  #else
-    static const unsigned checkFunOpThreshold=5;
-    static const unsigned checkGroundTermOpThreshold=3;
-  #endif
+#ifdef NO_SEARCH_STRUCTS
+  static const unsigned checkFunOpThreshold=UINT16_MAX;
+#if GROUND_TERM_CHECK
+  static const unsigned checkGroundTermOpThreshold=UINT16_MAX;
+#endif
+#else
+  static const unsigned checkFunOpThreshold=5; //must be greater than 1 or it would cause loops
+#if GROUND_TERM_CHECK
+  static const unsigned checkGroundTermOpThreshold=3; //must be greater than 1 or it would cause loops
+#endif
+#endif
 
   size_t clen=code.length();
   CodeOp** tailTarget = nullptr;
@@ -1453,7 +1456,9 @@ void CodeTree::incorporate(CodeStack& code)
     for (size_t i = 0; i < clen; i++) {
       CodeOp* chainStart = treeOp;
       size_t checkFunOps = 0;
+#if GROUND_TERM_CHECK
       size_t checkGroundTermOps = 0;
+#endif
       for (;;) {
         if (treeOp->isSearchStruct()) {
           //handle the SEARCH_STRUCT
@@ -1498,11 +1503,14 @@ void CodeTree::incorporate(CodeStack& code)
             compressCheckOps<SearchStruct::FN_STRUCT>(chainStart);
             treeOp = chainStart;
             checkFunOps = 0;
+#if GROUND_TERM_CHECK
             checkGroundTermOps = 0;
+#endif
             continue;
           }
         }
 
+#if GROUND_TERM_CHECK
         if (treeOp->isCheckGroundTerm()) {
           checkGroundTermOps++;
           //if there were too many CHECK_GROUND_TERM alternative operations, put them
@@ -1517,7 +1525,8 @@ void CodeTree::incorporate(CodeStack& code)
             continue;
           }
         }
-      } // for(;;) 
+#endif
+      } // for(;;)
 
       if (treeOp->isLitEnd()) {
         lastMatchedILS = treeOp->getILS();
@@ -1613,7 +1622,11 @@ void CodeTree::compressCheckOps(CodeOp* chainStart)
     if constexpr (k == SearchStruct::FN_STRUCT) {
       ofKind = op->isCheckFun();
     } else {
+#if GROUND_TERM_CHECK
       ofKind = op->isCheckGroundTerm();
+#else
+      ASSERTION_VIOLATION;
+#endif
     }
 
     if (ofKind) {
@@ -1644,7 +1657,11 @@ void CodeTree::compressCheckOps(CodeOp* chainStart)
     if constexpr (k==SearchStruct::FN_STRUCT) {
       return op1->_arg() < op2->_arg();
     } else {
+#if GROUND_TERM_CHECK
       return op1->getTargetTerm() < op2->getTargetTerm();
+#else
+      ASSERTION_VIOLATION;
+#endif
     }
   });
 
@@ -1653,8 +1670,12 @@ void CodeTree::compressCheckOps(CodeOp* chainStart)
       ASS(chfOps[i]->isCheckFun());
       res->values.push_back(chfOps[i]->_arg());
     } else {
+#if GROUND_TERM_CHECK
       ASS(chfOps[i]->isCheckGroundTerm());
       res->values.push_back(chfOps[i]->getTargetTerm());
+#else
+      ASSERTION_VIOLATION;
+#endif
     }
     res->targets.push_back(chfOps[i]);
     chfOps[i]->setAlternative(0);
@@ -1785,9 +1806,12 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
       //  alt now sits in ss->targets[], so the SS is its referrer.
       if (alt) setReferrer(alt, &ss->landingOp);
       if(alt) {
-	      ASS( (ss->kind==SearchStruct::FN_STRUCT && alt->isCheckFun()) ||
-	      (ss->kind==SearchStruct::FN_TABLE && alt->isCheckFun()) ||
-	      (ss->kind==SearchStruct::GROUND_TERM_STRUCT && alt->isCheckGroundTerm()) );
+	      ASS( (ss->kind==SearchStruct::FN_STRUCT && alt->isCheckFun())
+        || (ss->kind==SearchStruct::FN_TABLE && alt->isCheckFun())
+#if GROUND_TERM_CHECK
+        || (ss->kind==SearchStruct::GROUND_TERM_STRUCT && alt->isCheckGroundTerm())
+#endif
+        );
         // if (ss->landingOp._mcode) { jitSearchStruct(ss); }  // Re-emit: target pointer changed
         return;
       }
@@ -1814,6 +1838,7 @@ void CodeTree::optimizeMemoryAfterRemoval(Stack<CodeOp*>* firstsInBlocks, CodeOp
       for(size_t i=0; i<ss->length(); i++) {
         if(ss->targets[i]!=0) {
           //the SearchStruct still contains something, so we won't delete it
+          //TODO: we might want to compress the SearchStruct, if there are too many zeroes
           // if (ss->landingOp._mcode) { jitSearchStruct(ss); }  // Re-emit: target slot nulled
           return;
         }

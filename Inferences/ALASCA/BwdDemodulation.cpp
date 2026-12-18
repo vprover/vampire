@@ -21,23 +21,6 @@ BwdDemodulation::BwdDemodulation(SaturationAlgorithm& salg)
   : _shared(salg.alascaState()), _index(salg.getSimplifyingIndex<AlascaIndex<Rhs>>())
 {}
 
-////////////////////////////////////////////////////////////////////////////////////////////////////
-// RULE APPLICATION
-////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-auto applyResultSubstitution(ResultSubstitution& subs, TermList t)
-{ return subs.applyToBoundQuery(t); }
-
-auto applyResultSubstitution(ResultSubstitution& subs, Literal* lit)
-{ 
-  Stack<TermList> terms(lit->arity()); 
-  for (unsigned i = 0; i < lit->arity(); i++) {
-    terms.push(applyResultSubstitution(subs, *lit->nthArgument(i)));
-  }
-  return Literal::create(lit, terms.begin());
-}
-
 /**
  * Perform backward simplification with @b premise.
  *
@@ -51,7 +34,7 @@ void BwdDemodulation::perform(Clause* premise, BwSimplificationRecordIterator& s
   for (auto lhs : Lhs::iter(_shared, premise)) {
     DEBUG_CODE(cnt++;)
     Stack<BwSimplificationRecord> simpls;
-    Set<unsigned> simplified;
+    Set<unsigned, FnvHash> simplified;
     for (auto rhs : _index->instances(lhs.biggerSide())) {
         auto toSimpl = rhs.data->clause;
         if (simplified.contains(toSimpl->number())) {

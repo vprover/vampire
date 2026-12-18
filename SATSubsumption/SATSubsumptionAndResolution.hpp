@@ -18,7 +18,6 @@
 
 #include "Kernel/Clause.hpp"
 #include "Lib/Slice.hpp"
-#include <chrono>
 
 #include "./subsat/subsat.hpp"
 
@@ -412,8 +411,8 @@ private:
    * @param polarity the polarity of the match
    * @return true if the literals are matched
    */
-  bool checkAndAddMatch(Kernel::Literal *l_i,
-                        Kernel::Literal *m_j,
+  bool checkAndAddMatch(const Kernel::Literal *l_i,
+                        const Kernel::Literal *m_j,
                         unsigned i,
                         unsigned j,
                         bool polarity);
@@ -443,8 +442,6 @@ private:
   Kernel::Clause *generateConclusion(bool forward);
 
 public:
-  using clock = std::chrono::steady_clock;
-
   SATSubsumptionAndResolution() : _sidePremise(nullptr), _mainPremise(nullptr),
                                  _m(0), _n(0)
   { }
@@ -526,7 +523,7 @@ public:
    * @param sidePremise The clause resolving with @b mainPremise.
    */
   static Kernel::Clause *getSubsumptionResolutionConclusion(Kernel::Clause *mainPremise,
-                                                            Kernel::Literal *m_j,
+                                                            const Kernel::Literal *m_j,
                                                             Kernel::Clause *sidePremise,
                                                             bool forward);
   };

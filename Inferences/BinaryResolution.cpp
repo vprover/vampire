@@ -13,6 +13,7 @@
  */
 
 #include "Debug/RuntimeStatistics.hpp"
+#include "Debug/TimeProfiling.hpp"
 
 #include "Indexing/ResultSubstitution.hpp"
 #include "Kernel/UnificationWithAbstraction.hpp"
@@ -55,7 +56,7 @@ BinaryResolution::BinaryResolution(SaturationAlgorithm& salg)
  * in which case also ls is assumed to be not 0.
  */
 template<class ComputeConstraints>
-Clause* BinaryResolution::generateClause(Clause* queryCl, Literal* queryLit, Clause* resultCl, Literal* resultLit,
+Clause* BinaryResolution::generateClause(Clause* queryCl, const Literal* queryLit, Clause* resultCl, const Literal* resultLit,
           ResultSubstitutionSP subs, ComputeConstraints computeConstraints, const Options& opts, bool afterCheck,
           const PassiveClauseContainer* passiveClauseContainer, Ordering* ord, LiteralSelector* ls,
           PartialRedundancyHandler const* parRedHandler)
@@ -64,6 +65,20 @@ Clause* BinaryResolution::generateClause(Clause* queryCl, Literal* queryLit, Cla
   DEBUG_RESOLUTION(0, "rhs: ", *resultLit, " (clause: ", resultCl->number(), ")")
   DEBUG_RESOLUTION(0, "subs: ", *subs)
   ASS(resultCl->store()==Clause::ACTIVE);//Added to check that generation only uses active clauses
+
+  // The "resolution" node wraps a lazy flatMap chain that does two quite different
+  // things -- retrieve unifiable candidates from the substitution tree, then build a
+  // resolvent from each -- and measured only their sum, 21.5% of a sweep's instructions
+  // and the largest unattributed figure in the prover. Superposition is already split
+  // this way, into "superposition" for the retrieval side and "perform superposition"
+  // for the inference; that resolution was not is an accident of where the call sits
+  // (inside a lambda) rather than a decision. With this the two rules are comparable,
+  // and what stays as "resolution" self time is retrieval.
+  //
+  // Scoped above the colour check rather than below it: refusing to build a resolvent
+  // is part of attempting one, and the age/weight pre-checks below are exactly the kind
+  // of work worth seeing.
+  TIME_TRACE("perform resolution");
 
   if(!ColorHelper::compatible(queryCl->color(),resultCl->color()) ) {
     env.statistics->inferencesSkippedDueToColors++;
@@ -101,13 +116,13 @@ Clause* BinaryResolution::generateClause(Clause* queryCl, Literal* queryLit, Cla
 
   if(hasAgeLimitStrike) {
     for(unsigned i=0;i<clength;i++) {
-      Literal* curr=(*queryCl)[i];
+      auto curr=(*queryCl)[i];
       if(curr!=queryLit) {
         wlb+=curr->weight();
       }
     }
     for(unsigned i=0;i<dlength;i++) {
-      Literal* curr=(*resultCl)[i];
+      auto curr=(*resultCl)[i];
       if(curr!=resultLit) {
         wlb+=curr->weight();
       }
@@ -119,9 +134,9 @@ Clause* BinaryResolution::generateClause(Clause* queryCl, Literal* queryLit, Cla
     }
   }
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
-  Literal* queryLitAfter = 0;
+  const Literal* queryLitAfter = 0;
   if (afterCheck && queryCl->numSelected() > 1) {
     TIME_TRACE(TimeTrace::LITERAL_ORDER_AFTERCHECK);
     queryLitAfter = subs->applyToQuery(queryLit);
@@ -129,9 +144,9 @@ Clause* BinaryResolution::generateClause(Clause* queryCl, Literal* queryLit, Cla
 
   resLits->loadFromIterator(constraints->iterFifo());
   for(unsigned i=0;i<clength;i++) {
-    Literal* curr=(*queryCl)[i];
+    auto curr=(*queryCl)[i];
     if(curr!=queryLit) {
-      Literal* newLit = subs->applyToQuery(curr);
+      auto newLit = subs->applyToQuery(curr);
       if(hasAgeLimitStrike) {
         wlb+=newLit->weight() - curr->weight();
         if(passiveClauseContainer->exceedsWeightLimit(wlb, numPositiveLiteralsLowerBound, inf)) {
@@ -156,16 +171,16 @@ Clause* BinaryResolution::generateClause(Clause* queryCl, Literal* queryLit, Cla
     }
   }
 
-  Literal* qrLitAfter = 0;
+  const Literal* qrLitAfter = 0;
   if (afterCheck && resultCl->numSelected() > 1) {
     TIME_TRACE(TimeTrace::LITERAL_ORDER_AFTERCHECK);
     qrLitAfter = subs->applyToResult(resultLit);
   }
 
   for(unsigned i=0;i<dlength;i++) {
-    Literal* curr=(*resultCl)[i];
+    auto curr=(*resultCl)[i];
     if(curr!=resultLit) {
-      Literal* newLit = subs->applyToResult(curr);
+      auto newLit = subs->applyToResult(curr);
       if(hasAgeLimitStrike) {
         wlb+=newLit->weight() - curr->weight();
         if(passiveClauseContainer->exceedsWeightLimit(wlb, numPositiveLiteralsLowerBound, inf)) {
@@ -198,11 +213,11 @@ Clause* BinaryResolution::generateClause(Clause* queryCl, Literal* queryLit, Cla
 
   inf_destroyer.disable(); // ownership passed to the the clause below
   Clause *cl = Clause::fromStack(*resLits, inf);
-  Literal *qAnsLit, *rAnsLit;
+  const Literal *qAnsLit, *rAnsLit;
   if ((env.options->questionAnswering() == Options::QuestionAnsweringMode::SYNTHESIS) &&
       (qAnsLit = queryCl->getAnswerLiteral()) && (rAnsLit = resultCl->getAnswerLiteral())) {
-    Literal* sqAnsLit = subs->applyToQuery(qAnsLit);
-    Literal* srAnsLit = subs->applyToResult(rAnsLit);
+    auto sqAnsLit = subs->applyToQuery(qAnsLit);
+    auto srAnsLit = subs->applyToResult(rAnsLit);
     bool queryNeg = queryLit->isNegative();
     env.proofExtra.insert(cl, new BinaryResolutionExtra(
       queryLit,
@@ -220,8 +235,8 @@ Clause* BinaryResolution::generateClause(Clause* queryCl, Literal* queryLit, Cla
 }
 
 
-Clause* BinaryResolution::generateClause(Clause* queryCl, Literal* queryLit,
-                                         Clause* resultCl, Literal* resultLit,
+Clause* BinaryResolution::generateClause(Clause* queryCl, const Literal* queryLit,
+                                         Clause* resultCl, const Literal* resultLit,
                                          AbstractingUnifier& uwa, const Options& opts, SaturationAlgorithm& salg) {
   // perform binary resolution on query results
   auto subs = ResultSubstitution::fromSubstitution(&uwa.subs(), RetrievalAlgorithms::DefaultVarBanks::query, RetrievalAlgorithms::DefaultVarBanks::internal);

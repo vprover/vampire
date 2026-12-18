@@ -46,37 +46,39 @@
 using namespace std;
 #endif
 
-using namespace Inferences;
 using namespace Lib;
 using namespace Kernel;
 using namespace Indexing;
 using namespace Saturation;
 using std::pair;
 
-Superposition::Superposition(SaturationAlgorithm& salg)
-  : _higherOrder(env.higherOrder()),
-    _salg(salg),
-    _subtermIndex(salg.getGeneratingIndex<SuperpositionSubtermIndex>()),
+namespace Inferences {
+
+template<bool higherOrder>
+Superposition<higherOrder>::Superposition(SaturationAlgorithm& salg)
+  : _salg(salg),
+    _subtermIndex(salg.getGeneratingIndex<SuperpositionSubtermIndex<higherOrder>>()),
     _lhsIndex(salg.getGeneratingIndex<SuperpositionLHSIndex>())
 {}
 
-ClauseIterator Superposition::generateClauses(Clause* premise)
+template<bool higherOrder>
+ClauseIterator Superposition<higherOrder>::generateClauses(Clause* premise)
 {
   auto itf = premise->getSelectedLiteralIterator()
     // Get an iterator of pairs of selected literals and rewritable subterms of those literals
     // A subterm is rewritable (see EqHelper) if it is a non-variable subterm of either
     // a maximal side of an equality or of a non-equational literal
-    .flatMap([this](Literal* lit)
+    .flatMap([this](const Literal* lit)
       // returns an iterator over the rewritable subterms
-      { return pushPairIntoRightIterator(lit, EqHelper::getSubtermIterator(lit, _salg.getOrdering(), _higherOrder)); })
+      { return pushPairIntoRightIterator(lit, EqHelper::getSubtermIterator<higherOrder>(lit, _salg.getOrdering())); })
 
     // Get clauses with a literal whose complement unifies with the rewritable subterm,
     // returns a pair with the original pair and the unification result (includes substitution)
-    .flatMap([this](pair<Literal*, TypedTermList> arg)
-      { return pushPairIntoRightIterator(arg, _lhsIndex->getUwa(arg.second, _salg.getOptions().unificationWithAbstraction(), _salg.getOptions().unificationWithAbstractionFixedPointIteration())); })
+    .flatMap([this](pair<const Literal*, TypedTermList> arg)
+      { return pushPairIntoRightIterator(arg, _lhsIndex->getUwa<higherOrder>(arg.second, _salg.getOptions())); })
 
     // Perform forward superposition
-    .map([this,premise](pair<pair<Literal*, TypedTermList>, QueryRes<AbstractingUnifier*, TermLiteralClause>> arg)
+    .map([this,premise](pair<pair<const Literal*, TypedTermList>, QueryRes<AbstractingUnifier*, TermLiteralClause>> arg)
       {
         auto& qr = arg.second;
         return performSuperposition(premise, arg.first.first, arg.first.second,
@@ -85,16 +87,16 @@ ClauseIterator Superposition::generateClauses(Clause* premise)
 
   auto itb = premise->getSelectedLiteralIterator()
     // Get LHSs of all selected positive literals for superposition
-    .flatMap([this](Literal* lit)
+    .flatMap([this](const Literal* lit)
       { return pvi( pushPairIntoRightIterator(lit, EqHelper::getSuperpositionLHSIterator(lit, _salg.getOrdering(), _salg.getOptions())) ); })
 
     // Get clauses that unify with these LHSs, modulo abstraction
-    .flatMap([this] (pair<Literal*, TermList> arg)
+    .flatMap([this] (pair<const Literal*, TermList> arg)
       { return pushPairIntoRightIterator(arg,
-          _subtermIndex->getUwa(TypedTermList(arg.second, SortHelper::getEqualityArgumentSort(arg.first)), _salg.getOptions().unificationWithAbstraction(), _salg.getOptions().unificationWithAbstractionFixedPointIteration())); })
+          _subtermIndex->template getUwa<higherOrder>(TypedTermList(arg.second, SortHelper::getEqualityArgumentSort(arg.first)), _salg.getOptions())); })
 
     // Perform backward superposition
-    .map([this,premise](pair<pair<Literal*, TermList>, QueryRes<AbstractingUnifier*, TermLiteralClause>> arg) -> Clause*
+    .map([this,premise](pair<pair<const Literal*, TermList>, QueryRes<AbstractingUnifier*, TermLiteralClause>> arg) -> Clause*
     {
       // Self-superpositions are only done in forwards mode
       if (premise == arg.second.data->clause) {
@@ -126,7 +128,8 @@ ClauseIterator Superposition::generateClauses(Clause* premise)
  *
  * This function also updates the statistics.
  */
-bool Superposition::checkClauseColorCompatibility(Clause* eqClause, Clause* rwClause)
+template<bool higherOrder>
+bool Superposition<higherOrder>::checkClauseColorCompatibility(Clause* eqClause, Clause* rwClause)
 {
   if(ColorHelper::compatible(rwClause->color(), eqClause->color())) {
     return true;
@@ -148,7 +151,7 @@ bool Superposition::checkClauseColorCompatibility(Clause* eqClause, Clause* rwCl
  * Such situation would mean that there is no ground substitution in which
  * @c eqLHS would be the larger argument of the largest literal.
  */
-bool Superposition::checkSuperpositionFromVariable(Clause* eqClause, Literal* eqLit, TermList eqLHS)
+bool checkSuperpositionFromVariable(Clause* eqClause, const Literal* eqLit, TermList eqLHS)
 {
   ASS(eqLHS.isVar());
   //if we should do rewriting, LHS cannot appear inside RHS
@@ -156,7 +159,7 @@ bool Superposition::checkSuperpositionFromVariable(Clause* eqClause, Literal* eq
 
   unsigned clen = eqClause->length();
   for(unsigned i=0; i<clen; i++) {
-    Literal* lit = (*eqClause)[i];
+    auto lit = (*eqClause)[i];
     if(lit==eqLit) {
       continue;
     }
@@ -185,22 +188,22 @@ bool Superposition::checkSuperpositionFromVariable(Clause* eqClause, Literal* eq
  * the resulting clause will not be over the weight limit, just that
  * it cannot be cheaply determined at this time.
  */
-bool earlyWeightLimitCheck(Clause* eqClause, Literal* eqLit,
-      Clause* rwClause, Literal* rwLit, TermList rwTerm, TermList eqLHS, TermList eqRHS,
+bool earlyWeightLimitCheck(Clause* eqClause, const Literal* eqLit,
+      Clause* rwClause, const Literal* rwLit, TermList rwTerm, TermList eqLHS, TermList eqRHS,
       ResultSubstitutionSP subst, bool eqIsResult, const PassiveClauseContainer* passiveClauseContainer, unsigned numPositiveLiteralsLowerBound, const Inference& inf)
 {
   unsigned nonInvolvedLiteralWLB=0;//weight lower bound for literals that aren't going to be rewritten
 
   unsigned rwLength = rwClause->length();
   for(unsigned i=0;i<rwLength;i++) {
-    Literal* curr=(*rwClause)[i];
+    auto curr=(*rwClause)[i];
     if(curr!=rwLit) {
       nonInvolvedLiteralWLB+=curr->weight();
     }
   }
   unsigned eqLength = eqClause->length();
   for(unsigned i=0;i<eqLength;i++) {
-    Literal* curr=(*eqClause)[i];
+    auto curr=(*eqClause)[i];
     if(curr!=eqLit) {
       nonInvolvedLiteralWLB+=curr->weight();
     }
@@ -254,15 +257,16 @@ bool earlyWeightLimitCheck(Clause* eqClause, Literal* eqLit,
  * If superposition should be performed, return result of the superposition,
  * otherwise return 0.
  */
-Clause* Superposition::performSuperposition(
-    Clause* rwClause, Literal* rwLit, TermList rwTerm,
-    Clause* eqClause, Literal* eqLit, TermList eqLHS,
+template<bool higherOrder>
+Clause* Superposition<higherOrder>::performSuperposition(
+    Clause* rwClause, const Literal* rwLit, TermList rwTerm,
+    Clause* eqClause, const Literal* eqLit, TermList eqLHS,
     AbstractingUnifier* unifier, bool eqIsResult)
 {
   TIME_TRACE("perform superposition");
   // we want the rwClause and eqClause to be active
-  ASS(rwClause->store()==Clause::ACTIVE);
-  ASS(eqClause->store()==Clause::ACTIVE);
+  ASS_EQ(rwClause->store(),Clause::ACTIVE);
+  ASS_EQ(eqClause->store(),Clause::ACTIVE);
 
   // the first checks the reference and the second checks the stack
   auto subst = ResultSubstitution::fromSubstitution(&unifier->subs(), RetrievalAlgorithms::DefaultVarBanks::query, RetrievalAlgorithms::DefaultVarBanks::internal);
@@ -321,7 +325,7 @@ Clause* Superposition::performSuperposition(
 
   TermList tgtTermS = subst->apply(tgtTerm, eqIsResult);
 
-  Literal* rwLitS = subst->apply(rwLit, !eqIsResult);
+  auto rwLitS = subst->apply(rwLit, !eqIsResult);
   TermList rwTermS = subst->apply(rwTerm, !eqIsResult);
 
   //cout << "Check ordering on " << tgtTermS.toString() << " and " << rwTermS.toString() << endl;
@@ -348,7 +352,7 @@ Clause* Superposition::performSuperposition(
     }
   }
 
-  Literal* tgtLitS = EqHelper::replace(rwLitS,rwTermS,tgtTermS);
+  auto tgtLitS = EqHelper::replace(rwLitS,rwTermS,tgtTermS);
 
   static bool doSimS = _salg.getOptions().simulatenousSuperposition();
 
@@ -370,7 +374,7 @@ Clause* Superposition::performSuperposition(
   }
 #endif
 
-  Recycled<Stack<Literal*>> res;
+  Recycled<LiteralStack> res;
   res->reserve(rwLength + eqLength - 1 + unifier->maxNumberOfConstraints());
 
   static bool afterCheck = _salg.getOptions().literalMaximalityAftercheck() && _salg.getLiteralSelector().isBGComplete();
@@ -378,9 +382,9 @@ Clause* Superposition::performSuperposition(
   res->push(tgtLitS);
   unsigned weight=tgtLitS->weight();
   for(unsigned i=0;i<rwLength;i++) {
-    Literal* curr=(*rwClause)[i];
+    auto curr=(*rwClause)[i];
     if(curr!=rwLit) {
-      Literal* currAfter = subst->apply(curr, !eqIsResult);
+      auto currAfter = subst->apply(curr, !eqIsResult);
 
       if (doSimS) {
         currAfter = EqHelper::replace(currAfter,rwTermS,tgtTermS);
@@ -412,16 +416,16 @@ Clause* Superposition::performSuperposition(
   }
 
   {
-    Literal* eqLitS = 0;
+    const Literal* eqLitS = 0;
     if (afterCheck && eqClause->numSelected() > 1) {
       TIME_TRACE(TimeTrace::LITERAL_ORDER_AFTERCHECK);
       eqLitS = Literal::createEquality(true,eqLHSS,tgtTermS,eqLHSsort);
     }
 
     for(unsigned i=0;i<eqLength;i++) {
-      Literal* curr=(*eqClause)[i];
+      auto curr=(*eqClause)[i];
       if(curr!=eqLit) {
-        Literal* currAfter = subst->apply(curr, eqIsResult);
+        auto currAfter = subst->apply(curr, eqIsResult);
 
         if(EqHelper::isEqTautology(currAfter)) {
           return nullptr;
@@ -466,7 +470,7 @@ Clause* Superposition::performSuperposition(
 
   inf_destroyer.disable(); // ownership passed to the the clause below
   auto clause = Clause::fromStack(*res, inf);
-  Literal *rwAnsLit, *eqAnsLit;
+  const Literal *rwAnsLit, *eqAnsLit;
   if ((env.options->questionAnswering() == Options::QuestionAnsweringMode::SYNTHESIS) &&
       (rwAnsLit = rwClause->getAnswerLiteral()) && (eqAnsLit = eqClause->getAnswerLiteral())) {
     env.proofExtra.insert(clause, new SuperpositionExtra(
@@ -488,4 +492,9 @@ Clause* Superposition::performSuperposition(
   }
 
   return clause;
+}
+
+template class Superposition<false>;
+template class Superposition<true>;
+
 }

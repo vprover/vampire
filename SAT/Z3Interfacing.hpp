@@ -110,10 +110,10 @@ namespace ProblemExport {
   struct ApiCalls {
     std::ofstream out;
     z3::context& _ctxt;
-    Map<std::string, std::string> _escapedNames; // <- maps string -> unique string that can be used as c++ variable
-    Map<std::string, Map<std::string, unsigned>> _escapePrefixes; // <- maps c++ variable prefix of _escapedNames -> strings that have been escaped to it
+    Map<std::string, std::string, FnvHash> _escapedNames; // <- maps string -> unique string that can be used as c++ variable
+    Map<std::string, Map<std::string, unsigned, FnvHash>, FnvHash> _escapePrefixes; // <- maps c++ variable prefix of _escapedNames -> strings that have been escaped to it
 
-    Set<std::string> _predeclaredConstants; // <- c++ variable names of been declared using declare_const
+    Set<std::string, FnvHash> _predeclaredConstants; // <- c++ variable names of been declared using declare_const
     ApiCalls(ApiCalls &&) = default;
     ApiCalls(std::ofstream out, z3::context& context) : out(std::move(out)), _ctxt(context) {}
 
@@ -221,8 +221,8 @@ public:
 
   struct FuncOrPredId
   {
-    explicit FuncOrPredId(unsigned id, bool isPredicate, Term *forSorts = nullptr) : id(id), isPredicate(isPredicate), forSorts(forSorts) {}
-    explicit FuncOrPredId(Term* term) :
+    explicit FuncOrPredId(unsigned id, bool isPredicate, const Term *forSorts = nullptr) : id(id), isPredicate(isPredicate), forSorts(forSorts) {}
+    explicit FuncOrPredId(const Term* term) :
       FuncOrPredId(
         term->functor(),
         term->isLiteral(),
@@ -238,7 +238,7 @@ public:
      * in the monomorphic case, nullptr
      * in the polymorphic case, some term of the form f(<sorts>, ...) which we use only for sort information
      */
-    Term *forSorts;
+    const Term *forSorts;
 
     friend struct std::hash<FuncOrPredId> ;
     friend bool operator==(FuncOrPredId const& l, FuncOrPredId const& r)
@@ -276,18 +276,20 @@ private:
   void addAssumption(SATLiteral lit);
   void solveModuloAssumptionsAndSetStatus();
 
-  Map<SortId, z3::sort> _sorts;
+  Map<SortId, z3::sort, TermListHash> _sorts;
   struct Z3Hash {
     static unsigned hash(z3::func_decl const& c) { return c.hash(); }
     static unsigned hash(z3::expr const& c) { return c.hash(); }
-    static bool equals(z3::func_decl const& l, z3::func_decl const& r) { return z3::eq(l,r); }
-    static bool equals(z3::expr const& l, z3::expr const& r) { return z3::eq(l,r); }
   };
-  Map<z3::func_decl, FuncOrPredId , Z3Hash > _fromZ3;
+  struct Z3Equal {
+    bool operator()(z3::func_decl const& l, z3::func_decl const& r) const { return z3::eq(l,r); }
+    bool operator()(z3::expr const& l, z3::expr const& r) const { return z3::eq(l,r); }
+  };
+  Map<z3::func_decl, FuncOrPredId, Z3Hash, Z3Equal> _fromZ3;
   Map<FuncOrPredId,  z3::func_decl, StlHash> _toZ3;
-  Set<SortId> _createdTermAlgebras;
+  Set<SortId, TermListHash> _createdTermAlgebras;
 
-  z3::func_decl const& findConstructor(Term* t);
+  z3::func_decl const& findConstructor(const Term* t);
   void createTermAlgebra(TermList sort);
 
   z3::sort getz3sort(SortId s);
@@ -297,7 +299,7 @@ private:
   friend struct ToZ3Expr;
   friend struct EvaluateInModel;
 public:
-  Term* evaluateInModel(Term* trm);
+  const Term* evaluateInModel(const Term* trm);
 #if VDEBUG
   z3::model& getModel() { return _model; }
 #endif
@@ -318,7 +320,7 @@ public:
   };
 
 
-  z3::expr getRepresentation(Term* trm);
+  z3::expr getRepresentation(const Term* trm);
   Representation getRepresentation(SATLiteral lit);
   Representation getRepresentation(SATClause* cl);
 
@@ -344,17 +346,17 @@ private:
   Coproduct<ProblemExport::NoExport, ProblemExport::Smtlib, ProblemExport::ApiCalls> _exporter;
 
 
-  BiMap<SATLiteral, z3::expr, DefaultHash, Z3Hash> _assumptionLookup;
+  BiMap<SATLiteral, z3::expr, SATLiteralHash, Z3Hash, std::equal_to<SATLiteral>, Z3Equal> _assumptionLookup;
   Option<std::ofstream> _out;
-  Map<unsigned, z3::expr> _varNames;
-  Map<TermList, z3::expr> _termIndexedConstants;
-  Map<Signature::Symbol*, z3::expr> _constantNames;
+  Map<unsigned, z3::expr, FnvHash> _varNames;
+  Map<TermList, z3::expr, TermListHash> _termIndexedConstants;
+  Map<const Signature::Symbol*, z3::expr, FnvHash> _constantNames;
 
   bool     isNamedExpr(unsigned var) const;
   z3::expr getNameExpr(unsigned var);
 
   z3::expr getNamingConstantFor(TermList name, z3::sort sort);
-  z3::expr getConst(Signature::Symbol* symb, z3::sort srt);
+  z3::expr getConst(const Signature::Symbol* symb, z3::sort srt);
 
   template<class Value>
   void             z3_set_param(const char* k, Value const& v);

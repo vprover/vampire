@@ -20,6 +20,9 @@
 
 #include "Otter.hpp"
 
+#include <fstream>
+#include <memory>
+
 namespace Saturation {
 
 using namespace Kernel;
@@ -31,11 +34,45 @@ public:
   using Otter::Otter;
 
 protected:
-  void poppedFromUnprocessed(Clause* c) override;
+  void afterUnprocessedLoop(unsigned popsElapsed) override;
 
-  bool shouldUpdateLimits();
+  bool shouldUpdateLimits(unsigned popsElapsed);
 
   long long estimatedReachableCount();
+
+private:
+  /** Unprocessed pops seen since the last limit update. */
+  unsigned _leftoverPops = 0;
+  /** Every afterUnprocessedLoop call, including calls with no pops. */
+  unsigned long long _unprocessedLoops = 0;
+
+  /** Running cost of limit maintenance, against which the -lmb budget is checked.
+   * Kept in both units because which one matters depends on which limit binds;
+   * see bindingResourceIsInstructions(). */
+  long long _maintenanceMicros = 0;   //< microseconds spent in updates
+  long _maintenanceInstrs = 0;        //< mega-instructions spent in updates
+
+  bool withinMaintenanceBudget();
+  bool bindingResourceIsInstructions();
+
+  /** Trace of limit-update decisions, for reproducing an LRS run exactly.
+   * Opened lazily on first use from -lrs_save_trace_file / -lrs_load_trace_file.
+   * Each record is "<unprocessed loop number> <estimate returned>".
+   * Pop counts cannot distinguish updates delayed by the maintenance budget
+   * across loops with no pops. */
+  std::unique_ptr<std::ofstream> _saveTrace;
+  std::unique_ptr<std::ifstream> _loadTrace;
+  bool _traceOpened = false;
+  void openTraceFiles();
+
+  /** Replay state: the next record read ahead from _loadTrace, and the result to
+   * hand back for the update it describes. */
+  bool _haveNextRecord = false;
+  bool _traceExhausted = false;
+  unsigned long long _nextRecordLoop = 0;
+  long long _nextRecordResult = -1;
+  bool replaying() const { return _loadTrace != nullptr; }
+  bool readNextRecord();
 };
 
 };

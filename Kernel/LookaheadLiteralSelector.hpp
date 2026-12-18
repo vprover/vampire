@@ -44,9 +44,9 @@ public:
 protected:
   void doSelection(Clause* c, unsigned eligible) override;
 private:
-  Literal* pickTheBest(Literal** lits, unsigned cnt);
+  const Literal* pickTheBest(const Literal** lits, unsigned cnt);
   void removeVariants(LiteralStack& lits);
-  VirtualIterator<std::tuple<>> getGeneraingInferenceIterator(Literal* lit);
+  VirtualIterator<std::tuple<>> getGeneratingInferenceIterator(const Literal* lit);
 
   struct GenIteratorIterator;
 

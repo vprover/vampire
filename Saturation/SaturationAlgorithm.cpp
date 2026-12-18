@@ -26,6 +26,7 @@
 #include "Kernel/LiteralSelector.hpp"
 #include "Kernel/Problem.hpp"
 #include "Kernel/Unit.hpp"
+#include "Kernel/HOL/HOL.hpp"
 
 #include "Inferences/InterpretedEvaluation.hpp"
 #include "Inferences/PolynomialEvaluation.hpp"
@@ -75,13 +76,17 @@
 #include "Inferences/ForwardSubsumptionDemodulation.hpp"
 #include "Inferences/GlobalSubsumption.hpp"
 
+#include "Inferences/HOL/ArgCong.hpp"
 #include "Inferences/HOL/BetaEtaSimplify.hpp"
 #include "Inferences/HOL/BoolEqToDiseq.hpp"
 #include "Inferences/HOL/BoolSimp.hpp"
+#include "Inferences/HOL/Cases.hpp"
 #include "Inferences/HOL/CasesSimp.hpp"
+#include "Inferences/HOL/Choice.hpp"
 #include "Inferences/HOL/CNFOnTheFly.hpp"
 #include "Inferences/HOL/FlexFlexSimplify.hpp"
 #include "Inferences/HOL/ImitateProject.hpp"
+#include "Inferences/HOL/LeibnizEqualityElimination.hpp"
 #include "Inferences/HOL/NegativeExtensionality.hpp"
 #include "Inferences/HOL/PositiveExtensionality.hpp"
 #include "Inferences/HOL/PrimitiveInstantiation.hpp"
@@ -89,16 +94,15 @@
 #include "Inferences/InnerRewriting.hpp"
 #include "Inferences/TermAlgebraReasoning.hpp"
 #include "Inferences/Superposition.hpp"
-#include "Inferences/Choice.hpp"
 #include "Inferences/URResolution.hpp"
 #include "Inferences/Instantiation.hpp"
 #include "Inferences/TheoryInstAndSimp.hpp"
 #include "Inferences/Induction.hpp"
 #include "Inferences/ArithmeticSubtermGeneralization.hpp"
 #include "Inferences/TautologyDeletionISE.hpp"
-#include "Inferences/Cases.hpp"
 #include "Inferences/DefinitionIntroduction.hpp"
 #include "Inferences/LfpRule.hpp"
+#include "Inferences/SubsumptionEqualityResolution.hpp"
 
 #include "Saturation/ExtensionalityClauseContainer.hpp"
 
@@ -149,8 +153,17 @@ std::unique_ptr<PassiveClauseContainer> makeLevel0(bool isOutermost, const Optio
   return std::make_unique<AWPassiveClauseContainer>(isOutermost, opt, name + "AWQ");
 }
 
-std::unique_ptr<PassiveClauseContainer> makeLevel1(bool isOutermost, const Options& opt, std::string name)
+std::unique_ptr<PassiveClauseContainer> makeLevel1(bool isOutermost, bool forHO, const Options& opt, std::string name)
 {
+  if (opt.hoSplitQueues() && forHO) {
+    vector<std::unique_ptr<PassiveClauseContainer>> queues;
+    auto cutoffs = opt.hoSplitQueueCutoffs();
+    for (const auto& co : cutoffs) {
+      auto queueName = name + "HoSQ" + Int::toString(co) + ":";
+      queues.push_back(makeLevel0(false, opt, queueName));
+    }
+    return std::make_unique<HoFeaturesMultiSplitPassiveClauseContainer>(isOutermost, opt, name + "HoFSQ", std::move(queues));
+  }
   if (opt.useTheorySplitQueues()) {
     std::vector<std::unique_ptr<PassiveClauseContainer>> queues;
     auto cutoffs = opt.theorySplitQueueCutoffs();
@@ -165,51 +178,51 @@ std::unique_ptr<PassiveClauseContainer> makeLevel1(bool isOutermost, const Optio
   }
 }
 
-std::unique_ptr<PassiveClauseContainer> makeLevel2(bool isOutermost, const Options& opt, std::string name)
+std::unique_ptr<PassiveClauseContainer> makeLevel2(bool isOutermost, bool forHO, const Options& opt, std::string name)
 {
   if (opt.useAvatarSplitQueues()) {
     std::vector<std::unique_ptr<PassiveClauseContainer>> queues;
     auto cutoffs = opt.avatarSplitQueueCutoffs();
     for (unsigned i = 0; i < cutoffs.size(); i++) {
       auto queueName = name + "AvSQ" + Int::toString(cutoffs[i]) + ":";
-      queues.push_back(makeLevel1(false, opt, queueName));
+      queues.push_back(makeLevel1(false, forHO, opt, queueName));
     }
     return std::make_unique<AvatarMultiSplitPassiveClauseContainer>(isOutermost, opt, name + "AvSQ", std::move(queues));
   }
   else {
-    return makeLevel1(isOutermost, opt, name);
+    return makeLevel1(isOutermost, forHO, opt, name);
   }
 }
 
-std::unique_ptr<PassiveClauseContainer> makeLevel3(bool isOutermost, const Options& opt, std::string name)
+std::unique_ptr<PassiveClauseContainer> makeLevel3(bool isOutermost, bool forHO, const Options& opt, std::string name)
 {
   if (opt.useSineLevelSplitQueues()) {
     std::vector<std::unique_ptr<PassiveClauseContainer>> queues;
     auto cutoffs = opt.sineLevelSplitQueueCutoffs();
     for (unsigned i = 0; i < cutoffs.size(); i++) {
       auto queueName = name + "SLSQ" + Int::toString(cutoffs[i]) + ":";
-      queues.push_back(makeLevel2(false, opt, queueName));
+      queues.push_back(makeLevel2(false, forHO, opt, queueName));
     }
     return std::make_unique<SineLevelMultiSplitPassiveClauseContainer>(isOutermost, opt, name + "SLSQ", std::move(queues));
   }
   else {
-    return makeLevel2(isOutermost, opt, name);
+    return makeLevel2(isOutermost, forHO, opt, name);
   }
 }
 
-std::unique_ptr<PassiveClauseContainer> makeLevel4(bool isOutermost, const Options& opt, std::string name)
+std::unique_ptr<PassiveClauseContainer> makeLevel4(bool isOutermost, bool forHO, const Options& opt, std::string name)
 {
   if (opt.usePositiveLiteralSplitQueues()) {
     std::vector<std::unique_ptr<PassiveClauseContainer>> queues;
     std::vector<float> cutoffs = opt.positiveLiteralSplitQueueCutoffs();
     for (unsigned i = 0; i < cutoffs.size(); i++) {
       auto queueName = name + "PLSQ" + Int::toString(cutoffs[i]) + ":";
-      queues.push_back(makeLevel3(false, opt, queueName));
+      queues.push_back(makeLevel3(false, forHO, opt, queueName));
     }
     return std::make_unique<PositiveLiteralMultiSplitPassiveClauseContainer>(isOutermost, opt, name + "PLSQ", std::move(queues));
   }
   else {
-    return makeLevel3(isOutermost, opt, name);
+    return makeLevel3(isOutermost, forHO, opt, name);
   }
 }
 
@@ -246,7 +259,7 @@ SaturationAlgorithm::SaturationAlgorithm(Problem& prb, const Options& opt)
     _passive = std::make_unique<ManCSPassiveClauseContainer>(true, opt);
   }
   else {
-    _passive = makeLevel4(true, opt, "");
+    _passive = makeLevel4(true, prb.isHigherOrder(), opt, "");
   }
   _active = new ActiveClauseContainer();
 
@@ -449,10 +462,6 @@ void SaturationAlgorithm::onNewUsefulPropositionalClause(Clause* c)
 {
   ASS(c->isPropositional());
 
-  if (env.options->showNewPropositional()) {
-    std::cout << "[SA] new propositional: " << c->toString() << std::endl;
-  }
-
   if (_consFinder) {
     _consFinder->onNewPropositionalClause(c);
   }
@@ -580,22 +589,24 @@ void SaturationAlgorithm::passiveRemovedHandler(Clause* cl)
 /**
  * Add input clause @b cl into the SaturationAlgorithm object
  *
- * The clause @b cl is added into the unprocessed container, unless the
- * set-of-support option is enabled and @b cl has input type equal to
- * @b Clause::AXIOM. In this case, @b cl is put into the active container.
+ * The clause @b cl is added into the unprocessed container, unless it belongs
+ * to the set of support (with sos=on, it is below sos_affinity_threshold;
+ * with sos=theory, it is a pure theory descendant). In this case, @b cl is put
+ * into the active container.
  */
 void SaturationAlgorithm::addInputClause(Clause* cl)
 {
-  ASS_LE(toNumber(cl->inputType()),toNumber(UnitInputType::CLAIM)); // larger input types should not appear in proof search
-
   if (_symEl) {
     _symEl->onInputClause(cl);
   }
 
-  bool sosForAxioms = _opt.sos() == Options::Sos::ON || _opt.sos() == Options::Sos::ALL;
-  sosForAxioms = sosForAxioms && cl->inputType() == UnitInputType::AXIOM;
+  bool sosForAxioms = _opt.sos() == Options::Sos::ON && cl->goalAffinity() < _opt.sosAffinityThreshold();
 
   bool sosForTheory = _opt.sos() == Options::Sos::THEORY && _opt.sosTheoryLimit() == 0;
+
+  // the type-class axioms (not the goal, even if it is a class membership)
+  bool sosForClasses = _opt.sos() == Options::Sos::TYPE_CLASSES && env.higherOrder()
+      && cl->goalAffinity() < GoalAffinity::CONJECTURE && HOL::isTypeClassClause(cl);
 
   if (_opt.sineToAge()) {
     unsigned level = cl->getSineLevel();
@@ -608,7 +619,7 @@ void SaturationAlgorithm::addInputClause(Clause* cl)
     cl->setAge(level);
   }
 
-  if (sosForAxioms || (cl->isPureTheoryDescendant() && sosForTheory)) {
+  if (sosForAxioms || (cl->isPureTheoryDescendant() && sosForTheory) || sosForClasses) {
     addInputSOSClause(cl);
   }
   else {
@@ -627,7 +638,7 @@ void SaturationAlgorithm::addInputClause(Clause* cl)
  */
 LiteralSelector& SaturationAlgorithm::getSosLiteralSelector()
 {
-  if (_opt.sos() == Options::Sos::ALL || _opt.sos() == Options::Sos::THEORY) {
+  if (_opt.sosTotalSelection()) {
     if (!_sosLiteralSelector) {
       _sosLiteralSelector = new TotalLiteralSelector(getOrdering(), getOptions());
     }
@@ -643,7 +654,8 @@ LiteralSelector& SaturationAlgorithm::getSosLiteralSelector()
  */
 void SaturationAlgorithm::addInputSOSClause(Clause* cl)
 {
-  ASS_EQ(toNumber(cl->inputType()),toNumber(UnitInputType::AXIOM));
+  ASS(cl->isPureTheoryDescendant() || cl->goalAffinity() < _opt.sosAffinityThreshold() ||
+      (cl->goalAffinity() < GoalAffinity::CONJECTURE && HOL::isTypeClassClause(cl)));
 
   // we add an extra reference until the clause is added to some container, so that
   // it won't get deleted during some code e.g. in the onNewClause handler
@@ -729,8 +741,8 @@ Clause *SaturationAlgorithm::doImmediateSimplification(Clause* cl0)
 {
   TIME_TRACE("immediate simplification");
 
-  static bool sosTheoryLimit = _opt.sos() == Options::Sos::THEORY;
-  static unsigned sosTheoryLimitAge = _opt.sosTheoryLimit();
+  bool sosTheoryLimit = _opt.sos() == Options::Sos::THEORY;
+  unsigned sosTheoryLimitAge = _opt.sosTheoryLimit();
   static ClauseStack repStack;
   repStack.reset();
 
@@ -1106,12 +1118,11 @@ void SaturationAlgorithm::activate(Clause* cl)
     }
   }
 
-  {
-    TIME_TRACE("splitting")
-    if (_splitter && _opt.splitAtActivation()) {
-      if (_splitter->doSplitting(cl)) {
-        return removeSelected(cl);
-      }
+  if (_splitter && _opt.splitAtActivation()) {
+    // no TIME_TRACE here: Splitter::doSplitting traces itself, and nesting the same
+    // name inside itself would double-count it in the flattened profile
+    if (_splitter->doSplitting(cl)) {
+      return removeSelected(cl);
     }
   }
 
@@ -1189,10 +1200,10 @@ void SaturationAlgorithm::doUnprocessedLoop()
   do {
     newClausesToUnprocessed();
 
+    unsigned unprocessedPops = 0;
     while (!_unprocessed->isEmpty()) {
+      unprocessedPops++;
       Clause* c = _unprocessed->pop();
-      poppedFromUnprocessed(c); // tells LRS's it might make sense to update limits
-
       ASS(!isRefutation(c));
 
       if (forwardSimplify(c)) {
@@ -1207,6 +1218,8 @@ void SaturationAlgorithm::doUnprocessedLoop()
 
       newClausesToUnprocessed();
     }
+
+    afterUnprocessedLoop(unprocessedPops); // may trigger LRS estimate update
 
     ASS(clausesFlushed());
     onAllProcessed(); // in particular, Splitter has now recomputed model which may have triggered deletions and additions
@@ -1329,7 +1342,7 @@ MainLoopResult SaturationAlgorithm::runImpl()
     while (true) {
       doOneAlgorithmStep(); // will bump env.statistics->activations by one
 
-      if (_activationLimit && env.statistics->activations > _activationLimit) {
+      if (_activationLimit && env.statistics->activations >= _activationLimit) {
         throw ActivationLimitExceededException();
       }
       if(_softTimeLimit && Timer::elapsedDeciseconds() - startTime > _softTimeLimit)
@@ -1418,7 +1431,7 @@ SaturationAlgorithm *SaturationAlgorithm::createFromOptions(Problem& prb, const 
     gie->addFront(new Induction(*res));
   }
 
-  if (opt.instantiation() != Options::Instantiation::OFF) {
+  if (opt.instantiation()) {
     res->_instantiation = new Instantiation();
     // res->_instantiation->init();
     gie->addFront(res->_instantiation);
@@ -1432,7 +1445,11 @@ SaturationAlgorithm *SaturationAlgorithm::createFromOptions(Problem& prb, const 
     }
     gie->addFront(new EqualityResolution(*res));
     if(opt.superposition() && !alascaTakesOver){ // in alasca we have a special superposition rule
-      gie->addFront(new Superposition(*res));
+      if (prb.isHigherOrder()) {
+        gie->addFront(new Superposition<true>(*res));
+      } else {
+        gie->addFront(new Superposition<false>(*res));
+      }
     }
   }
   else if (opt.unificationWithAbstraction() != Options::UnificationWithAbstraction::OFF) {
@@ -1440,6 +1457,7 @@ SaturationAlgorithm *SaturationAlgorithm::createFromOptions(Problem& prb, const 
   }
 
   if (prb.isHigherOrder()){
+    gie->addFront(new ArgCong(*res));
     gie->addFront(new NegativeExtensionality(*res));
     if (opt.positiveExtensionality()) {
       gie->addFront(new PositiveExtensionality(*res));
@@ -1447,14 +1465,13 @@ SaturationAlgorithm *SaturationAlgorithm::createFromOptions(Problem& prb, const 
     if(prb.hasFOOL() && opt.booleanEqTrick()){
       gie->addFront(new BoolEqToDiseq(*res));
     }
-    if(true/* !opt.higherOrderUnifDepth() && !opt.applicativeUnify() */){
-      // only add when we are not carrying out higher-order unification
+    if(opt.unificationWithAbstraction() != Options::UnificationWithAbstraction::HOL || opt.higherOrderUnifDepth() == 0){
+      // TODO(HOL): only add when we are not carrying out higher-order unification
       gie->addFront(new ImitateProject(*res));
     }
-  }
-
-  if (opt.choiceReasoning()) {
-    gie->addFront(new Choice());
+    if (opt.choiceReasoning()) {
+      gie->addFront(new Choice(*res));
+    }
   }
 
   gie->addFront(new Factoring(*res));
@@ -1474,23 +1491,26 @@ SaturationAlgorithm *SaturationAlgorithm::createFromOptions(Problem& prb, const 
   if (opt.FOOLParamodulation()) {
     gie->addFront(new FOOLParamodulation());
   }
-  if (opt.cases() && prb.hasFOOL() && !opt.casesSimp()) {
+  // TODO(HOL): Cases only works with HO equalities, but for plain FOOL
+  // problems then we have nothing enabled by default. Maybe FOOLParamodulation?
+  if (opt.cases() && prb.isHigherOrder() && !opt.casesSimp()) {
     gie->addFront(new Cases(*res));
   }
 
   if (opt.complexBooleanReasoning() && prb.hasBoolVar() && prb.isHigherOrder()) {
     gie->addFront(new PrimitiveInstantiation(*res)); //TODO only add in some cases
+    gie->addFront(new LeibnizEqualityElimination(*res));
   }
 
   if((prb.hasLogicalProxy() || prb.hasBoolVar() || prb.hasFOOL()) && prb.isHigherOrder()){
     if(env.options->cnfOnTheFly() != Options::CNFOnTheFly::EAGER && 
        env.options->cnfOnTheFly() != Options::CNFOnTheFly::OFF){
-      gie->addFront(new LazyClausificationGIE(*res));
+      gie->addFront(new LazyClausificationGIE());
     }
   }
 
   if (prb.isHigherOrder() && opt.injectivityReasoning()) {
-    gie->addFront(new Injectivity());
+    gie->addFront(new Injectivity(*res));
   }
   if (mayHaveEquality && env.signature->hasTermAlgebras()) {
     if (opt.termAlgebraCyclicityCheck() == Options::TACyclicityCheck::RULE) {
@@ -1617,11 +1637,7 @@ SaturationAlgorithm *SaturationAlgorithm::createFromOptions(Problem& prb, const 
   }
   if (mayHaveEquality) {
     if (opt.forwardGroundJoinability()) {
-      if (prb.isHigherOrder()) {
-        res->addExpensiveForwardSimplifierToFront<ForwardGroundJoinability<true>>();
-      } else {
-        res->addExpensiveForwardSimplifierToFront<ForwardGroundJoinability<false>>();
-      }
+      res->addExpensiveForwardSimplifierToFront<ForwardGroundJoinability>();
     }
     switch (opt.forwardDemodulation()) {
       case Options::Demodulation::ALL:
@@ -1643,14 +1659,10 @@ SaturationAlgorithm *SaturationAlgorithm::createFromOptions(Problem& prb, const 
 
   if (opt.forwardSubsumption()) {
     if (opt.codeTreeSubsumption()) {
-      if (prb.isHigherOrder()) {
-        res->addForwardSimplifierToFront<CodeTreeForwardSubsumptionAndResolution<true>>();
-      } else {
 #if DEBUG_CODE_TREES
-        res->addForwardSimplifierToFront<ForwardSubsumptionAndResolution>();
+      res->addForwardSimplifierToFront<ForwardSubsumptionAndResolution>();
 #endif
-        res->addForwardSimplifierToFront<CodeTreeForwardSubsumptionAndResolution<false>>();
-      }
+      res->addForwardSimplifierToFront<CodeTreeForwardSubsumptionAndResolution>();
     } else {
       res->addForwardSimplifierToFront<ForwardSubsumptionAndResolution>();
     }
@@ -1690,7 +1702,11 @@ SaturationAlgorithm *SaturationAlgorithm::createFromOptions(Problem& prb, const 
   bool backSubsumption = opt.backwardSubsumption() != Options::Subsumption::OFF;
   bool backSR = opt.backwardSubsumptionResolution() != Options::Subsumption::OFF;
   if (backSubsumption || backSR) {
-    res->addBackwardSimplifierToFront<BackwardSubsumptionAndResolution>();
+    if (prb.isHigherOrder()) {
+      res->addBackwardSimplifierToFront<BackwardSubsumptionAndResolution<true>>();
+    } else {
+      res->addBackwardSimplifierToFront<BackwardSubsumptionAndResolution<false>>();
+    }
   }
 
   if (opt.mode() == Options::Mode::CONSEQUENCE_ELIMINATION) {
@@ -1724,6 +1740,10 @@ std::pair<CompositeISE*, CompositeISEMany> SaturationAlgorithm::createISE(Proble
     res->addFront(new InnerRewriting(salg));
   }
 
+  if (mayHaveEquality && opt.subsumptionEqualityResolution()) {
+    res->addFront(new SubsumptionEqualityResolution());
+  }
+
   if (mayHaveEquality && opt.equationalTautologyRemoval()) {
     res->addFront(new EquationalTautologyRemoval());
   }
@@ -1733,17 +1753,21 @@ std::pair<CompositeISE*, CompositeISEMany> SaturationAlgorithm::createISE(Proble
       res->addFront(new Condensation());
       break;
     case Options::Condensation::FAST:
-      res->addFront(new FastCondensation());
+      if (prb.isHigherOrder()) {
+        res->addFront(new FastCondensation<true>());
+      } else {
+        res->addFront(new FastCondensation<false>());
+      }
       break;
     case Options::Condensation::OFF:
       break;
   }
 
-  if (opt.choiceReasoning()) {
+  if (prb.isHigherOrder() && opt.choiceReasoning()) {
     res->addFront(new ChoiceDefinitionISE());
   }
 
-  if ((prb.hasLogicalProxy() || prb.hasBoolVar() || prb.hasFOOL()) && prb.isHigherOrder()/*  && !opt.addProxyAxioms() */) {
+  if ((prb.hasLogicalProxy() || prb.hasBoolVar() || prb.hasFOOL()) && prb.isHigherOrder()) {
     if(env.options->cnfOnTheFly() == Options::CNFOnTheFly::EAGER){
       resMany.addFront(std::make_unique<EagerClausificationISE>());
     }
@@ -1811,7 +1835,7 @@ std::pair<CompositeISE*, CompositeISEMany> SaturationAlgorithm::createISE(Proble
     res->addFront(new TrivialInequalitiesRemovalISE());
   }
   res->addFront(new TautologyDeletionISE());
-  if (opt.newTautologyDel()) {
+  if (prb.isHigherOrder() && opt.newTautologyDel()) {
     res->addFront(new TautologyDeletionISE2());
   }
   res->addFront(new DuplicateLiteralRemovalISE());

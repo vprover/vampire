@@ -52,8 +52,8 @@ TEST_GENERATION(test_02,
 
 TEST_GENERATION(test_03,
   Generation::AsymmetricTest()
-    .input(clause({  selected(ap(g, {a, b}) != ap(ap(x.sort(s3), b), a))  }))
+    .input(clause({  selected(ap(g, {a, b}) != ap(x.sort(s3), {b, a}))  }))
     .expected(exactly(
-      clause({ ap(g, {a, b}) != ap(lam(srt, lam(srt, ap(g, { ap(ap(y.sort(s3), db1), db0), ap(ap(z.sort(s3), db1), db0) }))), {b, a})  })
+      clause({ ap(g, {a, b}) != ap(lam(srt, lam(srt, ap(g, { ap(y.sort(s3), {db1, db0}), ap(z.sort(s3), {db1, db0}) }))), {b, a})  })
     ))
   )

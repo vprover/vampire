@@ -36,8 +36,8 @@ public:
 
   TermList transformSubterm(TermList t) override;
 
-  void onTermEntry(Term* t) override;
-  void onTermExit(Term* t) override;
+  void onTermEntry(const Term* t) override;
+  void onTermExit(const Term* t) override;
 
 private:
   TermList _what;

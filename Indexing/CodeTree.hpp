@@ -15,12 +15,14 @@
 #ifndef __CodeTree__
 #define __CodeTree__
 
+#include <bit>
+
 #include "Forwards.hpp"
 
 #include "Lib/Allocator.hpp"
 #include "Lib/DArray.hpp"
 #include "Lib/DHMap.hpp"
-#include "Lib/Environment.hpp"
+#include "Lib/FlexibleTail.hpp"
 #include "Lib/Stack.hpp"
 #include "Lib/Vector.hpp"
 
@@ -37,6 +39,8 @@
 #else
 #define JIT_DBG(x)
 #endif
+
+#define GROUND_TERM_CHECK 0
 
 namespace Indexing {
 
@@ -61,13 +65,14 @@ protected:
   * allocated memory "owned" by the particular CodeOp
   * (the details are expected to be descendant specific)
   */
-  void (*_onCodeOpDestroying)(CodeOp* op);
+  virtual void onCodeOpDestroying(CodeOp* op) {}
+  virtual void printSuccess(std::ostream& out, const CodeOp& op) const {}
 
 public:
   void dumpAllOpsWithAddr(std::ostream &out) const;
   void dumpAllOpsWithAddr() const {dumpAllOpsWithAddr(std::cout); };
   CodeTree();
-  ~CodeTree();
+  virtual ~CodeTree();
 
   struct LitInfo
   {
@@ -86,12 +91,11 @@ public:
     bool opposite;
   };
 
-  struct MatchInfo
+  struct MatchInfo : public FlexibleTail<MatchInfo, TermList>
   {
     /** Index of the matched LitInfo in the EContext */
     unsigned liIndex;
-    /** array of bindings */
-    TermList bindings[1];
+    TermList *bindings() { return flexibleTail(); }
 
   private:
     void init(ILStruct* ils, unsigned liIndex, DArray<TermList>& bindingArray);
@@ -103,12 +107,12 @@ public:
 
     friend struct ILStruct;
 
-    //these functions are undefined as we take care of the MatchInfo initialisation
+    //these functions are deleted as we take care of the MatchInfo initialisation
     //and destruction ourselves
-    MatchInfo();
-    ~MatchInfo();
-    void operator delete(void*);
-    void* operator new(size_t,unsigned length);
+    MatchInfo() = delete;
+    ~MatchInfo() = delete;
+    void operator delete(void*) = delete;
+    void* operator new(size_t,unsigned length) = delete;
   };
 
   /**
@@ -147,6 +151,7 @@ public:
     void addMatch(unsigned liIndex, DArray<TermList>& bindingArray);
     void deleteMatch(unsigned matchIndex);
     MatchInfo*& getMatch(unsigned matchIndex);
+    const MatchInfo* getMatch(unsigned matchIndex) const;
 
     unsigned matchCnt;
 
@@ -162,12 +167,14 @@ public:
   {
     //it means fail if data==0
     SUCCESS_OR_FAIL = 0,
-    CHECK_GROUND_TERM = 1,
-    LIT_END = 2,
-    CHECK_FUN = 3,
-    ASSIGN_VAR = 4,
-    CHECK_VAR = 5,
-    SEARCH_STRUCT = 6,
+#if GROUND_TERM_CHECK
+    CHECK_GROUND_TERM = FILL,
+#endif
+    LIT_END = 1,
+    CHECK_FUN = 2,
+    ASSIGN_VAR = 3,
+    CHECK_VAR = 4,
+    SEARCH_STRUCT = 5,
   };
   static const unsigned INSTRUCTION_BITS = 3;
   static_assert(SEARCH_STRUCT < 1 << INSTRUCTION_BITS, "Instruction should fit within INSTRUCTION_BITS");
@@ -187,7 +194,9 @@ public:
     }
     static CodeOp getLitEnd(ILStruct* ils);
     static CodeOp getTermOp(Instruction i, unsigned num);
+#if GROUND_TERM_CHECK
     static CodeOp getGroundTermCheck(const Term* trm);
+#endif
 
     bool equalsForOpMatching(const CodeOp& o) const;
 
@@ -203,13 +212,15 @@ public:
     inline bool isLitEnd() const { return _instruction()==LIT_END; }
     inline bool isSearchStruct() const { return _instruction()==SEARCH_STRUCT; }
     inline bool isCheckFun() const { return _instruction()==CHECK_FUN; }
+#if GROUND_TERM_CHECK
     inline bool isCheckGroundTerm() const { return _instruction()==CHECK_GROUND_TERM; }
 
-    inline Term* getTargetTerm() const
+    inline const Term* getTargetTerm() const
     {
       ASS(isCheckGroundTerm());
-      return _data<Term>();
+      return _data<const Term>();
     }
+#endif
 
     template<class T> inline T* getSuccessResult() const { ASS(isSuccess()); return _data<T>(); }
 
@@ -226,10 +237,8 @@ public:
 
     void makeFail() { static_assert(SUCCESS_OR_FAIL==0); _content = 0; }
 
-    friend std::ostream& operator<<(std::ostream& out, const CodeOp& op);
-
     BITFIELD(64,
-      BITFIELD_MEMBER(unsigned, _arg, _setArg, CHAR_BIT * sizeof(unsigned) - INSTRUCTION_BITS,
+      BITFIELD_MEMBER(unsigned, _arg, _setArg, CHAR_BIT * sizeof(uint64_t) - INSTRUCTION_BITS,
       BITFIELD_MEMBER(unsigned, _instruction, _setInstruction, INSTRUCTION_BITS,
       END_BITFIELD
     )))
@@ -289,7 +298,7 @@ public:
      * Returns code op in the structure matching the content
      * of flat term entry @b ftPos.
      */
-    CodeOp* getTargetOp(const FlatTerm::Entry* ftPos);
+    CodeOp* getTargetOp(const FlatTerm::Entry& fte);
     inline size_t length() const { return targets.size(); }
 
     /**
@@ -301,17 +310,18 @@ public:
      * Reads the mirror fields rather than @b targets so that the C++ fast
      * path and the machine-code stub execute the same loads.
      */
-    inline CodeOp* tableLookup(const FlatTerm::Entry* ftPos) const
+    inline CodeOp* tableLookup(const FlatTerm::Entry& ftPos) const
     {
-      if (!ftPos->isFun()) { return nullptr; }
-      size_t f = ftPos->_number();
+      size_t f = ftPos._number();
       return f < tabLen ? tabData[f] : nullptr;
     }
 
     enum Kind
     {
       FN_STRUCT,
+#if GROUND_TERM_CHECK
       GROUND_TERM_STRUCT,
+#endif
       /** Direct-indexed by function symbol / literal header. Root only;
        *  see CodeTree::_root. */
       FN_TABLE
@@ -369,7 +379,7 @@ public:
   {
     SearchStructImpl(size_t length);
 
-    using T = typename std::conditional<k==SearchStruct::FN_STRUCT,unsigned,Term*>::type;
+    using T = typename std::conditional<k==SearchStruct::FN_STRUCT,unsigned,const Term*>::type;
 
     /**
      * Tries to find the code op in @b targets at position where @b val is in @b values.
@@ -383,18 +393,58 @@ public:
   };
 
   using FnSearchStruct = SearchStructImpl<SearchStruct::FN_STRUCT>;
+#if GROUND_TERM_CHECK
   using GroundTermSearchStruct = SearchStructImpl<SearchStruct::GROUND_TERM_STRUCT>;
+#endif
 
   typedef Vector<CodeOp> CodeBlock;
   typedef Stack<CodeOp> CodeStack;
   typedef DArray<TermList> BindingArray;
+
+  /**
+   * A set of query literal positions.
+   * Positions outside CAPACITY are not represented.
+   */
+  struct LitInfoOccupation {
+    static constexpr unsigned CAPACITY = 64;
+
+    LitInfoOccupation() {}
+
+    inline void occupy(const LitInfo& linfo)
+    {
+      if (linfo.litIndex < CAPACITY) {
+        bitmask |= uint64_t{1} << linfo.litIndex;
+      }
+    }
+
+    inline bool isOccupied(const LitInfo& linfo) const
+    {
+      if (linfo.litIndex < CAPACITY) {
+        return bitmask & (uint64_t{1} << linfo.litIndex);
+      }
+      return false;
+    }
+
+    inline void occupy(LitInfoOccupation other)
+    {
+      bitmask |= other.bitmask;
+    }
+
+    inline bool isExclusive() const
+    {
+      return std::has_single_bit(bitmask);
+    }
+
+  private:
+    uint64_t bitmask = 0;
+  };
 
   // This holds the parts relevant only for Matcher<true,...>
   struct RemovingBase {
     Stack<CodeOp*>* firstsInBlocks;
     size_t initFIBDepth;
     bool matchingClauses;
-    DHSet<unsigned> range;
+    DHSet<unsigned, FnvHash, IdentityHash> range;
   };
 
   struct NonRemovingBase {};
@@ -410,7 +460,7 @@ public:
    * this one. After use, the @b deinit function should be called (if
    * present). This allows for reuse of a single object.
    */
-  template<bool removing, bool checkRange, bool higherOrder>
+  template<bool removing, bool checkRange>
   struct Matcher
     : public std::conditional<removing, RemovingBase, NonRemovingBase>::type
   {
@@ -476,7 +526,7 @@ public:
     }
 
   protected:
-    void init(CodeTree* tree_, CodeOp* entry_, LitInfo* linfos_ = 0,
+    void init(CodeTree& tree_, CodeOp* entry_, LitInfoOccupation occupied_ = LitInfoOccupation(), LitInfo* linfos_ = 0,
       size_t linfoCnt_ = 0, Stack<CodeOp*>* firstsInBlocks_ = 0);
 
     bool backtrack();
@@ -484,7 +534,9 @@ public:
     bool doAssignVar();
     bool doCheckVar();
     bool doCheckFun();
+#if GROUND_TERM_CHECK
     bool doCheckGroundTerm();
+#endif
     bool doSearchStruct();
 
     /**
@@ -500,7 +552,7 @@ public:
      * Must be initialized by inheritor (either directly or by
      * a call to the @b prepareLiteral function).
      */
-    FlatTerm* ft;
+    FlatTerm* ft = nullptr;
 
     /** the matcher object is initialized but no execution of code was done yet */
     bool fresh;
@@ -550,6 +602,17 @@ public:
      * are used (they are not in TermCodeTree::TermMatcher).
      */
     size_t curLInfo;
+
+    /**
+     * First executed LitInfo object.
+     * We need this value to return only once per SUCCESS CodeOp.
+     */
+    size_t firstLInfo;
+
+    /**
+     * Bit-Mask indicating which LitInfo objects are occupied.
+     */
+    LitInfoOccupation occupied;
   };
 
   //////// auxiliary methods //////////
@@ -652,11 +715,13 @@ public:
   template<class Visitor>
   void visitAllOps(Visitor visitor) const;
 
+  void printOp(std::ostream& out, const CodeOp& op, bool litStart) const;
+  void printOps(std::ostream& out, const CodeTree& ct, const CodeStack& st) const;
   friend std::ostream& operator<<(std::ostream& out, const CodeTree& ct);
 
   //////////// insertion //////////////
 
-  typedef DHMap<unsigned,unsigned> VarMap;
+  typedef DHMap<unsigned,unsigned, FnvHash, IdentityHash> VarMap;
 
   template<bool forLits>
   struct Compiler
@@ -668,6 +733,8 @@ public:
 
     void handleTerm(const Term* trm);
     void handleVar(unsigned var, Stack<unsigned>* globalCounterparts = nullptr);
+
+  private:
     void handleSubterms(const Term* trm, Stack<unsigned>& globalCounterparts);
 
     CodeStack& code;
@@ -714,14 +781,14 @@ public:
 
   //////// member variables //////////
 
-  bool _clauseCodeTree;
-  unsigned _curTimeStamp;
+  bool _clauseCodeTree = false;
+  unsigned _curTimeStamp = 0;
 
   /** maximal number of local variables in a stored term/literal (always at least 1) */
-  unsigned _maxVarCnt;
+  unsigned _maxVarCnt = 1;
 
   /** Legacy root: the first block. Null whenever @b _root is set. */
-  CodeBlock* _entryPoint;
+  CodeBlock* _entryPoint = nullptr;
 
   /**
    * PARTITIONED ROOT. One sub-tree per head symbol, selected by direct index.
@@ -784,7 +851,7 @@ public:
    *  _entryPoint's head has NO entry: entries re-read _mcode every call.
    *  Invariant (one incoming edge): at most one entry per key.
    */
-  DHMap<CodeOp*, CodeOp*> _blockReferrer;
+  DHMap<CodeOp*, CodeOp*, FnvHash, PtrIdentityHash> _blockReferrer;
 
   /** Copy-and-patch JIT engine: replaces the old per-block asmjit compilation.
    *  Pointer because CopyPatchJit is an incomplete type in this header. */

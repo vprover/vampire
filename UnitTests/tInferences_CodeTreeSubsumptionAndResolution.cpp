@@ -61,7 +61,10 @@ using namespace Test;
 namespace {
 
 inline auto tester() {
-  return FwdBwdSimplification::TestCase<CodeTreeForwardSubsumptionAndResolution</*higherOrder=*/false>, BackwardSubsumptionAndResolution>()
+  return FwdBwdSimplification::TestCase<
+      CodeTreeForwardSubsumptionAndResolution,
+      BackwardSubsumptionAndResolution</*higherOrder=*/false>
+    >()
     .options({
       { "backward_subsumption", "on" },
       { "backward_subsumption_resolution", "on" }
@@ -126,6 +129,17 @@ TEST_SIMPLIFICATION(pos_sub_test08,
     .simplifyWith({ clause({ p3(y7, f(y1), x4), ~p3(y7, y1, x4) }) })
     .toSimplify({ clause({ p3(x6, f(y3), d), ~p3(x6, y3, d) }) })
     .expected({ /* nothing */ })
+)
+
+TEST_SIMPLIFICATION(pos_sub_test09,
+  tester()
+    .simplifyWith({
+      clause({ f(x) == g(y), x == e }),
+      clause({ f(x) == g(y), y == e })
+    })
+    .toSimplify({ clause({ g(d) == f(c), e == d }) })
+    .expected({ /* subsumed */ })
+    .justifications({ clause({ f(x) == g(y), y == e }) })
 )
 
 // negative subsumptions
@@ -221,6 +235,17 @@ TEST_SIMPLIFICATION(pos_sub_res_test05,
     .simplifyWith({ clause({ ~p(f(x1)), q(x1) }) })
     .toSimplify({ clause({ ~p2(x2, x5), q(x2), p(f(x2)), ~q(g(x5)) }) })
     .expected({ clause({ ~p2(x2, x5), q(x2), ~q(g(x5)) }) })
+)
+
+TEST_SIMPLIFICATION(pos_sub_res_test06,
+  tester()
+    .simplifyWith({
+      clause({ f(x) == g(y), x == e }),
+      clause({ f(x) == g(y), y == e })
+    })
+    .toSimplify({ clause({ g(d) == f(c), ~(e == d), r(c) }) })
+    .expected({ clause({ g(d) == f(c), r(c) }) })
+    .justifications({ clause({ f(x) == g(y), y == e }) })
 )
 
 // negative subsumption resolutions

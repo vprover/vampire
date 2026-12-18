@@ -17,7 +17,7 @@
 #define __ForwardGroundJoinability__
 
 #include "Forwards.hpp"
-#include "Indexing/TermIndex.hpp"
+#include "Indexing/DemodulationIndex.hpp"
 #include "InferenceEngine.hpp"
 
 namespace Inferences
@@ -27,7 +27,6 @@ using namespace Kernel;
 using namespace Indexing;
 using namespace Saturation;
 
-template<bool higherOrder>
 class ForwardGroundJoinability
 : public ForwardSimplificationEngine
 {
@@ -36,13 +35,13 @@ public:
 
   bool perform(Clause* cl, Clause*& replacement, ClauseIterator& premises) override;
 
-  static bool makeEqual(Literal* lit, Stack<TermOrderingConstraint>& res);
+  static bool makeEqual(const Literal* lit, Stack<TermOrderingConstraint>& res);
 
 private:
   struct RedundancyCheck
   {
-    RedundancyCheck(const Ordering& ord, Literal* data);
-    std::pair<Literal*,const TermPartialOrdering*> next(Stack<TermOrderingConstraint> cons, Literal* data);
+    RedundancyCheck(const Ordering& ord, const Literal* data);
+    std::pair<const Literal*,const TermPartialOrdering*> next(Stack<TermOrderingConstraint> cons, const Literal* data);
 
     void pushNext();
 
@@ -55,7 +54,7 @@ private:
   };
 
   const Ordering& _ord;
-  std::shared_ptr<DemodulationLHSIndex<higherOrder>> _index;
+  std::shared_ptr<DemodulationLHSIndex> _index;
 };
 
 };

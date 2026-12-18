@@ -21,6 +21,7 @@
 #include "Lib/Allocator.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Int.hpp"
+#include "Lib/Recycled.hpp"
 #include "Lib/SharedSet.hpp"
 #include "Lib/Stack.hpp"
 
@@ -29,10 +30,10 @@
 #include "Shell/PartialRedundancyHandler.hpp"
 #include "Shell/Options.hpp"
 
+#include "Formula.hpp"
+#include "FormulaUnit.hpp"
 #include "Inference.hpp"
-#include "Signature.hpp"
 #include "Term.hpp"
-#include "TermIterators.hpp"
 #include "SortHelper.hpp"
 
 #include "Clause.hpp"
@@ -54,30 +55,22 @@ bool Clause::_auxInUse = false;
 #endif
 
 /** New clause */
-Clause::Clause(Literal* const* lits, unsigned length, Inference inf)
+Clause::Clause(const Literal* const* lits, unsigned length, Inference inf)
   : Unit(Unit::CLAUSE, std::move(inf)),
     _length(length),
     _color(COLOR_INVALID),
     _extensionality(false),
-    _extensionalityTag(false),
     _component(false),
     _store(NONE),
     _numSelected(0)
 {
-  // MS: TODO: not sure if this belongs here and whether EXTENSIONALITY_AXIOM input types ever appear anywhere (as a vampire-extension TPTP formula role)
-  if(inference().inputType() == UnitInputType::EXTENSIONALITY_AXIOM){
-    //cout << "Setting extensionality" << endl;
-    _extensionalityTag = true;
-    inference().setInputType(UnitInputType::AXIOM);
-  }
-
   for(unsigned i = 0; i < length; i++) {
     (*this)[i] = lits[i];
   }
 
 #if VDEBUG
   // check that the variable sorts are consistent
-  DHMap<unsigned, TermList> temp;
+  DHMap<unsigned, TermList, FnvHash, IdentityHash> temp;
   SortHelper::collectVariableSorts(this, temp);
 #endif
 
@@ -94,26 +87,14 @@ void* Clause::operator new(size_t sz, unsigned lits)
 
   RSTAT_CTR_INC("clauses created");
 
-  //We have to get sizeof(Clause) + (_length-1)*sizeof(Literal*)
-  //this way, because _length-1 wouldn't behave well for
-  //_length==0 on x64 platform.
-  size_t size = sizeof(Clause) + lits * sizeof(Literal*);
-  size -= sizeof(Literal*);
-
-  return ALLOC_KNOWN(size,"Clause");
+  return ALLOC_KNOWN(bytesRequiredFor(lits),"Clause");
 }
 
 void Clause::operator delete(void* ptr,unsigned length)
 {
   RSTAT_CTR_INC("clauses deleted by delete operator");
 
-  //We have to get sizeof(Clause) + (_length-1)*sizeof(Literal*)
-  //this way, because _length-1 wouldn't behave well for
-  //_length==0 on x64 platform.
-  size_t size = sizeof(Clause) + length * sizeof(Literal*);
-  size -= sizeof(Literal*);
-
-  DEALLOC_KNOWN(ptr, size,"Clause");
+  DEALLOC_KNOWN(ptr, bytesRequiredFor(length),"Clause");
 }
 
 void Clause::destroyExceptInferenceObject()
@@ -126,13 +107,7 @@ void Clause::destroyExceptInferenceObject()
 
   RSTAT_CTR_INC("clauses deleted");
 
-  //We have to get sizeof(Clause) + (_length-1)*sizeof(Literal*)
-  //this way, because _length-1 wouldn't behave well for
-  //_length==0 on x64 platform.
-  size_t size = sizeof(Clause) + _length * sizeof(Literal*);
-  size -= sizeof(Literal*);
-
-  DEALLOC_KNOWN(this, size,"Clause");
+  DEALLOC_KNOWN(this, bytesRequiredFor(_length),"Clause");
 }
 
 
@@ -153,6 +128,37 @@ Clause* Clause::fromClause(Clause* c)
   }
 
   return res;
+}
+
+Clause* Clause::fromStackKeepingOrientation(const LiteralStack& lits, const Inference& inf,
+                                            Formula* written, Unit*& origin)
+{
+  if (!written) {
+    Clause* res = fromStack(lits, inf);
+    origin = res;
+    return res;
+  }
+  origin = new FormulaUnit(written, inf);
+  return fromStack(lits, FormulaClauseTransformation(InferenceRule::REORIENT_EQUATIONS, origin));
+}
+
+Clause* Clause::definitionKeepingOrientation(TermList lhs, TermList rhs, TermList sort,
+                                             const Inference& inf, Unit*& origin)
+{
+  auto eq = Literal::createEquality(true, lhs, rhs, sort);
+  Formula* written = eq->termArg(0) == lhs ? nullptr : new AtomicFormula(eq, /*flipForPrinting=*/true);
+  return fromStackKeepingOrientation(LiteralStack{eq}, inf, written, origin);
+}
+
+const Inference& Clause::originalInference() const
+{
+  const Inference& inf = inference();
+  if (inf.rule() != InferenceRule::REORIENT_EQUATIONS) {
+    return inf;
+  }
+  auto it = inf.iterator();
+  ALWAYS(inf.hasNext(it));
+  return inf.next(it)->inference();
 }
 
 bool Clause::shouldBeDestroyed()
@@ -258,7 +264,7 @@ bool Clause::isPropositional()
 bool Clause::isHorn()
 {
   bool posFound=false;
-  for (Literal* l : iterLits()) {
+  for (auto l : iterLits()) {
     if (l->isPositive()) {
       if (posFound) {
         return false;
@@ -272,16 +278,26 @@ bool Clause::isHorn()
 }
 
 /**
- * Return iterator over clause variables
+ * Return iterator over clause variables, each reported exactly once
+ *
+ * Deduplicating means collecting the variables into a set and materialising the result,
+ * so prefer iterVars() (or maxVar()) whenever repetitions do not actually hurt.
  */
 VirtualIterator<unsigned> Clause::getVariableIterator() const
 {
-  return pvi( getUniquePersistentIterator(
-      getMappingIterator(
-	  getMapAndFlattenIterator(
-	      iterLits(),
-	      VariableIteratorFn()),
-	  OrdVarNumberExtractorFn())));
+  return pvi( getUniquePersistentIterator<FnvHash, IdentityHash>(iterVars()) );
+}
+
+/**
+ * Return iterator over the clause's variable occurrences, i.e. with repetitions
+ */
+VirtualIterator<unsigned> Clause::iterVars() const
+{
+  return pvi( getMappingIterator(
+      getMapAndFlattenIterator(
+	  iterLits(),
+	  VariableIteratorFn()),
+      OrdVarNumberExtractorFn()));
 }
 
 /**
@@ -302,10 +318,10 @@ std::string Clause::literalsOnlyToString() const
     return "$false";
   } else {
     std::string result;
-    result += _literals[0]->toString();
+    result += literals()[0]->toString();
     for(unsigned i = 1; i < _length; i++) {
       result += " | ";
-      result += _literals[i]->toString();
+      result += literals()[i]->toString();
     }
     return result;
   }
@@ -318,9 +334,7 @@ std::string Clause::literalsOnlyToString() const
  */
 std::string Clause::toTPTPString() const
 {
-  std::string result = literalsOnlyToString();
-
-  return result;
+  return literalsOnlyToString();
 }
 
 /**
@@ -361,13 +375,13 @@ std::string Clause::toString() const
 {
   std::string quantifier = "";
   if(env.options->proofExtra() != Options::ProofExtra::OFF){
-    DHMap<unsigned,TermList> varSortMap;
-    SortHelper::collectVariableSorts(const_cast<Clause*>(this),varSortMap);
+    DHMap<unsigned,TermList, FnvHash, IdentityHash> varSortMap;
+    SortHelper::collectVariableSorts(this,varSortMap);
     auto vars = Stack<unsigned>::fromIterator(varSortMap.domain());
     vars.sort();
     unsigned numVars = vars.size();
     if (numVars) {
-      quantifier += "![";
+      quantifier += "! [";
       for (auto var : vars) {
         quantifier += TermList(var,false).toString() + ":" + varSortMap.get(var).toString();
         if (--numVars) {
@@ -410,9 +424,8 @@ std::string Clause::toString() const
       result += std::string(",col:") + Int::toString(color());
     }
 
-    if(derivedFromGoal()){
-      result += std::string(",goal:1");
-    }
+    result += std::string(",ga:") + Int::toString(toNumber(goalAffinity()));
+
     if(env.maxSineLevel > 1) { // this is a cryptic way of saying "did we run Sine to compute sine levels?"
       result += std::string(",sine:")+Int::toString((unsigned)_inference.getSineLevel());
     }
@@ -486,8 +499,8 @@ unsigned Clause::computeWeight() const
 {
   unsigned result = 0;
   for (int i = _length-1; i >= 0; i--) {
-    ASS_REP(_literals[i]->shared(), *_literals[i]);
-    result += _literals[i]->weight();
+    ASS_REP(literals()[i]->shared(), *literals()[i]);
+    result += literals()[i]->weight();
   }
 
   return result;
@@ -516,7 +529,7 @@ unsigned Clause::splitWeight() const
 
 unsigned Clause::getNumeralWeight() const {
   unsigned res = 0;
-  for (Literal* lit : iterLits()) {
+  for (auto lit : iterLits()) {
     if (!lit->hasInterpretedConstants()) {
       continue;
     }
@@ -563,17 +576,93 @@ unsigned Clause::getNumeralWeight() const {
   return res;
 } // getNumeralWeight
 
+/** Whether the type arguments of @b t count in the first-order-like weight:
+ * those of signature symbols do, those added by the higher-order encoding do not. */
+static bool hasSignatureTypeArgs(const Term *t)
+{
+  if (t->isLiteral()) {
+    return true; // equality is handled by the caller
+  }
+  if (t->isApplication() || t->isLambdaTerm() || t->deBruijnIndex().isSome() || t->isChoice()) {
+    return false;
+  }
+  return env.signature->getFunction(t->functor())->proxy() == Proxy::NOT_PROXY;
+}
+
+/** A rigid head is a symbol: anything but a variable, a de Bruijn index or a lambda (a beta-redex). */
+static bool isRigidHead(TermList head)
+{
+  return head.isTerm() && !head.term()->deBruijnIndex().isSome() && !head.term()->isLambdaTerm();
+}
+
+unsigned Clause::foLikeWeight() const
+{
+  auto typeArgsWeight = [](const Term *t) {
+    unsigned w = 0;
+    if (hasSignatureTypeArgs(t)) {
+      for (unsigned i = 0; i < t->numTypeArguments(); i++) {
+        w += t->typeArg(i).weight();
+      }
+    }
+    return w;
+  };
+
+  unsigned result = 0;
+  Recycled<Stack<TermList>> todo;
+  for (auto lit : iterLits()) {
+    if (lit->isTwoVarEquality()) {
+      result += 3; // the equality and its two variables
+      continue;
+    }
+    result += 1;
+    if (!lit->isEquality()) { // the sort of an equality does not count
+      result += typeArgsWeight(lit);
+    }
+    todo->loadFromIterator(termArgIter(lit));
+
+    while (todo->isNonEmpty()) {
+      TermList t = todo->pop();
+      if (t.isVar()) {
+        result += 1;
+        continue;
+      }
+      auto trm = t.term();
+      if (trm->isSpecial()) {
+        ASS(false) // not expected after clausification; fall back to the ordinary weight
+        result += trm->weight();
+        continue;
+      }
+      if (!trm->isApplication()) {
+        result += 1 + typeArgsWeight(trm);
+        todo->loadFromIterator(termArgIter(trm));
+        continue;
+      }
+      // an application: walk down its whole spine h @ a1 @ ... @ an at once,
+      // as its @ nodes count only if the head h is not rigid
+      unsigned spineLength = 0;
+      TermList head = t;
+      while (head.isTerm() && head.term()->isApplication()) {
+        auto node = head.term();
+        result += typeArgsWeight(node);
+        todo->push(node->termArg(1));
+        spineLength++;
+        head = node->termArg(0);
+      }
+      todo->push(head);
+      if (!isRigidHead(head)) {
+        result += spineLength;
+      }
+    }
+  }
+  return result;
+} // Clause::foLikeWeight
+
 /**
  * compute weight of the clause used by clause selection and cache it
  */
 unsigned Clause::computeWeightForClauseSelection(const Options& opt) const
 {
-  unsigned w = 0;
-  if (_weight) {
-    w = _weight;
-  } else {
-    w = computeWeight();
-  }
+  unsigned w = opt.holFoWeight() ? foLikeWeight() : weight();
 
   unsigned splWeight = 0;
   if (opt.nonliteralsInClauseWeight()) {
@@ -588,47 +677,33 @@ unsigned Clause::computeWeightForClauseSelection(const Options& opt) const
     numeralWeight = getNumeralWeight();
   }
 
-  bool derivedFromGoal = Unit::derivedFromGoal();
-  if(derivedFromGoal && opt.restrictNWCtoGC()){
-    bool found = false;
-    for(unsigned i=0;i<_length;i++){
-      NonVariableNonTypeIterator it(_literals[i]);
-      while(it.hasNext()){
-        found |= env.signature->getFunction(it.next()->functor())->inGoal();
-      }
-    }
-    if(!found){ derivedFromGoal=false; }
-  }
-
-  return Clause::computeWeightForClauseSelection(w, splWeight, numeralWeight, derivedFromGoal, opt);
+  return Clause::computeWeightForClauseSelection(w, splWeight, numeralWeight, goalAffinity(), opt);
 }
 
 /*
  * note: we currently assume in Clause::computeWeightForClauseSelection(opt) that numeralWeight is only used here if
  * the option increasedNumeralWeight() is set to true.
  */
-unsigned Clause::computeWeightForClauseSelection(unsigned w, unsigned splitWeight, unsigned numeralWeight, bool derivedFromGoal, const Shell::Options& opt)
+unsigned Clause::computeWeightForClauseSelection(unsigned w, unsigned splitWeight, unsigned numeralWeight, GoalAffinity affinity, const Shell::Options& opt)
 {
-  static unsigned nongoalWeightCoeffNum = opt.nongoalWeightCoefficientNumerator();
-  static unsigned nongoalWeightCoefDenom = opt.nongoalWeightCoefficientDenominator();
-
   w += splitWeight;
 
   if (opt.increasedNumeralWeight()) {
     w = (2 * w + numeralWeight);
   }
-  return w * ( !derivedFromGoal ? nongoalWeightCoeffNum : nongoalWeightCoefDenom);
+  bool countsAsGoal = affinity >= opt.nongoalWeightAffinityThreshold();
+  return w * (countsAsGoal ? opt.nongoalWeightCoefficientDenominator() : opt.nongoalWeightCoefficientNumerator());
 }
 
-void Clause::collectVars(DHSet<unsigned>& acc)
+void Clause::collectVars(DHSet<unsigned, FnvHash, IdentityHash>& acc)
 {
   collectVars2<VariableIterator>(acc);
 }
 
 template<class VarIt>
-void Clause::collectVars2(DHSet<unsigned>& acc)
+void Clause::collectVars2(DHSet<unsigned, FnvHash, IdentityHash>& acc)
 {
-  for (Literal* lit : iterLits()) {
+  for (auto lit : iterLits()) {
     VarIt vit(lit);
     while (vit.hasNext()) {
       TermList var = vit.next();
@@ -640,7 +715,7 @@ void Clause::collectVars2(DHSet<unsigned>& acc)
 
 unsigned Clause::varCnt()
 {
-  static DHSet<unsigned> vars;
+  static DHSet<unsigned, FnvHash, IdentityHash> vars;
   vars.reset();
   collectVars(vars);
   return vars.size();
@@ -648,12 +723,16 @@ unsigned Clause::varCnt()
 
 unsigned Clause::maxVar()
 {
+  // a plain scan: a maximum does not care about repetitions, so there is no point
+  // paying for the deduplication (and materialisation) getVariableIterator does
   unsigned max = 0;
-  VirtualIterator<unsigned> it = getVariableIterator();
-
-  while (it.hasNext()) {
-    unsigned n = it.next();
-    max = n > max ? n : max;
+  for (auto lit : iterLits()) {
+    VariableIterator vit(lit);
+    while (vit.hasNext()) {
+      TermList var = vit.next();
+      ASS(var.isOrdinaryVar());
+      max = var.var() > max ? var.var() : max;
+    }
   }
   return max;
 }
@@ -663,7 +742,7 @@ unsigned Clause::numPositiveLiterals()
   unsigned count = 0;
   for (unsigned i = 0; i < _length; i++)
   {
-    Literal *lit = (*this)[i];
+    auto lit = (*this)[i];
     if (lit->isPositive())
     {
       count++;
@@ -677,7 +756,7 @@ unsigned Clause::numPositiveLiterals()
  *
  * @b lit has to be present in the clause
  */
-unsigned Clause::getLiteralPosition(Literal* lit)
+unsigned Clause::getLiteralPosition(const Literal* lit)
 {
   switch(length()) {
   case 1:
@@ -705,7 +784,7 @@ unsigned Clause::getLiteralPosition(Literal* lit)
 #endif
   default:
     if (!_literalPositions) {
-      _literalPositions=new InverseLookup<Literal>(_literals,length());
+      _literalPositions=new InverseLookup<const Literal, FnvHash, PtrIdentityHash>(literals(),length());
     }
     return static_cast<unsigned>(_literalPositions->get(lit));
   }
@@ -719,39 +798,24 @@ unsigned Clause::getLiteralPosition(Literal* lit)
 void Clause::notifyLiteralReorder()
 {
   if (_literalPositions) {
-    _literalPositions->update(_literals);
+    _literalPositions->update(literals());
   }
 }
 
-#if VDEBUG
-
-void Clause::assertValid()
-{
-  ASS_ALLOC_TYPE(this, "Clause");
-  if (_literalPositions) {
-    unsigned clen=length();
-    for (unsigned i = 0; i<clen; i++) {
-      ASS_EQ(getLiteralPosition((*this)[i]),i);
-    }
-  }
-}
-
-#endif
-
-bool Clause::contains(Literal* lit)
+bool Clause::contains(const Literal* lit)
 {
   for (int i = _length-1; i >= 0; i--) {
-    if (_literals[i]==lit) {
+    if (literals()[i]==lit) {
       return true;
     }
   }
   return false;
 }
 
-Literal* Clause::getAnswerLiteral() {
+const Literal* Clause::getAnswerLiteral() {
   for (unsigned i = 0; i < _length; ++i) {
-    if (_literals[i]->isAnswerLiteral()) {
-      return _literals[i];
+    if (literals()[i]->isAnswerLiteral()) {
+      return literals()[i];
     }
   }
   return nullptr;

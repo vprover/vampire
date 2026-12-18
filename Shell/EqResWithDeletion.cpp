@@ -12,6 +12,9 @@
  * Implements class EqResWithDeletion.
  */
 
+#include "Lib/Environment.hpp"
+#include "Lib/Random.hpp"
+
 #include "Kernel/Clause.hpp"
 #include "Kernel/Inference.hpp"
 #include "Kernel/Problem.hpp"
@@ -75,12 +78,12 @@ start_applying:
 
   _subst.reset();
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   bool foundResolvable=false;
-  std::unordered_set<Literal *> resolved;
+  std::unordered_set<const Literal *> resolved;
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
+    auto lit=(*cl)[i];
     if(!foundResolvable && scan(lit)) {
       foundResolvable=true;
       if(env.options->proofExtra() == Options::ProofExtra::FULL)
@@ -114,12 +117,19 @@ TermList EqResWithDeletion::apply(unsigned var)
   }
 }
 
-bool EqResWithDeletion::scan(Literal* lit)
+bool EqResWithDeletion::scan(const Literal* lit)
 {
   using Kernel::isFreeVariableOf;
   static Shell::SynthesisALManager* synthMan = static_cast<Shell::SynthesisALManager*>(Shell::SynthesisALManager::getInstance());
 
   if(lit->isEquality() && lit->isNegative()) {
+    // under randomized preprocessing, each candidate inequality is with this probability
+    // left un-resolved for this pass; a pass in which all candidates get skipped ends
+    // the per-clause fixpoint, so skipped inequalities can survive in the result (to be tuned)
+    constexpr double RPR_SKIP_PROB = 0.2;
+    if(env.options->randomizedPreprocessing() && Random::getDouble(0.0,1.0) < RPR_SKIP_PROB) {
+      return false;
+    }
     TermList t0=*lit->nthArgument(0);
     TermList t1=*lit->nthArgument(1);
     if( t0.isVar() && !t1.containsSubterm(t0) && (!_ansLit || !t1.isTerm() || synthMan->isComputableOrVar(t1.term()) || !isFreeVariableOf(_ansLit,t0.var()))) {
@@ -139,7 +149,7 @@ bool EqResWithDeletion::scan(Literal* lit)
 void EqResWithDeletionExtra::output(std::ostream &out) const {
   bool first = true;
   out << "resolved=[";
-  for(Literal *l : resolved) {
+  for(auto l : resolved) {
     if(!first)
       out << ",";
     first = false;

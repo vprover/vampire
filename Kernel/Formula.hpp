@@ -63,15 +63,14 @@ public:
   const Formula* uarg() const;
   Formula* uarg();
   const Literal* literal() const;
-  Literal* literal();
   const TermList getBooleanTerm() const;
   TermList getBooleanTerm();
   VSList* boundVariables () const;
 
   // output
-  std::string toString() const;
+  std::string toString(bool mightNeedParens = false) const;
   static std::string toString(Connective con);
-  bool parenthesesRequired(Connective outer) const;
+  bool parenthesesRequired(bool mightNeedParens, bool inner) const;
   // auxiliary functions
   void destroy();
 
@@ -87,13 +86,14 @@ public:
   static Formula* fromClause(Clause* cl,bool closed = true);
 
   static Formula* quantify(Formula* f);
+  static Formula* removeUniversalTypePrenex(Formula* f);
 
   static Formula* trueFormula();
   static Formula* falseFormula();
 
   static Formula* createITE(Formula* condition, Formula* thenArg, Formula* elseArg);
   static Formula* createLet(Formula* binder, Formula* body);
-  static Formula* createDefinition(Term* lhs, TermList rhs, VList* uVars = VList::empty());
+  static Formula* createDefinition(const Term* lhs, TermList rhs, VList* uVars = VList::empty());
 
 
   // use allocator to (de)allocate objects of this class
@@ -143,21 +143,19 @@ class AtomicFormula
 public:
   /** building atomic formula from a literal
    * */
-  explicit AtomicFormula (Literal* lit, bool flipForPrinting = false)
+  explicit AtomicFormula (const Literal* lit, bool flipForPrinting = false)
     : Formula(LITERAL),
       flipForPrinting(flipForPrinting),
       _literal(lit) {}
 
   /** Return the literal of this formula */
   const Literal* getLiteral() const { return _literal; }
-  /** Return the literal of this formula */
-  Literal* getLiteral() { return _literal; }
 
   /** Set the literal of this formula.
    * CAREFUL: This "forgets" the old literal (no memory reponsibitlity taken)
    * and modifies this formula "in place"!
   */
-  void setLiteral(Literal* lit) { _literal = lit; }
+  void setLiteral(const Literal* lit) { _literal = lit; }
 
   // use allocator to (de)allocate objects of this class
   USE_ALLOCATOR(AtomicFormula);
@@ -167,7 +165,7 @@ public:
   bool flipForPrinting = false;
 protected:
   /** The literal of this formula */
-  Literal* _literal;
+  const Literal* _literal;
 }; // class AtomicFormula
 
 
@@ -428,14 +426,6 @@ const Literal* Formula::literal() const
 {
   ASS(_connective == LITERAL);
   return static_cast<const AtomicFormula*>(this)->getLiteral();
-}
-
-/** Return the literal of an atomic formula */
-inline
-Literal* Formula::literal()
-{
-  ASS(_connective == LITERAL);
-  return static_cast<AtomicFormula*>(this)->getLiteral();
 }
 
 /** Return the lhs subformula of a binary formula */

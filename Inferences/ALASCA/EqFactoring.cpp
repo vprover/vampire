@@ -85,7 +85,7 @@ Option<Clause*> EqFactoring::applyRule(SelectedEquality const& l1, SelectedEqual
   auto sigma = [&](auto t) { return uwa.subs().apply(t, /* varbank */ 0); };
   auto cnst = uwa.computeConstraintLiterals();
 
-  Stack<Literal*> concl(l1.clause()->size() // <- (C \/ s1 ≈ t1 \/ t1  ̸≈ t2)σ
+  LiteralStack concl(l1.clause()->size() // <- (C \/ s1 ≈ t1 \/ t1  ̸≈ t2)σ
                       + cnst->size()); // <- Cnstσ
 
   auto L2σ = sigma(l2.literal());
@@ -146,11 +146,11 @@ ClauseIterator EqFactoring::generateClauses(Clause* premise)
         .template collect<Stack>());
 
   return pvi(range(0, selected->size())
-      .flatMap([=](auto i) {
+      .flatMap([=,this](auto i) {
         return range(0, rest->size())
           .filter([=](auto j) { return (*selected)[i].litIdx() != (*rest)[j].litIdx(); })
           // .filter([=](auto j) { return (*selected)[i].numTraits() == (*rest)[j].numTraits(); })
-          .flatMap([=](auto j) {
+          .flatMap([=,this](auto j) {
               auto& max = (*selected)[i];
               auto& other = (*rest)[j];
               return ifElseIter(

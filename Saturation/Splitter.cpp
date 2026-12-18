@@ -20,6 +20,7 @@
 #include "Lib/Environment.hpp"
 #include "Lib/IntUnionFind.hpp"
 #include "Lib/Metaiterators.hpp"
+#include "Lib/Random.hpp"
 #include "Debug/TimeProfiling.hpp"
 #include "Lib/Timer.hpp"
 
@@ -50,6 +51,7 @@
 #include "DP/SimpleCongruenceClosure.hpp"
 
 #include "SaturationAlgorithm.hpp"
+#include "Shell/UIHelper.hpp"
 
 namespace Saturation
 {
@@ -77,11 +79,7 @@ void SplittingBranchSelector::init()
   SATSolver *inner;
   switch(_parent.getOptions().satSolver()){
     case Options::SatSolver::MINISAT: {
-      auto minisat = new MinisatInterfacing();
-      minisat->setSeed(Random::seed());
-      minisat->setClauseShuffling(_parent.getOptions().randomTraversals());
-      minisat->setWatchesShuffling(_parent.getOptions().randomTraversals());
-      inner = minisat;
+      inner = new MinisatInterfacing(_parent.getOptions());
       break;
     }
     case Options::SatSolver::CADICAL:
@@ -90,11 +88,18 @@ void SplittingBranchSelector::init()
 #if VZ3
     case Options::SatSolver::Z3:
       {
-        inner = new Z3Interfacing(_parent.getOptions(),_parent.satNaming(), /* unsat core */ false, _parent.getOptions().exportAvatarProblem(), _parent.getOptions().problemExportSyntax());
-        if(_parent.getOptions().satFallbackForSMT()){
-          // TODO make fallback minimizing?
-          SATSolver* fallback = new MinisatInterfacing;
-          inner = new FallbackSolverWrapper(inner, fallback);
+        if (env.higherOrder()) {
+          if (outputAllowed()) {
+            addCommentSignForSZS(std::cout);
+            std::cout << "WARNING: Z3 as SAT solver not compatible with higher-order. Using Minisat instead" << std::endl;
+          }
+          inner = new MinisatInterfacing(_parent.getOptions());
+        } else {
+          inner = new Z3Interfacing(_parent.getOptions(),_parent.satNaming(), /* unsat core */ false, _parent.getOptions().exportAvatarProblem(), _parent.getOptions().problemExportSyntax());
+          if(_parent.getOptions().satFallbackForSMT()){
+            // TODO make fallback minimizing?
+            inner = new FallbackSolverWrapper(inner, new MinisatInterfacing());
+          }
         }
       }
       break;
@@ -157,7 +162,7 @@ static Color colorFromPossiblyDeepFOConversion(SATClause* scl,Unit*& u)
   if (scl->inference()->getType() != SATInference::FO_CONVERSION) {
     ASS_EQ(scl->inference()->getType(),SATInference::PROP_INF);
     PropInference* inf = static_cast<PropInference*>(scl->inference());
-    SATClauseList* premises = inf->getPremises();
+    auto premises = inf->getPremises();
     ASS_EQ(SATClauseList::length(premises),1);
     scl = premises->head();
   }
@@ -366,7 +371,7 @@ SAT::Status SplittingBranchSelector::processDPConflicts()
       for(unsigned i=0; i<unsatCoreCnt; i++) {
         unsatCore.reset();
         _dp->getUnsatCore(unsatCore, i);
-        SATClause* conflCl = s2f.createConflictClause(unsatCore);
+        SATClause* conflCl = _parent.buildDPConflictClause(unsatCore);
         _solver.addClause(conflCl);
       }
 
@@ -606,14 +611,19 @@ SATLiteral Splitter::getLiteralFromName(SplitLevel compName)
   return SATLiteral(var, polarity);
 }
 
-std::string Splitter::getFormulaStringFromName(SplitLevel compName, bool negated)
+void Splitter::ensureSplPrefix()
 {
   if (splPrefix.empty()) {
     if(env.options->proof()==Options::Proof::TPTP){
-      unsigned spl = env.signature->addFreshFunction(0,"spl");
-      splPrefix = env.signature->functionName(spl)+"_";
+      unsigned spl = env.signature->addFreshPredicate(OperatorType::getPredicateType({}),"spl")->number();
+      splPrefix = env.signature->predicateName(spl)+"_";
     }
   }
+}
+
+std::string Splitter::getFormulaStringFromName(SplitLevel compName, bool negated)
+{
+  ensureSplPrefix();
 
   SATLiteral lit = getLiteralFromName(compName);
   if (negated) {
@@ -623,6 +633,8 @@ std::string Splitter::getFormulaStringFromName(SplitLevel compName, bool negated
 }
 
 std::string Splitter::getFormulaStringFromLiteral(SATLiteral lit) {
+  ensureSplPrefix();
+
   if (lit.positive()) {
     return splPrefix+Lib::Int::toString(lit.var());
   } else {
@@ -634,6 +646,49 @@ Unit* Splitter::getDefinitionFromName(SplitLevel compName) const
 {
   // always stored positively
   return _defs.get(compName & ~1);
+}
+
+/**
+ * Build the SAT clause for an unsat core found by the decision procedure (e.g. congruence closure).
+ *
+ * The first-order conflict clause (a theory tautology) is wrapped in an AVATAR_SPLIT_CLAUSE
+ * that also cites the definitions of all the split names involved,
+ * so that these definitions end up in the proof.
+ */
+SATClause* Splitter::buildDPConflictClause(const LiteralStack& unsatCore)
+{
+  static LiteralStack foLits;
+  foLits.reset();
+  static SATLiteralStack satLits;
+  satLits.reset();
+
+  UnitList* ps = 0;
+  FormulaList* resLst = 0;
+
+  for (auto ul : iterTraits(unsatCore.iter())) {
+    auto lit = Literal::complementaryLiteral(ul);
+    foLits.push(lit);
+
+    SATLiteral slit = _sat2fo.toSAT(lit);
+    satLits.push(slit);
+
+    UnitList::push(getDefinitionFromName(getNameFromLiteral(slit)),ps);
+    FormulaList::push(new NamedFormula(getFormulaStringFromLiteral(slit)),resLst);
+  }
+
+  Clause* foConfl = Clause::fromStack(foLits,
+      NonspecificInference0(GoalAffinity::AXIOM,InferenceRule::THEORY_TAUTOLOGY_SAT_CONFLICT));
+  UnitList::push(foConfl,ps); // making sure this clause is the last one pushed (for the sake of colorFromAssumedFOConversion)
+
+  Formula* f = JunctionFormula::generalJunction(OR,resLst);
+  FormulaUnit* scl = new FormulaUnit(f,NonspecificInferenceMany(InferenceRule::AVATAR_SPLIT_CLAUSE,ps));
+
+  SATClause* confl = SATClause::fromStack(satLits);
+  if(env.options->proofExtra() == Options::ProofExtra::FULL)
+    env.proofExtra.insert(scl, new SATClauseExtra(confl));
+
+  confl->setInference(new FOConversionInference(scl));
+  return SATClause::removeDuplicateLiterals(confl);
 }
 
 void Splitter::collectDependenceLits(SplitSet* splits, SATLiteralStack& acc) const
@@ -656,7 +711,7 @@ Clause* Splitter::getComponentClause(SplitLevel name) const
 Clause* Splitter::reintroduceAvatarAssertions(Clause* cl) {
   // This method can only be called when synthesizing programs
   ASS(env.options->questionAnswering() == Options::QuestionAnsweringMode::SYNTHESIS);
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
   resLits->loadFromIterator(cl->iterLits());
   for (SplitLevel nm : iterTraits(cl->splits()->iter())) {
     Clause* compCl = getComponentClause(nm);
@@ -754,7 +809,7 @@ bool Splitter::shouldAddClauseForNonSplittable(Clause* cl, unsigned& compName, C
   return true;
 }
 
-void Splitter::conjectureSingleton(Literal* theLit, Clause* orig)
+void Splitter::conjectureSingleton(const Literal* theLit, Clause* orig)
 {
   unsigned db_before = _db.size();
 
@@ -910,12 +965,12 @@ bool Splitter::getComponents(Clause* cl, Stack<LiteralStack>& acc, bool shuffle)
 
   //Master literal of an variable is the literal
   //with lowest index, in which it appears.
-  static DHMap<unsigned, unsigned, IdentityHash, DefaultHash> varMasters;
+  static DHMap<unsigned, unsigned, IdentityHash, FnvHash> varMasters;
   varMasters.reset();
   IntUnionFind components(clen);
 
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
+    auto lit=(*cl)[i];
     VariableIterator vit(lit);
     while(vit.hasNext()) {
       unsigned master=varMasters.findOrInsert(vit.next().var(), i);
@@ -944,7 +999,7 @@ bool Splitter::getComponents(Clause* cl, Stack<LiteralStack>& acc, bool shuffle)
 
     while(elit.hasNext()) {
       int litIndex=elit.next();
-      Literal* lit = (*cl)[litIndex];
+      auto lit = (*cl)[litIndex];
 
       acc.top().push(lit);
     }
@@ -962,6 +1017,11 @@ bool Splitter::getComponents(Clause* cl, Stack<LiteralStack>& acc, bool shuffle)
  */
 bool Splitter::doSplitting(Clause* cl)
 {
+  // Traced here rather than at the call sites: with -sac off (the default) splitting
+  // happens inside forwardSimplify and with -sac on inside activate, and one node
+  // covering both keeps the two configurations comparable.
+  TIME_TRACE(TimeTrace::SPLITTING);
+
   static bool hasStopped = false;
   if (hasStopped) {
     return false;
@@ -994,6 +1054,14 @@ bool Splitter::doSplitting(Clause* cl)
   // fills comps with components, returning if not splittable
   if(!getComponents(cl, comps, _shuffleComponents)) {
     return handleNonSplittable(cl);
+  }
+
+  // under randomized simplifications, each splitting opportunity is with this probability
+  // skipped: the clause stays in the FO loop unsplit, as if splitting was never attempted
+  // (properly non-splittable clauses are still handled above, never leaky) (to be tuned)
+  constexpr double RSI_SKIP_PROB = 0.03;
+  if(env.options->randomizedSimplifications() && Random::getDouble(0.0,1.0) < RSI_SKIP_PROB) {
+    return false;
   }
 
   static SATLiteralStack satClauseLits;
@@ -1064,7 +1132,7 @@ bool Splitter::doSplitting(Clause* cl)
  *
  * @author Giles
  */
-bool Splitter::tryGetExistingComponentName(unsigned size, Literal* const * lits, SplitLevel& comp, Clause*& compCl)
+bool Splitter::tryGetExistingComponentName(unsigned size, const Literal* const * lits, SplitLevel& comp, Clause*& compCl)
 {
   ClauseIterator existingComponents;
   {
@@ -1095,7 +1163,7 @@ bool Splitter::tryGetExistingComponentName(unsigned size, Literal* const * lits,
  *
  * Comment by Giles.
  */
-Clause* Splitter::buildAndInsertComponentClause(SplitLevel name, unsigned size, Literal* const * lits, Clause* orig)
+Clause* Splitter::buildAndInsertComponentClause(SplitLevel name, unsigned size, const Literal* const * lits, Clause* orig)
 {
   ASS_EQ(_db[name],0);
   ASS(orig)
@@ -1107,10 +1175,10 @@ Clause* Splitter::buildAndInsertComponentClause(SplitLevel name, unsigned size, 
    */
   SplitLevel posName = (name&~1);
   Unit* def_u;
-  UnitInputType inpType = orig->inputType();
+  GoalAffinity affinity = orig->goalAffinity();
   if (!_defs.find(posName, def_u)) {
-    Literal* oplit;
-    Literal*const* possibly_flipped_lits = lits;
+    const Literal* oplit;
+    auto possibly_flipped_lits = lits;
     if (size == 1 && lits[0]->ground() && lits[0]->isNegative()) {
       oplit = Literal::complementaryLiteral(lits[0]);
       possibly_flipped_lits = &oplit;
@@ -1118,12 +1186,12 @@ Clause* Splitter::buildAndInsertComponentClause(SplitLevel name, unsigned size, 
 
     std::string formula_name = getFormulaStringFromName(posName);
     Clause* temp = Clause::fromIterator(arrayIter(possibly_flipped_lits, size),
-        NonspecificInference0(inpType,InferenceRule::AVATAR_DEFINITION));
+        NonspecificInference0(affinity,InferenceRule::AVATAR_DEFINITION));
     Formula* def_f = new BinaryFormula(IFF,
                  new NamedFormula(formula_name),
                  Formula::fromClause(temp));
 
-    Inference def_u_i = NonspecificInference0(inpType,InferenceRule::AVATAR_DEFINITION);
+    Inference def_u_i = NonspecificInference0(affinity,InferenceRule::AVATAR_DEFINITION);
     // def_u_i.setPureTheoryDescendant(orig->isPureTheoryDescendant()); -- don't probapagate PureTheoryDescendant through avatar
     // e.g. when a PureTheoryDescendant ~$less(X1,$sum(X1,1)) | ~$less(X0,X0) splits, the component ~$less(X1,$sum(X1,1)) is not longer a theory lemma
     def_u_i.setInductionDepth(orig->inference().inductionDepth());
@@ -1166,12 +1234,12 @@ Clause* Splitter::buildAndInsertComponentClause(SplitLevel name, unsigned size, 
   return compCl;
 }
 
-SplitLevel Splitter::addNonGroundComponent(unsigned size, Literal* const * lits, Clause* orig, Clause*& compCl)
+SplitLevel Splitter::addNonGroundComponent(unsigned size, const Literal* const * lits, Clause* orig, Clause*& compCl)
 {
   ASS_REP(_db.size()%2==0, _db.size());
   ASS_G(size,0);
   ASS(forAll(arrayIter(lits, size), 
-          [] (Literal* l) { return !l->ground(); } )); //none of the literals can be ground
+          [] (const Literal* l) { return !l->ground(); } )); //none of the literals can be ground
 
   SATLiteral posLit(_sat2fo.createSpareSatVar(), true);
   SplitLevel compName = getNameFromLiteralUnsafe(posLit);
@@ -1189,7 +1257,7 @@ SplitLevel Splitter::addNonGroundComponent(unsigned size, Literal* const * lits,
   return compName;
 }
 
-SplitLevel Splitter::addGroundComponent(Literal* lit, Clause* orig, Clause*& compCl)
+SplitLevel Splitter::addGroundComponent(const Literal* lit, Clause* orig, Clause*& compCl)
 {
   ASS_REP(_db.size()%2==0, _db.size());
   ASS(lit->ground());
@@ -1212,7 +1280,7 @@ SplitLevel Splitter::addGroundComponent(Literal* lit, Clause* orig, Clause*& com
     //we insert both literal and its negation
     unsigned oppName = compName^1;
     ASS_L(oppName,_db.size());
-    Literal* opposite = Literal::complementaryLiteral(lit);
+    auto opposite = Literal::complementaryLiteral(lit);
     buildAndInsertComponentClause(oppName, 1, &opposite, orig);
   }
   compCl = buildAndInsertComponentClause(compName, 1, &lit, orig);
@@ -1224,8 +1292,8 @@ SplitLevel Splitter::addGroundComponent(Literal* lit, Clause* orig, Clause*& com
 }
 
 /**
- * @param orig original clause (one being split) used to determine input type of the component.
- *             Can be zero, in that case the input type is Unit::AXIOM
+ * @param orig original clause (one being split) used to determine goal affinity of the component.
+ *             Must not be null.
  * @param comp Component (Record) that we're getting the name for
  * @param compCl The clause that will be used to represent this component - to be filled
  *
@@ -1237,15 +1305,15 @@ SplitLevel Splitter::tryGetComponentNameOrAddNew(const LiteralStack& comp, Claus
 }
 
 /**
- * @param orig original clause (one being split) used to determine input type of the component.
- *             Can be zero, in that case the input type is Unit::AXIOM
+ * @param orig original clause (one being split) used to determine goal affinity of the component.
+ *             Must not be null.
  * @param size The number of literals in the component
  * @param lits The component to be named (as an array of literals)
  * @param compCl The clause that will be used to represent this component - to be filled
  *
  * @return the propositional name for the Clause (to be passed to the SAT solver)
  */
-SplitLevel Splitter::tryGetComponentNameOrAddNew(unsigned size, Literal* const * lits, Clause* orig, Clause*& compCl)
+SplitLevel Splitter::tryGetComponentNameOrAddNew(unsigned size, const Literal* const * lits, Clause* orig, Clause*& compCl)
 {
   SplitLevel res;
 
@@ -1668,7 +1736,7 @@ void Splitter::removeComponents(const SplitLevelStack& toRemove)
  */
 UnitList* Splitter::preprendCurrentlyAssumedComponentClauses(UnitList* clauses)
 {
-  DHSet<unsigned> seen;
+  DHSet<unsigned, FnvHash, IdentityHash> seen;
 
   // to keep the nice order
   UnitList::FIFO res;

@@ -54,15 +54,15 @@ using namespace Kernel;
  */
 SineSymbolExtractor::SymId SineSymbolExtractor::getSymIdBound()
 {
-  return max(env.signature->predicates()*3-1, 
+  return max(env.signature->predicates()*3-1,
          max(env.signature->functions()*3, env.signature->typeCons()*3));
 }
 
-void SineSymbolExtractor::addSymIds(Term* term, DHSet<SymId>& ids)
+void SineSymbolExtractor::addSymIds(const Term* term, DHSet<SymId, FnvHash, IdentityHash>& ids)
 {
   if (!term->shared()) {
     if (term->isSpecial()) {
-      Term::SpecialTermData *sd = term->getSpecialData();
+      auto sd = term->getSpecialData();
       switch (sd->specialFunctor()) {
         case SpecialFunctor::FORMULA:
           extractFormulaSymbols(sd->getFormula(), ids);
@@ -98,7 +98,7 @@ void SineSymbolExtractor::addSymIds(Term* term, DHSet<SymId>& ids)
 
     NonVariableIterator nvi(term);
     while (nvi.hasNext()) {
-      Term* t = nvi.next().term();
+      auto t = nvi.next().term();
       if(t->isSort()){
         ids.insert(t->functor() * 3 + 2);
       } else {
@@ -113,7 +113,7 @@ void SineSymbolExtractor::addSymIds(Term* term, DHSet<SymId>& ids)
  * @since 04/05/2013 Manchester, argument polarity removed
  * @author Andrei Voronkov
  */
-void SineSymbolExtractor::addSymIds(Literal* lit,DHSet<SymId>& ids)
+void SineSymbolExtractor::addSymIds(const Literal* lit,DHSet<SymId, FnvHash, IdentityHash>& ids)
 {
   SymId predId=lit->functor()*3;
   ids.insert(predId);
@@ -126,12 +126,12 @@ void SineSymbolExtractor::addSymIds(Literal* lit,DHSet<SymId>& ids)
   } else {
     NonVariableIterator nvi(lit);
     while (nvi.hasNext()) {
-      Term *t = nvi.next().term();
+      auto t = nvi.next().term();
       if(t->isSort()){
         ids.insert(t->functor() * 3 + 2);
       } else {
         ids.insert(t->functor() * 3 + 1);
-      }      
+      }
     }
   }
 } // addSymIds
@@ -165,7 +165,7 @@ bool SineSymbolExtractor::validSymId(SymId s)
  * @since 04/05/2013 Manchester, argument polarity removed, made non-recursive
  * @author Andrei Voronkov
  */
-void SineSymbolExtractor::extractFormulaSymbols(Formula* f,DHSet<SymId>& itms)
+void SineSymbolExtractor::extractFormulaSymbols(Formula* f,DHSet<SymId, FnvHash, IdentityHash>& itms)
 {
   Stack<Formula*> fs;
   fs.push(f);
@@ -220,14 +220,14 @@ void SineSymbolExtractor::extractFormulaSymbols(Formula* f,DHSet<SymId>& itms)
  */
 SineSymbolExtractor::SymIdIterator SineSymbolExtractor::extractSymIds(Unit* u)
 {
-  static DHSet<SymId> itms;
+  static DHSet<SymId, FnvHash, IdentityHash> itms;
   itms.reset();
 
   if (u->isClause()) {
     Clause* cl=static_cast<Clause*>(u);
     unsigned clen=cl->length();
     for (unsigned i=0;i<clen;i++) {
-      Literal* lit=(*cl)[i];
+      auto lit=(*cl)[i];
       addSymIds(lit,itms);
     }
   } else {
@@ -235,7 +235,7 @@ SineSymbolExtractor::SymIdIterator SineSymbolExtractor::extractSymIds(Unit* u)
     extractFormulaSymbols(fu->formula(),itms);
   }
   Stack<SymId> ids(itms.size());
-  DHSet<SymId>::Iterator iter(itms);
+  DHSet<SymId, FnvHash, IdentityHash>::Iterator iter(itms);
   ids.loadFromIterator(iter);
   std::sort(ids.begin(), ids.end()); // <- make order deterministic
   return pvi(arrayIter(std::move(ids)));
@@ -258,7 +258,7 @@ void SineBase::initGeneralityFunction(UnitList* units)
 }
 
 SineSelector::SineSelector(const Options& opt)
-: _onIncluded(opt.sineSelection()==Options::SineSelection::INCLUDED),
+: _threshold(opt.sineAffinityThreshold()),
   _genThreshold(opt.sineGeneralityThreshold()),
   _tolerance(opt.sineTolerance()),
   _depthLimit(opt.sineDepth()),
@@ -267,8 +267,8 @@ SineSelector::SineSelector(const Options& opt)
   init();
 }
 
-SineSelector::SineSelector(bool onIncluded, float tolerance, unsigned depthLimit, unsigned genThreshold, bool justForSineLevels)
-: _onIncluded(onIncluded),
+SineSelector::SineSelector(float tolerance, unsigned depthLimit, unsigned genThreshold, bool justForSineLevels)
+: _threshold(GoalAffinity::ASSUMPTION), // hardwired to the default of sine_affinity_threshold, for now
   _genThreshold(genThreshold),
   _tolerance(tolerance),
   _depthLimit(depthLimit),
@@ -378,7 +378,7 @@ bool SineSelector::perform(UnitList*& units)
 
   SymId symIdBound=_symExtr.getSymIdBound();
 
-  Set<unsigned> selected;
+  Set<unsigned, FnvHash> selected;
   Stack<Unit*> selectedStack; //on this stack there are Units in the order they were selected
   Deque<Unit*> newlySelected;
 
@@ -389,12 +389,11 @@ bool SineSelector::perform(UnitList*& units)
   while (uit2.hasNext()) {
     numberUnitsLeftOut++;
     Unit* u=uit2.next();
-    bool performSelection= _onIncluded ? u->included() : ((u->inputType()==UnitInputType::AXIOM)
-                            || (env.options->guessTheGoal() != Options::GoalGuess::OFF && u->inputType()==UnitInputType::ASSUMPTION));
+    bool performSelection = u->goalAffinity() < _threshold;
     if (performSelection) { // register the unit for later
       updateDefRelation(u);
     }
-    else { // goal units are immediately taken (well, non-axiom, to by more precise. Includes ASSUMPTION, which cl->isGoal() does not take into account)
+    else { // goal units (all those not subject to selection) are immediately taken
       selected.insert(u->number());
       selectedStack.push(u);
       newlySelected.push_back(u);
@@ -418,7 +417,7 @@ bool SineSelector::perform(UnitList*& units)
     if (!u) {
       //next selected formulas will be one step further from the original formulas
       depth++;
-      
+
       if (_depthLimit && depth==_depthLimit) {
 	break;
       }
@@ -498,216 +497,6 @@ bool SineSelector::perform(UnitList*& units)
 #endif
 
   return (numberUnitsLeftOut > 0);
-}
-
-//////////////////////////////////////
-// SineTheorySelector
-//////////////////////////////////////
-
-SineTheorySelector::SineTheorySelector(const Options& opt)
-: _genThreshold(opt.sineGeneralityThreshold()), _opt(opt)
-{
-}
-
-void SineTheorySelector::handlePossibleSignatureChange()
-{
-  size_t symIdBound=_symExtr.getSymIdBound();
-  size_t oldSize=_def.size();
-  ASS_EQ(_gen.size(), oldSize);
-
-  if (symIdBound==oldSize) {
-    return;
-  }
-  ASS_G(symIdBound, oldSize);
-
-  _gen.expand(symIdBound);
-  _def.expand(symIdBound);
-  for (size_t i=oldSize;i<symIdBound;i++) {
-    _gen[i]=0;
-    _def[i]=0;
-  }
-}
-
-/**
- * Connect unit @b u with symbols it defines
- */
-void SineTheorySelector::updateDefRelation(Unit* u)
-{
-  SymIdIterator sit0=_symExtr.extractSymIds(u);
-
-  if (!sit0.hasNext()) {
-
-    _unitsWithoutSymbols.push(u);
-    return;
-  }
-
-  static Stack<SymId> symIds;
-  symIds.reset();
-  symIds.loadFromIterator(std::move(sit0));
-
-  Stack<SymId>::Iterator sit(symIds);
-
-  ALWAYS(sit.hasNext());
-  unsigned leastGenVal=_gen[sit.next()];
-
-  while (sit.hasNext()) {
-    SymId sym=sit.next();
-    unsigned val=_gen[sym];
-    ASS_G(val,0);
-
-    if (val<leastGenVal) {
-      leastGenVal=val;
-    }
-  }
-
-  unsigned generalityLimit=leastGenVal*(maxTolerance/strictTolerance);
-
-  Stack<SymId>::Iterator sit2(symIds);
-  while (sit2.hasNext()) {
-    SymId sym=sit2.next();
-    unsigned val=_gen[sym];
-
-    if (val<=_genThreshold) {
-      //if a symbol fits under _genThreshold, add it into the relation
-      DEntryList::push(DEntry(strictTolerance,u),_def[sym]);
-    }
-    else if (val<=generalityLimit) {
-      unsigned short minTolerance=(val*strictTolerance)/leastGenVal;
-      //only if the symbol is over _genThreshold; otherwise it is already added
-      DEntryList::push(DEntry(minTolerance,u),_def[sym]);
-    }
-  }
-
-}
-
-/**
- * Preprocess the theory axioms in @b units, so that some of them can be later
- * selected for a particular problem formulas by the @b addSelectedAxioms() function
- *
- * If the value of the sineTolerance and sineDepth options changes after the
- * preprocessing and before the call to the @b addSelectedAxioms function, the
- * modified values will be used (The preprocessing allows for selection with
- * tolerance values up to the limit implied by the value of @b maxTolerance.)
- */
-void SineTheorySelector::initSelectionStructure(UnitList* units)
-{
-  TIME_TRACE(TimeTrace::SINE_SELECTION);
-
-  initGeneralityFunction(units);
-
-  SymId symIdBound=_symExtr.getSymIdBound();
-
-  //build the D-relation
-  _def.init(symIdBound,0);
-  UnitList::Iterator uit(units);
-  while (uit.hasNext()) {
-    Unit* u=uit.next();
-    updateDefRelation(u);
-  }
-}
-
-
-void SineTheorySelector::perform(UnitList*& units)
-{
-  TIME_TRACE(TimeTrace::SINE_SELECTION);
-
-  handlePossibleSignatureChange();
-
-  UnitList::Iterator uit(units);
-  while (uit.hasNext()) {
-    Unit* u=uit.next();
-    SymIdIterator sit=_symExtr.extractSymIds(u);
-    while (sit.hasNext()) {
-      SymId sid=sit.next();
-      _gen[sid]++;
-    }
-  }
-
-  UnitList* res=0;
-  DHSet<SymId> addedSymIds;
-  DHSet<unsigned> selected;
-  Deque<Unit*> newlySelected;
-
-  bool sineOnIncluded=_opt.sineSelection()==Options::SineSelection::INCLUDED;
-
-  //build the D-relation and select the non-axiom formulas
-  UnitList::Iterator uit2(units);
-  while (uit2.hasNext()) {
-    Unit* u=uit2.next();
-    bool performSelection= sineOnIncluded ? u->included() : ((u->inputType()==UnitInputType::AXIOM)
-                   || (env.options->guessTheGoal() != Options::GoalGuess::OFF && u->inputType()==UnitInputType::ASSUMPTION));
-
-    if (performSelection) {
-      updateDefRelation(u);
-    }
-    else {
-      selected.insert(u->number());
-      newlySelected.push_back(u);
-      UnitList::push(u,res);
-    }
-  }
-
-
-  unsigned short intTolerance=static_cast<unsigned short>(ceil(_opt.sineTolerance()*10));
-
-  unsigned depthLimit=_opt.sineDepth();
-  unsigned depth=0;
-  newlySelected.push_back(0);
-
-  //select required axiom formulas
-  while (newlySelected.isNonEmpty()) {
-    Unit* u=newlySelected.pop_front();
-
-    if (!u) {
-      //next selected formulas will be one step further from the original formulas
-      depth++;
-      if (depthLimit && depth==depthLimit) {
-	break;
-      }
-      ASS(!depthLimit || depth<depthLimit);
-
-      if (newlySelected.isNonEmpty()) {
-	//we must push another mark if we're not done yet
-	newlySelected.push_back(0);
-      }
-      continue;
-    }
-
-    SymIdIterator sit=_symExtr.extractSymIds(u);
-    while (sit.hasNext()) {
-      SymId sym=sit.next();
-      if (!addedSymIds.insert(sym)) {
-	//we already added units belonging to this symbol
-	continue;
-      }
-      DEntryList::Iterator defUnits(_def[sym]);
-      while (defUnits.hasNext()) {
-	DEntry de=defUnits.next();
-
-	if (de.minTolerance>intTolerance || !selected.insert(de.unit->number())) {
-	  continue;
-	}
-	UnitList::push(de.unit,res);
-	newlySelected.push_back(de.unit);
-      }
-    }
-  }
-
-  UnitList::pushFromIterator(Stack<Unit*>::Iterator(_unitsWithoutSymbols), res);
-
-  UnitList::destroy(units);
-//  units=res->reverse(); //we want to resemble the original SInE as much as possible
-  units=res;
-
-  env.statistics->sineIterations=depth;
-  env.statistics->selectedBySine=_unitsWithoutSymbols.size() + selected.size();
-
-#if SINE_PRINT_SELECTED
-  UnitList::Iterator selIt(units);
-  while (selIt.hasNext()) {
-    cout<<'#'<<selIt.next()->toString()<<endl;
-  }
-#endif
 }
 
 }

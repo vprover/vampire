@@ -36,6 +36,35 @@ namespace Kernel
 using namespace std;
 using namespace Lib;
 
+/**
+ * Numeral values are stored in the signature; a numeral holds one mpz_t (integers)
+ * or two (rationals and reals), each a malloc to copy. The evaluators below look at
+ * the numerals of *every* interpreted subterm they are offered, but only need to copy
+ * one when they actually compute with it. These helpers give read-only access to
+ * the stored value instead, and test against 0/1/-1 without building a numeral.
+ */
+static inline IntegerConstantType const* symConstPtr(const Signature::Symbol* sym, IntegerConstantType*)
+{ return sym->integerConstant() ? &sym->integerValue() : nullptr; }
+static inline RationalConstantType const* symConstPtr(const Signature::Symbol* sym, RationalConstantType*)
+{ return sym->rationalConstant() ? &sym->rationalValue() : nullptr; }
+static inline RealConstantType const* symConstPtr(const Signature::Symbol* sym, RealConstantType*)
+{ return sym->realConstant() ? &sym->realValue() : nullptr; }
+
+/** the non-copying counterpart of Theory::tryInterpretConstant; nullptr if not a numeral */
+template<class T>
+static inline T const* tryConstPtr(TermList tl)
+{
+  if (!tl.isTerm()) { return nullptr; }
+  auto t = tl.term();
+  if (t->numTermArguments() != 0 || t->isSpecial()) { return nullptr; }
+  return symConstPtr(env.signature->getFunction(t->functor()), (T*)nullptr);
+}
+
+static inline bool cstIsVal(IntegerConstantType const& c, long v)
+{ auto o = c.cvt<long>(); return o.isSome() && *o == v; }
+static inline bool cstIsVal(RationalConstantType const& c, long v)
+{ return cstIsVal(c.denominator(), 1) && cstIsVal(c.numerator(), v); }
+
 struct PredEvalResult {
   enum status_t {
     Simplified,
@@ -44,15 +73,15 @@ struct PredEvalResult {
   } status;
   union {
     bool trivial_val;
-    Literal* simplified_val;
+    const Literal* simplified_val;
   };
   static PredEvalResult nop() {return  PredEvalResult(Nop); }
   static PredEvalResult trivial(bool value) {return  PredEvalResult (value); }
-  static PredEvalResult simplified(Literal* value) {return  PredEvalResult (value); }
+  static PredEvalResult simplified(const Literal* value) {return  PredEvalResult (value); }
 
 private:
   explicit PredEvalResult(bool value) : status(Trivial), trivial_val(value) {}
-  explicit PredEvalResult(Literal* value) : status(Simplified), simplified_val(value) {}
+  explicit PredEvalResult(const Literal* value) : status(Simplified), simplified_val(value) {}
   explicit PredEvalResult(status_t stat) : status(stat) {}
 };
 
@@ -69,8 +98,8 @@ public:
   virtual bool canEvaluateFunc(unsigned func) { return false; }
   virtual bool canEvaluatePred(unsigned pred) { return false; }
 
-  virtual bool tryEvaluateFunc(Term* trm, TermList& res) { return false; }
-  virtual PredEvalResult tryEvaluatePred(Literal* trm)  { return PredEvalResult::nop(); }
+  virtual bool tryEvaluateFunc(const Term* trm, TermList& res) { return false; }
+  virtual PredEvalResult tryEvaluatePred(const Literal* trm)  { return PredEvalResult::nop(); }
 };
 
   /* Traverses the given term. Only the subtree parts where pred is true are traversed.
@@ -132,7 +161,7 @@ public:
 
   bool canEvaluateFunc(unsigned func) override { return func == _fun; }
 
-  bool tryEvaluateFunc(Term* trm, TermList& res) override { 
+  bool tryEvaluateFunc(const Term* trm, TermList& res) override {
     ASS_EQ(trm->functor(), _fun);
     ASS_EQ(trm->numTermArguments(),2);
 
@@ -141,7 +170,7 @@ public:
     Stack<TermList> keep;
     stackTraverseIf(TermList(trm), 
         /* we traverse only the parts with the same operation */
-        [&](Term& t){ return t.functor() == _fun; },
+        [&](const Term& t){ return t.functor() == _fun; },
         [&](TermList t) {
           ConstantType c;
           /* we eval constant parts */
@@ -181,7 +210,7 @@ template<class Inequality>
 class InequalityNormalizer {
 
 public:
-  static Literal* normalize(Literal* in) {
+  static const Literal* normalize(const Literal* in) {
     ASS(in->functor() == Inequality::functor());
 
     if (Inequality::isNormalized(in)) {
@@ -204,7 +233,7 @@ class FracLess {
   using number = NumTraits<ConstantType>;
   inline static unsigned functor() { return number::lessF(); }
 
-  static Literal* normalizedLit(bool polarity, TermList lhs, TermList rhs) {
+  static const Literal* normalizedLit(bool polarity, TermList lhs, TermList rhs) {
     static auto zero = TermList(number::zeroT());
     return number::less(
               polarity,
@@ -212,7 +241,7 @@ class FracLess {
               number::add(rhs, number::minus(lhs)));
   }
 
-  inline static bool isNormalized(Literal* in) {
+  inline static bool isNormalized(const Literal* in) {
     return number::isZero(in->termArg(0));
   }
 
@@ -225,7 +254,7 @@ class IntLess {
   using number = NumTraits<IntegerConstantType>;
   inline static unsigned functor() { return number::lessF(); }
 
-  static Literal* normalizedLit(bool polarity, TermList lhs, TermList rhs) {
+  static const Literal* normalizedLit(bool polarity, TermList lhs, TermList rhs) {
     static auto one  = TermList(number::oneT());
     static auto zero = TermList(number::zeroT());
     if (polarity) {
@@ -242,7 +271,7 @@ class IntLess {
     }
   }
 
-  inline static bool isNormalized(Literal* in) {
+  inline static bool isNormalized(const Literal* in) {
     return number::isZero(in->termArg(0)) && in->polarity();
   }
 
@@ -267,7 +296,7 @@ class InterpretedLiteralEvaluator::EqualityEvaluator
   }
 
   template<typename T>
-  bool checkEquality(Literal* lit, bool& res)
+  bool checkEquality(const Literal* lit, bool& res)
   {
     T arg1;
     if(!theory->tryInterpretConstant(lit->termArg(0).term(),arg1)){ 
@@ -284,7 +313,7 @@ class InterpretedLiteralEvaluator::EqualityEvaluator
   }
 
   /** is to be called when interpreted functions were already evaluated */
-  PredEvalResult tryEvaluatePred(Literal* lit_) override
+  PredEvalResult tryEvaluatePred(const Literal* lit_) override
   {
     auto& lit = *lit_;
     ASS(lit.isEquality());
@@ -320,7 +349,7 @@ public:
     return theory->isConversionOperation(theory->interpretFunction(func));
   }
 
-  bool tryEvaluateFunc(Term* trm, TermList& res) override
+  bool tryEvaluateFunc(const Term* trm, TermList& res) override
   {
     ASS(theory->isInterpretedFunction(trm));
 
@@ -420,10 +449,10 @@ public:
 
   TypedEvaluator() {}
 
-  bool isZero(T arg) const { return T(0) == arg; }
+  bool isZero(T const& arg) const { return arg.sign() == Sign::Zero; }
   TermList getZero() const {return number::zero(); }
-  bool isOne(T arg) const { return T(1) == arg; }
-  bool isMinusOne(T arg) const { return typename number::ConstantType(-1) == arg; }
+  bool isOne(T const& arg) const { return cstIsVal(arg, 1); }
+  bool isMinusOne(T const& arg) const { return cstIsVal(arg, -1); }
   TermList invert(TermList t) const { return number::minus(t); }
   bool isAddition(Interpretation interp) const { return interp == number::addI; }
   bool isProduct(Interpretation interp) const  { return interp == number::mulI; }
@@ -440,7 +469,7 @@ public:
     return opSort==T::getSort();
   }
 
-  bool tryEvaluateFunc(Term* trm, TermList& res) override
+  bool tryEvaluateFunc(const Term* trm, TermList& res) override
   {
     ASS(theory->isInterpretedFunction(trm));
     const auto num = NumTraits<Value>{};
@@ -457,10 +486,10 @@ public:
       }
       T resNum;
       TermList arg1Trm = trm->termArg(0);
-      T arg1;
+      T const* arg1 = tryConstPtr<T>(arg1Trm);
       if (arity==1) {
-        if (theory->tryInterpretConstant(arg1Trm, arg1)){
-          if (!tryEvaluateUnaryFunc(itp, arg1, resNum)) { return false;}
+        if (arg1){
+          if (!tryEvaluateUnaryFunc(itp, *arg1, resNum)) { return false;}
         } else if (itp == num.minusI){ 
           const unsigned umin = trm->functor();
           return trySimplifyUnaryMinus(umin, arg1Trm, res);
@@ -473,19 +502,17 @@ public:
 
         // If one argument is not a constant and the other is zero, one or minus one then
         // we might have some special cases
-        T arg2;
         TermList arg2Trm = trm->termArg(1);
+        T const* arg2 = tryConstPtr<T>(arg2Trm);
 
         bool specialCase = true;
-        T conArg;
+        T const* conArg = nullptr;
         TermList nonConTerm;
-        if (theory->tryInterpretConstant(arg1Trm, arg1) && (isZero(arg1) || isOne(arg1) || isMinusOne(arg1)) && 
-            !theory->tryInterpretConstant(arg2Trm, arg2)) {
+        if (arg1 && (isZero(*arg1) || isOne(*arg1) || isMinusOne(*arg1)) && !arg2) {
          conArg = arg1;
          nonConTerm = arg2Trm;
         }
-        else if(theory->tryInterpretConstant(arg2Trm, arg2) && (isZero(arg2) || isOne(arg2) || isMinusOne(arg2)) && 
-            !theory->tryInterpretConstant(arg1Trm, arg1)) {
+        else if(arg2 && (isZero(*arg2) || isOne(*arg2) || isMinusOne(*arg2)) && !arg1) {
          conArg = arg2;
          nonConTerm = arg1Trm;
         }
@@ -497,33 +524,33 @@ public:
  
           //Special case where itp is division and arg2 is '1'
           //   Important... this is a non-symmetric case!
-          if(theory->tryInterpretConstant(arg2Trm, arg2) && isOne(arg2) && isDivision(itp)){
+          if(arg2 && isOne(*arg2) && isDivision(itp)){
             res = arg1Trm;
             return true;
           }
           //Special case where itp is addition and conArg is '0'
-          if(isZero(conArg) && isAddition(itp)){
+          if(isZero(*conArg) && isAddition(itp)){
             res = nonConTerm;
             return true;
           }
           //Special case where itp is multiplication and conArg  is '1'
-          if(isOne(conArg) && isProduct(itp)){
+          if(isOne(*conArg) && isProduct(itp)){
             res = nonConTerm;
             return true;
           }
           //Special case where itp is multiplication and conArg  is '-1'
-          if(isMinusOne(conArg) && isProduct(itp)){
+          if(isMinusOne(*conArg) && isProduct(itp)){
             res = invert(nonConTerm); 
             return true;
           }
           //Special case where itp is multiplication and conArg is '0'
-          if(isZero(conArg) && isProduct(itp)){
+          if(isZero(*conArg) && isProduct(itp)){
             res = getZero();
             return true;
           }
         }
-        if(theory->tryInterpretConstant(arg1Trm, arg1) && theory->tryInterpretConstant(arg2Trm, arg2)){
-	  if (!tryEvaluateBinaryFunc(itp, arg1, arg2, resNum)) { return false;}
+        if(arg1 && arg2){
+	  if (!tryEvaluateBinaryFunc(itp, *arg1, *arg2, resNum)) { return false;}
         }
         else{ return false;}
       }
@@ -537,7 +564,7 @@ public:
     }
   }
 
-  PredEvalResult tryEvaluatePred(Literal* lit) override
+  PredEvalResult tryEvaluatePred(const Literal* lit) override
   {
     ASS(theory->isInterpretedPredicate(lit->functor()));
     bool res;
@@ -551,16 +578,16 @@ public:
 	INVALID_OPERATION("unsupported arity of interpreted operation: "+Int::toString(arity));
       }
       TermList arg1Trm = lit->termArg(0);
-      T arg1;
-      if (!theory->tryInterpretConstant(arg1Trm, arg1)) { return PredEvalResult::nop(); }
+      T const* arg1 = tryConstPtr<T>(arg1Trm);
+      if (!arg1) { return PredEvalResult::nop(); }
       if (arity==1) {
-	if (!tryEvaluateUnaryPred(itp, arg1, res)) { return PredEvalResult::nop();}
+	if (!tryEvaluateUnaryPred(itp, *arg1, res)) { return PredEvalResult::nop();}
       }
       else {
 	TermList arg2Trm = lit->termArg(1);
-	T arg2;
-	if (!theory->tryInterpretConstant(arg2Trm, arg2)) { return PredEvalResult::nop(); }
-	if (!tryEvaluateBinaryPred(itp, arg1, arg2, res)) { return PredEvalResult::nop();}
+	T const* arg2 = tryConstPtr<T>(arg2Trm);
+	if (!arg2) { return PredEvalResult::nop(); }
+	if (!tryEvaluateBinaryPred(itp, *arg1, *arg2, res)) { return PredEvalResult::nop();}
       }
       if (lit->isNegative()) {
 	res = !res;
@@ -984,8 +1011,20 @@ IMPL_OPERATOR(Theory::REAL_PLUS, RealConstantType, RealConstantType(RationalCons
 //
 // This is where the evaluators defined above are used.
 
-InterpretedLiteralEvaluator::InterpretedLiteralEvaluator(bool doNormalize) : _normalize(doNormalize)
+#if VDEBUG
+/** at most one evaluator may own Term::isEvalNormalForm() at a time, @see the constructor */
+static unsigned s_normalFormCachers = 0;
+#endif
+
+InterpretedLiteralEvaluator::InterpretedLiteralEvaluator(bool doNormalize, bool cacheNormalForms)
+  : _normalize(doNormalize), _cacheNormalForms(cacheNormalForms)
 {
+#if VDEBUG
+  if (cacheNormalForms) {
+    ASS_EQ(s_normalFormCachers, 0);
+    s_normalFormCachers++;
+  }
+#endif
   // For an evaluator to be used it must be pushed onto _evals
   // We search this list, calling canEvaluate on each evaluator
   // An invariant we want to maintain is that for any literal only one
@@ -1013,6 +1052,11 @@ InterpretedLiteralEvaluator::InterpretedLiteralEvaluator(bool doNormalize) : _no
 
 InterpretedLiteralEvaluator::~InterpretedLiteralEvaluator()
 {
+#if VDEBUG
+  if (_cacheNormalForms) {
+    s_normalFormCachers--;
+  }
+#endif
   while (_evals.isNonEmpty()) {
     delete _evals.pop();
   }
@@ -1027,7 +1071,7 @@ InterpretedLiteralEvaluator::~InterpretedLiteralEvaluator()
  * @author Giles
  * @since 11/11/14
  */
-bool InterpretedLiteralEvaluator::balancable(Literal* lit)
+bool InterpretedLiteralEvaluator::balancable(const Literal* lit)
 {
   // Check that lit is compatible with this balancing operation
   // One thing that we cannot check, but assume is that it has already been simplified once
@@ -1074,7 +1118,7 @@ bool InterpretedLiteralEvaluator::balancable(Literal* lit)
  * @author Giles
  * @since 11/11/14
  */
-bool InterpretedLiteralEvaluator::balance(Literal* lit,Literal*& resLit)
+bool InterpretedLiteralEvaluator::balance(const Literal* lit,const Literal*& resLit)
 {
   ASS(balancable(lit));
 
@@ -1099,7 +1143,7 @@ bool InterpretedLiteralEvaluator::balance(Literal* lit,Literal*& resLit)
   }
   // so we have t1 a constant and t2 something that has an interpreted function at the top
 
-  Signature::Symbol* conSym = env.signature->getFunction(t1.term()->functor());
+  const Signature::Symbol* conSym = env.signature->getFunction(t1.term()->functor());
   TermList srt;
   if(conSym->integerConstant()) srt = AtomicSort::intSort();
   else if(conSym->rationalConstant()) srt = AtomicSort::rationalSort();
@@ -1119,7 +1163,7 @@ bool InterpretedLiteralEvaluator::balance(Literal* lit,Literal*& resLit)
   bool modified = false;
 
   while(theory->isInterpretedFunction(t2)){
-    TermList* args = t2.term()->args();
+    auto args = t2.term()->args();
     
     // find which arg of t2 is the non_constant bit, this is what we are unwrapping 
     TermList to_unwrap = TermList::empty();
@@ -1136,7 +1180,7 @@ bool InterpretedLiteralEvaluator::balance(Literal* lit,Literal*& resLit)
     if(to_unwrap.isEmpty()){ return false;} 
     
     // Now we do a case on the functor of t2
-    Term* t2term = t2.term();
+    auto t2term = t2.term();
     Interpretation t2interp = theory->interpretFunction(t2term->functor());
     TermList result;
     bool okay=true;
@@ -1216,7 +1260,7 @@ endOfUnwrapping:
 
 
 bool InterpretedLiteralEvaluator::balancePlus(Interpretation plus, Interpretation unaryMinus, 
-                                              Term* AplusB, TermList A, TermList C, TermList& result)
+                                              const Term* AplusB, TermList A, TermList C, TermList& result)
 {
     unsigned um = env.signature->getInterpretingSymbol(unaryMinus);
     unsigned ip = env.signature->getInterpretingSymbol(plus);
@@ -1236,7 +1280,7 @@ bool InterpretedLiteralEvaluator::balancePlus(Interpretation plus, Interpretatio
 
 template<typename ConstantType>
 bool InterpretedLiteralEvaluator::balanceMultiply(Interpretation divide,ConstantType zero, 
-                                                  Term* AmultiplyB, TermList A, TermList C, TermList& result,
+                                                  const Term* AmultiplyB, TermList A, TermList C, TermList& result,
                                                   bool& swap)
 {
 #if VDEBUG
@@ -1267,7 +1311,7 @@ bool InterpretedLiteralEvaluator::balanceMultiply(Interpretation divide,Constant
 }
 
 bool InterpretedLiteralEvaluator::balanceIntegerMultiply(
-                                                  Term* AmultiplyB, TermList A, TermList C, TermList& result,
+                                                  const Term* AmultiplyB, TermList A, TermList C, TermList& result,
                                                   bool& swap)
 {
     // only works if we in the end divid a number by a number
@@ -1297,7 +1341,7 @@ bool InterpretedLiteralEvaluator::balanceIntegerMultiply(
 }
 
 bool InterpretedLiteralEvaluator::balanceDivide(Interpretation multiply, 
-                       Term* AoverB, TermList A, TermList C, TermList& result, bool& swap)
+                       const Term* AoverB, TermList A, TermList C, TermList& result, bool& swap)
 {
 #if VDEBUG
     TermList srt = theory->getOperationSort(multiply); 
@@ -1366,7 +1410,7 @@ class LiteralNormalizer
   // }
 
 public:
-  static Literal* normalize(Literal* in) {
+  static const Literal* normalize(const Literal* in) {
     auto functor = in->functor();
 
     if (theory->isInterpretedPredicate(functor)) {
@@ -1404,7 +1448,7 @@ TermList InterpretedLiteralEvaluator::evaluate(TermList t) {
  * isConstant is true if the literal predicate evaluates to a constant value
  * resConst is set iff isConstant and gives the constant value (true/false) of resLit 
  */
-bool InterpretedLiteralEvaluator::evaluate(Literal* lit, bool& isConstant, Literal*& resLit, bool& resConst)
+bool InterpretedLiteralEvaluator::evaluate(const Literal* lit, bool& isConstant, const Literal*& resLit, bool& resConst)
 {
   DEBUG( "evaluate ", lit->toString() );
 
@@ -1463,7 +1507,7 @@ TermList InterpretedLiteralEvaluator::transformSubterm(TermList trm)
 
   //Nothing to evaluate in a sort
   if (!trm.isTerm() || trm.term()->isSort()) { return trm; }
-  Term* t = trm.term();
+  auto t = trm.term();
   unsigned func = t->functor();
 
   Evaluator* funcEv = getFuncEvaluator(func);
@@ -1475,7 +1519,40 @@ TermList InterpretedLiteralEvaluator::transformSubterm(TermList trm)
   } else {
     DEBUG("no transformer")
   }
+  // there is nothing to do on t; remember that, so that we can skip it wholesale
+  // when we meet it again inside some other literal
+  rememberEvalNormalForm(t);
   return trm;
+}
+
+/**
+ * Mark @b t as being in evaluation normal form, provided its arguments already are
+ * (we are called bottom-up, so they have been visited). That makes the flag downward
+ * closed: a marked term has nothing to evaluate anywhere below it, which is what
+ * entitles alreadyTransformed to prune the whole subtree.
+ *
+ * Arguments which are variables or sorts count as normal forms: there is nothing to
+ * evaluate in them, and transformSubterm is the identity on both.
+ */
+void InterpretedLiteralEvaluator::rememberEvalNormalForm(const Term* t)
+{
+  if (!_cacheNormalForms || !t->shared() || t->isLiteral()) {
+    return;
+  }
+  for (unsigned i = 0; i < t->arity(); i++) {
+    TermList arg = *t->nthArgument(i);
+    if (arg.isTerm() && !arg.term()->isSort() && !arg.term()->isEvalNormalForm()) {
+      return;
+    }
+  }
+  t->markEvalNormalForm();
+}
+
+bool InterpretedLiteralEvaluator::alreadyTransformed(const Term* t)
+{
+  // sorts are never evaluated (transformSubterm is the identity on them and on
+  // everything they contain), so they need no flag of their own
+  return _cacheNormalForms && (t->isSort() || t->isEvalNormalForm());
 }
 
 /**

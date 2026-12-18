@@ -38,8 +38,8 @@ template<class T>
 struct QR { T quot; T rem; };
 
 #define MK_CAST_OP(Type, OP, ToCast)                                                      \
-  friend auto operator OP(Type l, ToCast const& r) { return l OP Type(r); }               \
-  friend auto operator OP(ToCast const& l, Type r) { return Type(l) OP r; }               \
+  friend auto operator OP(Type const& l, ToCast const& r) { return l OP Type(r); }        \
+  friend auto operator OP(ToCast const& l, Type const& r) { return Type(l) OP r; }        \
 
 #define MK_CAST_OPS(Type, ToCast)                                                         \
   MK_CAST_OP(Type, *, ToCast)                                                             \
@@ -199,16 +199,19 @@ public:
   IntegerConstantType abs() const;
   IntegerConstantType log2() const;
 
-  static Comparison comparePrecedence(IntegerConstantType n1, IntegerConstantType n2);
+  static Comparison comparePrecedence(IntegerConstantType const& n1, IntegerConstantType const& n2);
   size_t hash() const;
-  auto defaultHash () const { return DefaultHash ::hash(truncate<unsigned long>()); }
-  auto defaultHash2() const { return DefaultHash2::hash(truncate<unsigned long>()); }
 
   friend std::ostream& operator<<(std::ostream& out, const IntegerConstantType& val);
   friend struct RationalConstantType;
   friend void init_mpq(mpq_t out, RationalConstantType const&);
 private:
   MK_CAST_OPS(IntegerConstantType, int)
+};
+
+struct IntegerConstantTypeHash {
+  static unsigned hash(const IntegerConstantType& value)
+  { return FnvHash::hash(value.truncate<unsigned long>()); }
 };
 
 /**
@@ -284,16 +287,13 @@ struct RationalConstantType {
 
   MK_SIGN_OPS
 
-  static Comparison comparePrecedence(RationalConstantType n1, RationalConstantType n2);
+  static Comparison comparePrecedence(RationalConstantType const& n1, RationalConstantType const& n2);
 
   friend std::ostream& operator<<(std::ostream& out, const RationalConstantType& val); 
 
   MK_CAST_OPS(RationalConstantType, int)
   MK_CAST_OPS(RationalConstantType, IntegerConstantType)
   MK_CAST_OP(RationalConstantType, /, int)
-
-  auto defaultHash () const { return HashUtils::combine(_num.defaultHash(), _den.defaultHash()); }
-  auto defaultHash2() const { return HashUtils::combine(_num.defaultHash2(), _den.defaultHash2()); }
 
 private:
   void cannonize();
@@ -304,6 +304,16 @@ private:
 
 std::ostream& operator<<(std::ostream& out, const IntegerConstantType& val); 
 
+
+// RealConstantType uses the same rational representation and hash.
+struct RationalConstantTypeHash {
+  static unsigned hash(const RationalConstantType& value)
+  {
+    return HashUtils::combine(
+      IntegerConstantTypeHash::hash(value.numerator()),
+      IntegerConstantTypeHash::hash(value.denominator()));
+  }
+};
 
 class RealConstantType : public RationalConstantType
 {
@@ -344,7 +354,7 @@ public:
   RealConstantType abs() const;
 
   size_t hash() const;
-  static Comparison comparePrecedence(RealConstantType n1, RealConstantType n2);
+  static Comparison comparePrecedence(RealConstantType const& n1, RealConstantType const& n2);
 
   /* currently we only represent rational numerals */ 
   bool isRat() const { return true;  }
@@ -505,8 +515,8 @@ public:
   static bool isConversionOperation(Interpretation i);
   static bool isLinearOperation(Interpretation i);
   static bool isNonLinearOperation(Interpretation i);
-  bool isPartiallyInterpretedFunction(Term* t);
-  bool partiallyDefinedFunctionUndefinedForArgs(Term* t);
+  bool isPartiallyInterpretedFunction(const Term* t);
+  bool partiallyDefinedFunctionUndefinedForArgs(const Term* t);
 
   static bool isPolymorphic(Interpretation i);
 
@@ -518,11 +528,11 @@ public:
   /** Returns true if the argument is an interpreted constant
    */
   bool isInterpretedConstant(unsigned func);
-  bool isInterpretedConstant(Term* t);
+  bool isInterpretedConstant(const Term* t);
   bool isInterpretedConstant(TermList t);
   /** Returns true if the argument is an interpreted number
    */
-  bool isInterpretedNumber(Term* t);
+  bool isInterpretedNumber(const Term* t);
   bool isInterpretedNumber(TermList t);
 
   /** Returns false if pred is equality.  Returns true if the argument is any
@@ -530,25 +540,25 @@ public:
    */
   bool isInterpretedPredicate(unsigned pred);
     
-  bool isInterpretedEquality(Literal* lit);
-  bool isInterpretedPredicate(Literal* lit, Interpretation itp);
+  bool isInterpretedEquality(const Literal* lit);
+  bool isInterpretedPredicate(const Literal* lit, Interpretation itp);
   bool isInterpretedPredicate(unsigned pred, Interpretation itp);
-  bool isInterpretedPredicate(Literal* lit);
+  bool isInterpretedPredicate(const Literal* lit);
 
   bool isInterpretedFunction(unsigned func);
-  bool isInterpretedFunction(Term* t);
+  bool isInterpretedFunction(const Term* t);
   bool isInterpretedFunction(TermList t);
   bool isInterpretedFunction(unsigned func, Interpretation itp);
-  bool isInterpretedFunction(Term* t, Interpretation itp);
+  bool isInterpretedFunction(const Term* t, Interpretation itp);
   bool isInterpretedFunction(TermList t, Interpretation itp);
 
   bool isZero(TermList t);
 
   Interpretation interpretFunction(unsigned func);
-  Interpretation interpretFunction(Term* t);
+  Interpretation interpretFunction(const Term* t);
   Interpretation interpretFunction(TermList t);
   Interpretation interpretPredicate(unsigned pred);
-  Interpretation interpretPredicate(Literal* t);
+  Interpretation interpretPredicate(const Literal* t);
 
 public:
 
@@ -592,16 +602,16 @@ public:
   bool tryInterpretConstant(const Term* t, RealConstantType& res);
   bool tryInterpretConstant(unsigned functor, RealConstantType& res);
 
-  Term* representConstant(const IntegerConstantType& num);
-  Term* representConstant(const RationalConstantType& num);
-  Term* representConstant(const RealConstantType& num);
+  const Term* representConstant(const IntegerConstantType& num);
+  const Term* representConstant(const RationalConstantType& num);
+  const Term* representConstant(const RealConstantType& num);
 
 private:
   Theory() = default;
   static OperatorType* getConversionOperationType(Interpretation i);
 
 public:
-  static bool isTupleConstructor(Term* t);
+  static bool isTupleConstructor(const Term* t);
   static unsigned getTupleConstructor(unsigned arity);
   static unsigned getTupleProjectionFunctor(unsigned arity, unsigned proj);
   static bool findTupleProjection(unsigned projFunctor, bool isPredicate, unsigned &proj);

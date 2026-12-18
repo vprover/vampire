@@ -36,22 +36,22 @@ public:
   void init(Clause* cl);
 
   LiteralMiniIndex(Clause* cl);
-  LiteralMiniIndex(Literal* const * lits, unsigned length);
+  LiteralMiniIndex(const Literal* const * lits, unsigned length);
 
 private:
-  void init(Literal* const * lits);
+  void init(const Literal* const * lits);
 
   friend std::ostream& operator<<(std::ostream& out, LiteralMiniIndex const& idx)
-  {  return out << "[" << Output::interleaved(", ", arrayIter(idx._entries, idx._cnt).map([](auto& e) -> Literal& { return *e._lit; }))<< "]"; }
+  {  return out << "[" << Output::interleaved(", ", arrayIter(idx._entries, idx._cnt).map([](auto& e) -> const Literal& { return *e._lit; }))<< "]"; }
 
   struct Entry
   {
     Entry() {}
     void initTerminal() { _header=0xFFFFFFFF; _lit=0; }
-    void init(Literal* lit) { _header=lit->header(); _weight=lit->weight(); _lit=lit; }
+    void init(const Literal* lit) { _header=lit->header(); _weight=lit->weight(); _lit=lit; }
     unsigned _header;
     unsigned _weight;
-    Literal* _lit;
+    const Literal* _lit;
   };
 
   static bool literalHeaderComparator(const Entry& e1, const Entry& e2);
@@ -61,7 +61,7 @@ private:
 
   struct IteratorBase
   {
-    IteratorBase(LiteralMiniIndex const& index, Literal* query, bool complementary)
+    IteratorBase(LiteralMiniIndex const& index, const Literal* query, bool complementary)
     : _ready(false), _hdr(complementary?query->complementaryHeader():query->header()),
     _query(query), _compl(complementary)
     {
@@ -87,7 +87,7 @@ private:
 	      (_curr->_header<_hdr && (_curr+1)->_header>_hdr) ||
 	      (_curr->_header>_hdr && (_curr==arr || (_curr-1)->_header<_hdr || (_curr-1)->_weight<weight)) );
     }
-    Literal* next()
+    const Literal* next()
     {
       ASS(_ready);
       _ready=false;
@@ -96,7 +96,7 @@ private:
 
     bool _ready;
     unsigned _hdr;
-    Literal* _query;
+    const Literal* _query;
     bool _compl;
     Entry const* _curr;
   };
@@ -106,7 +106,7 @@ public:
   // Returns all literals in the given mini-index that are an instance of the given base literal.
   struct InstanceIterator
       : IteratorBase {
-    InstanceIterator(LiteralMiniIndex const& index, Literal* base, bool complementary)
+    InstanceIterator(LiteralMiniIndex const& index, const Literal* base, bool complementary)
         : IteratorBase(index, base, complementary)
     {
     }
@@ -143,7 +143,7 @@ public:
       return false;
     }
 
-    Literal* next()
+    const Literal* next()
     {
       return IteratorBase::next();
     }
@@ -153,7 +153,7 @@ public:
   struct VariantIterator
   : IteratorBase
   {
-    VariantIterator(LiteralMiniIndex& index, Literal* query, bool complementary)
+    VariantIterator(LiteralMiniIndex& index, const Literal* query, bool complementary)
     : IteratorBase(index, query, complementary)
     {}
 
@@ -169,7 +169,7 @@ public:
       }
       return false;
     }
-    Literal* next()
+    const Literal* next()
     {
       return IteratorBase::next();
     }

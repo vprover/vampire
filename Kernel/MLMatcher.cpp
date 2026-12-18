@@ -16,8 +16,6 @@
 
 #include "Lib/BinaryHeap.hpp"
 #include "Lib/DArray.hpp"
-#include "Lib/DHMap.hpp"
-#include "Lib/Hash.hpp"
 #include "Lib/TriangularArray.hpp"
 
 #include "Clause.hpp"
@@ -33,33 +31,7 @@ using namespace std;
 using namespace Lib;
 using namespace Kernel;
 
-
-typedef DHMap<unsigned,unsigned, IdentityHash, DefaultHash> UUMap;
-
-
-/**
- * Binder that stores bindings into a specified array. To be used
- * with MatchingUtils template methods.
- */
-struct ArrayStoringBinder
-{
-  ArrayStoringBinder(TermList* arr, UUMap& v2pos)
-  : _arr(arr), _v2pos(v2pos) {}
-
-  bool bind(unsigned var, TermList term)
-  {
-    _arr[_v2pos.get(var)]=term;
-    return true;
-  }
-
-  void specVar(unsigned var, TermList term)
-  { ASSERTION_VIOLATION; }
-private:
-  TermList* _arr;
-  UUMap& _v2pos;
-};
-
-bool createLiteralBindings(Literal* baseLit, LiteralList const* alts, Clause* instCl, Literal* resolvedLit,
+bool createLiteralBindings(const Literal* baseLit, LiteralList const* alts, Clause* instCl, const Literal* resolvedLit,
     unsigned*& boundVarData, TermList**& altBindingPtrs, TermList*& altBindingData)
 {
   static UUMap variablePositions;
@@ -88,7 +60,7 @@ bool createLiteralBindings(Literal* baseLit, LiteralList const* alts, Clause* in
   LiteralList::Iterator ait(alts);
   while(ait.hasNext()) {
     //handle multiple matches in equality!
-    Literal* alit=ait.next();
+    auto alit=ait.next();
     if(alit==resolvedLit) {
       continue;
     }
@@ -177,10 +149,10 @@ struct MatchingData {
 
   TriangularArray<pair<int,int>* >* intersections;
 
-  Literal** bases;
+  const Literal** bases;
   LiteralList const* const* alts;
   Clause* instance;
-  Literal* resolvedLit;
+  const Literal* resolvedLit;
 
   unsigned* boundVarNumStorage;
   TermList** altBindingPtrStorage;
@@ -355,7 +327,7 @@ class MLMatcher::Impl final
     Impl();
     ~Impl() = default;
 
-    void init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts, Literal* resolvedLit, bool multiset);
+    void init(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts, const Literal* resolvedLit, bool multiset);
     bool nextMatch();
 
     void getMatchedAltsBitmap(std::vector<bool>& outMatchedBitmap) const;
@@ -371,11 +343,11 @@ class MLMatcher::Impl final
     Impl& operator=(Impl&&) = delete;
 
   private:
-    void initMatchingData(Literal** baseLits0, unsigned baseLen, Clause* instance, LiteralList const* const* alts, Literal* resolvedLit);
+    void initMatchingData(const Literal** baseLits0, unsigned baseLen, Clause* instance, LiteralList const* const* alts, const Literal* resolvedLit);
 
   private:
     // Backing storage for the pointers in s_matchingData, used and set up in initMatchingData
-    DArray<Literal*> s_baseLits;
+    DArray<const Literal*> s_baseLits;
     DArray<LiteralList const*> s_altsArr;
     DArray<unsigned> s_varCnts;
     DArray<unsigned*> s_boundVarNums;
@@ -416,7 +388,7 @@ MLMatcher::Impl::Impl()
 { }
 
 
-void MLMatcher::Impl::initMatchingData(Literal** baseLits0, unsigned baseLen, Clause* instance, LiteralList const* const* alts, Literal* resolvedLit)
+void MLMatcher::Impl::initMatchingData(const Literal** baseLits0, unsigned baseLen, Clause* instance, LiteralList const* const* alts, const Literal* resolvedLit)
 {
   s_baseLits.initFromArray(baseLen,baseLits0);
   s_altsArr.initFromArray(baseLen,alts);
@@ -526,7 +498,7 @@ void MLMatcher::Impl::initMatchingData(Literal** baseLits0, unsigned baseLen, Cl
 }
 
 
-void MLMatcher::Impl::init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts, Literal* resolvedLit, bool multiset)
+void MLMatcher::Impl::init(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts, const Literal* resolvedLit, bool multiset)
 {
   if (resolvedLit) {
     // NOTE(JR): I think using resolvedLit together with multiset does not work since there's only two match records in that case.
@@ -700,7 +672,7 @@ MLMatcher::MLMatcher()
   m_impl = std::make_unique<MLMatcher::Impl>();
 }
 
-void MLMatcher::init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts, Literal* resolvedLit, bool multiset)
+void MLMatcher::init(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts, const Literal* resolvedLit, bool multiset)
 {
   ASS(m_impl);
   m_impl->init(baseLits, baseLen, instance, alts, resolvedLit, multiset);
@@ -735,7 +707,7 @@ MLMatchStats MLMatcher::getStats() const
 
 static MLMatcher matcher;
 
-bool MLMatcher::canBeMatched(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts, Literal* resolvedLit, bool multiset)
+bool MLMatcher::canBeMatched(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const* alts, const Literal* resolvedLit, bool multiset)
 {
   matcher.init(baseLits, baseLen, instance, alts, resolvedLit, multiset);
   return matcher.nextMatch();

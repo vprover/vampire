@@ -21,7 +21,6 @@
 #define __Tracer__
 
 #include <iostream>
-#include <iomanip>
 #include "Lib/Output.hpp"
 
 namespace Debug {
@@ -67,7 +66,9 @@ template<class... A> void printDbg(const char* file, int line, const A&... msg)
   for (unsigned i = 0; i < width; i++) {
     std::cout << ' ';
   }
-  std::cout <<  "@" << std::setw(5) << line << ":";
+  std::cout << "@";
+  std::cout.width(5); // equivalent to std::setw(5), without needing <iomanip>
+  std::cout << line << ":";
   std::cout << Lib::Output::repeat("  ", debugConfig.indent);
   _printDbg<A...>{}(msg...);
   std::cout << std::endl; 

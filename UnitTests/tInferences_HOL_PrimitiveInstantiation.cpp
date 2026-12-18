@@ -96,11 +96,11 @@ TEST_GENERATION(success_1,
 
 TEST_GENERATION(success_2,
     Generation::AsymmetricTest()
-      .input( clause({ selected(ap(f,c) == ap(ap(us,c),b)) }))
+      .input( clause({ selected(ap(f,c) == ap(us,{c,b})) }))
       .expected(exactly(
         clause({ ap(f,c) == ap(lam(srt, lam(srt, troo)), {c, b}) }),
         clause({ ap(f,c) == ap(lam(srt, lam(srt, fols)), {c, b}) }),
-        clause({ ap(f,c) == ap(lam(srt, lam(srt, ap(notP, ap(ap(ws,db1),db0)))), {c, b}) }),
+        clause({ ap(f,c) == ap(lam(srt, lam(srt, ap(notP, ap(ws,{db1,db0})))), {c, b}) }),
         clause({ ap(f,c) == ap(lam(srt, lam(srt, ap(eqP(srt),{db1,db0}))), {c, b}) }),
         clause({ ap(f,c) == ap(lam(srt, lam(srt, ap(notP, ap(eqP(srt),{db1,db0})))), {c, b}) })
       ))
@@ -141,53 +141,53 @@ TEST_GENERATION(success_5,
 
 TEST_GENERATION(success_6,
     Generation::AsymmetricTest()
-      .input( clause({ selected(ap(f1, {x,y}) == ap(arrow(srt,Bool),z,c)) }))
+      .input( clause({ selected(ap(f1, {x,y}) == ap(z.sort(arrow(srt,Bool)),c)) }))
       .options({ { "prim_inst_set", "pi_sigma" } })
       .expected(exactly(
         clause({ ap(f1, {x,y}) == ap(lam(srt,troo),c) }),
         clause({ ap(f1, {x,y}) == ap(lam(srt,fols),c) }),
-        clause({ ap(f1, {x,y}) == ap(lam(srt,ap(piP(z), ap(arrow({srt,z},Bool),u,db0))),c) }),
-        clause({ ap(f1, {x,y}) == ap(lam(srt,ap(sigmaP(z), ap(arrow({srt,z},Bool),u,db0))),c) })
+        clause({ ap(f1, {x,y}) == ap(lam(srt,ap(piP(z), ap(u.sort(arrow({srt,z},Bool)),db0))),c) }),
+        clause({ ap(f1, {x,y}) == ap(lam(srt,ap(sigmaP(z), ap(u.sort(arrow({srt,z},Bool)),db0))),c) })
       ))
     )
 
 TEST_GENERATION(success_7,
     Generation::AsymmetricTest()
-      .input( clause({ selected(ap(f1, {x,z}) == ap(arrow(srt,Bool),y,c)) }))
+      .input( clause({ selected(ap(f1, {x,z}) == ap(y.sort(arrow(srt,Bool)),c)) }))
       .options({ { "prim_inst_set", "equals" } })
       .expected(exactly(
         clause({ ap(f1, {x,z}) == ap(lam(srt,troo),c) }),
         clause({ ap(f1, {x,z}) == ap(lam(srt,fols),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(eqP(y), { ap(arrow(srt,y),u,db0), ap(arrow(srt,y),v,db0) })),c) })
+        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(eqP(y), { ap(u.sort(arrow(srt,y)),db0), ap(v.sort(arrow(srt,y)),db0) })),c) })
       ))
     )
 
 TEST_GENERATION(success_8,
     Generation::AsymmetricTest()
-      .input( clause({ selected(ap(f1, {x,z}) == ap(arrow(srt,Bool),y,c)) }))
+      .input( clause({ selected(ap(f1, {x,z}) == ap(y.sort(arrow(srt,Bool)),c)) }))
       .options({ { "prim_inst_set", "small_set" } })
       .expected(exactly(
         clause({ ap(f1, {x,z}) == ap(lam(srt,troo),c) }),
         clause({ ap(f1, {x,z}) == ap(lam(srt,fols),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(eqP(y), { ap(arrow(srt,y),u,db0), ap(arrow(srt,y),v,db0) })),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(notP, ap(arrow(srt,Bool),u,db0))),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt, ap(notP, ap(eqP(y), { ap(arrow(srt,y),u,db0), ap(arrow(srt,y),v,db0) }))),c) })
+        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(eqP(y), { ap(u.sort(arrow(srt,y)),db0), ap(v.sort(arrow(srt,y)),db0) })),c) }),
+        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(notP, ap(u.sort(arrow(srt,Bool)),db0))),c) }),
+        clause({ ap(f1, {x,z}) == ap(lam(srt, ap(notP, ap(eqP(y), { ap(u.sort(arrow(srt,y)),db0), ap(v.sort(arrow(srt,y)),db0) }))),c) })
       ))
     )
 
 TEST_GENERATION(success_9,
     Generation::AsymmetricTest()
-      .input( clause({ selected(ap(f1, {x,z}) == ap(arrow(srt,Bool),y,c)) }))
+      .input( clause({ selected(ap(f1, {x,z}) == ap(y.sort(arrow(srt,Bool)),c)) }))
       .options({ { "prim_inst_set", "all" } })
       .expected(exactly(
         clause({ ap(f1, {x,z}) == ap(lam(srt,troo),c) }),
         clause({ ap(f1, {x,z}) == ap(lam(srt,fols),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(eqP(y), { ap(arrow(srt,y),u,db0), ap(arrow(srt,y),v,db0) })),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(notP, ap(arrow(srt,Bool),u,db0))),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt, ap(notP, ap(eqP(y), { ap(arrow(srt,y),u,db0), ap(arrow(srt,y),v,db0) }))),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(piP(y), ap(arrow({srt,y},Bool),u,db0))),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(sigmaP(y), ap(arrow({srt,y},Bool),u,db0))),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(andP, {ap(arrow(srt,Bool),u,db0), ap(arrow(srt,Bool),v,db0)})),c) }),
-        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(orP, {ap(arrow(srt,Bool),u,db0), ap(arrow(srt,Bool),v,db0)})),c) })
+        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(eqP(y), { ap(u.sort(arrow(srt,y)),db0), ap(v.sort(arrow(srt,y)),db0) })),c) }),
+        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(notP, ap(u.sort(arrow(srt,Bool)),db0))),c) }),
+        clause({ ap(f1, {x,z}) == ap(lam(srt, ap(notP, ap(eqP(y), { ap(u.sort(arrow(srt,y)),db0), ap(v.sort(arrow(srt,y)),db0) }))),c) }),
+        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(piP(y), ap(u.sort(arrow({srt,y},Bool)),db0))),c) }),
+        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(sigmaP(y), ap(u.sort(arrow({srt,y},Bool)),db0))),c) }),
+        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(andP, {ap(u.sort(arrow(srt,Bool)),db0), ap(v.sort(arrow(srt,Bool)),db0)})),c) }),
+        clause({ ap(f1, {x,z}) == ap(lam(srt,ap(orP, {ap(u.sort(arrow(srt,Bool)),db0), ap(v.sort(arrow(srt,Bool)),db0)})),c) })
       ))
     )

@@ -37,7 +37,7 @@ struct ImitateProjectFn
 {
   ImitateProjectFn(Clause* cl) : _cl(cl), _maxVar(cl->maxVar()+1) {}
 
-  ClauseIterator operator() (Literal* lit)
+  ClauseIterator operator() (const Literal* lit)
   {
     static ClauseStack results;
     results.reset();
@@ -50,11 +50,11 @@ struct ImitateProjectFn
     TermList headFlex = flexTerm.head();
     auto pushResult = [this,headFlex](TermList binding, InferenceRule rule)
     {
-      static Substitution subst;
+      static HOSubstitution subst;
       subst.reset();
       subst.bind(headFlex.var(), binding);
       results.push(Clause::fromIterator(
-        _cl->iterLits().map([](Literal* lit) { return SubstHelper::apply(lit, subst); }),
+        _cl->iterLits().map([](const Literal* lit) { return SubstHelper::apply(lit, subst); }),
         GeneratingInference1(rule, _cl)));
     };
 
@@ -62,7 +62,7 @@ struct ImitateProjectFn
       pushResult(binding, inf == HOL::UnificationInference::IMITATION ? InferenceRule::IMITATION : InferenceRule::PROJECTION);
     }
 
-    return pvi(getUniquePersistentIterator(ClauseStack::Iterator(results)));;
+    return pvi(getUniquePersistentIterator<UnitHash, UnitNumberHash>(ClauseStack::Iterator(results)));;
   }
 private:
   Clause* _cl;
@@ -72,13 +72,14 @@ private:
 ClauseIterator ImitateProject::generateClauses(Clause* premise)
 {
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l) {
+    .filter([](const Literal* l) {
       ASS(l->isEquality());
       return l->isFlexRigid() && !l->polarity();
       // TODO decide whether to keep check below (see NegExt)
       /*&& !SortHelper::getEqualityArgumentSort(l).isArrowSort()*/;
     })
-    .flatMap(ImitateProjectFn(premise)));
+    .flatMap(ImitateProjectFn(premise))
+    .timeTraced("imitate project"));
 }
 
 }

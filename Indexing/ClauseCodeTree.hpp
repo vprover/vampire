@@ -29,11 +29,11 @@ namespace Indexing {
 using namespace Lib;
 using namespace Kernel;
 
-template<bool higherOrder>
 class ClauseCodeTree : public CodeTree
 {
 protected:
-  static void onCodeOpDestroying(CodeOp* op);
+  void onCodeOpDestroying(CodeOp* op) override;
+  void printSuccess(std::ostream& out, const CodeOp& op) const override;
   
 public:
   ClauseCodeTree();
@@ -47,8 +47,8 @@ private:
 
   struct InitialLiteralOrderingComparator;
 
-  void optimizeLiteralOrder(DArray<Literal*>& lits);
-  void evalSharing(Literal* lit, CodeOp* startOp, size_t& sharedLen, size_t& unsharedLen, CodeOp*& nextOp);
+  void optimizeLiteralOrder(DArray<const Literal*>& lits);
+  void evalSharing(CodeStack& code, CodeOp* startOp, size_t& sharedLen, size_t& unsharedLen, CodeOp*& nextOp);
   static void matchCode(CodeStack& code, CodeOp* startOp, size_t& matchedCnt, CodeOp*& nextOp);
 
   //////// removal //////////
@@ -56,12 +56,10 @@ private:
   bool removeOneOfAlternatives(CodeOp* op, Clause* cl, Stack<CodeOp*>* firstsInBlocks);
 
   struct RemovingLiteralMatcher
-  : public Matcher</*removing*/true,false,higherOrder>
+  : public Matcher</*removing*/true,false>
   {
-    using Base = Matcher</*removing*/true,false,higherOrder>;
-
     void init(CodeOp* entry_, LitInfo* linfos_, size_t linfoCnt_,
-	ClauseCodeTree* tree_, Stack<CodeOp*>* firstsInBlocks_);
+	    const ClauseCodeTree& tree_, Stack<CodeOp*>* firstsInBlocks_);
 
     USE_ALLOCATOR(RemovingLiteralMatcher);
   };
@@ -72,22 +70,16 @@ private:
    *
    * Here the actual execution of the code of the tree takes place */
   struct LiteralMatcher
-  : public Matcher</*removing*/false,false,higherOrder>
+  : public Matcher</*removing*/false,false>
   {
-    using Base = Matcher</*removing*/false,false,higherOrder>;
-    using Base::op;
-    using Base::_matched;
-    using Base::finished;
-    using Base::execute;
-    using Base::executeMachineCode;
-
-    void init(CodeTree* tree, CodeOp* entry_, LitInfo* linfos_, size_t linfoCnt_, bool seekOnlySuccess=false);
+    void init(const CodeTree& tree, CodeOp* entry_, LitInfo* linfos_, size_t linfoCnt_, bool seekOnlySuccess, LitInfoOccupation occupied);
     bool next();
     bool doEagerMatching();
 
     inline bool eagerlyMatched() const { return _eagerlyMatched; }
 
-    inline ILStruct* getILS() { ASS(Base::matched()); return op->getILS(); }
+    inline ILStruct* getILS() { ASS(matched()); return op->getILS(); }
+    inline const ILStruct* getILS() const { ASS(matched()); return op->getILS(); }
 
     USE_ALLOCATOR(LiteralMatcher);
 
@@ -114,6 +106,7 @@ public:
     USE_ALLOCATOR(ClauseMatcher);
 
   private:
+    LitInfoOccupation occupiedPositions();
     void enterLiteral(CodeOp* entry, bool seekOnlySuccess);
     void leaveLiteral();
     bool canEnterLiteral(CodeOp* op);

@@ -26,19 +26,19 @@ SubtermReplacer::SubtermReplacer(TermList what, TermList by, bool liftFree)
 TermList SubtermReplacer::transformSubterm(TermList t) {
   if (t == _what) {
     if (_liftFreeIndices && _shiftBy != 0)
-      return TermShifter::shift(_by, _shiftBy).first;
+      return TermShifter::shift(_by, _shiftBy);
     return _by;
   }
 
   return t;
 }
 
-void SubtermReplacer::onTermEntry(Term* t) {
+void SubtermReplacer::onTermEntry(const Term* t) {
   if (t->isLambdaTerm())
     _shiftBy++;
 }
 
-void SubtermReplacer::onTermExit(Term* t) {
+void SubtermReplacer::onTermExit(const Term* t) {
   if (t->isLambdaTerm()) {
     ASS(_shiftBy > 0)
 

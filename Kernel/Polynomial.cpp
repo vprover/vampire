@@ -10,6 +10,7 @@
 
 #include "Kernel/Polynomial.hpp"
 #include "Kernel/PolynomialNormalizer.hpp"
+#include "Kernel/PolynomialBottomUpEvaluation.hpp"
 #include "Lib/Output.hpp"
 
 #define DEBUG(...) // DBG(__VA_ARGS__)
@@ -39,7 +40,7 @@ unsigned Variable::id() const
 
 FuncId::FuncId(unsigned num, const TermList* typeArgs) : _num(num), _typeArgs(typeArgs) {}
 
-FuncId FuncId::symbolOf(Term* term) 
+FuncId FuncId::symbolOf(const Term* term) 
 { return FuncId(term->functor(), term->typeArgs()); }
 
 unsigned FuncId::numTermArguments() const
@@ -60,7 +61,7 @@ std::ostream& operator<<(std::ostream& out, const Kernel::FuncId& self)
   }
 }
 
-Signature::Symbol* FuncId::symbol() const 
+const Signature::Symbol* FuncId::symbol() const
 { return env.signature->getFunction(_num); }
 
 unsigned FuncId::id() const 
@@ -218,7 +219,7 @@ bool PolyNf::SubtermIter::hasNext() const
 ////////////////////////////
 
 
-IterArgsPnf::IterArgsPnf(Literal* lit) 
+IterArgsPnf::IterArgsPnf(const Literal* lit)
   : _lit(lit)
   , _idx(0) 
 { }
@@ -233,7 +234,7 @@ PolyNf IterArgsPnf::next()
   return out;
 }
 
-IterTraits<IterArgsPnf> iterArgsPnf(Literal* lit) 
+IterTraits<IterArgsPnf> iterArgsPnf(const Literal* lit)
 { return iterTraits(IterArgsPnf(lit)); }
 
 } // namespace Kernel

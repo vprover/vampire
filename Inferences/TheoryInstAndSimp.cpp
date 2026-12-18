@@ -119,7 +119,7 @@ bool TheoryInstAndSimp::isSupportedSort(SortId sort)
 /**
   Wraps around interpretePredicate to support interpreted equality
  */
-bool TheoryInstAndSimp::isSupportedLiteral(Literal* lit) {
+bool TheoryInstAndSimp::isSupportedLiteral(const Literal* lit) {
   //check equality separately (X=Y needs special handling)
   if (lit->isEquality()) {
     return isSupportedSort(SortHelper::getEqualityArgumentSort(lit));
@@ -152,7 +152,7 @@ bool TheoryInstAndSimp::isSupportedLiteral(Literal* lit) {
   return true;
 }
 
-bool TheoryInstAndSimp::isSupportedFunction(Term* trm) {
+bool TheoryInstAndSimp::isSupportedFunction(const Term* trm) {
   auto sym = env.signature->getFunction(trm->functor());
   return !(theory->isInterpretedConstant(trm) 
       || (theory->isInterpretedFunction(trm) && isSupportedFunction(theory->interpretFunction(trm)) )
@@ -178,7 +178,7 @@ bool TheoryInstAndSimp::isSupportedFunction(Theory::Interpretation itp) {
 
 
 
-bool TheoryInstAndSimp::isPure(Literal* lit) {
+bool TheoryInstAndSimp::isPure(const Literal* lit) {
   if (lit->isSpecial()) /* TODO: extend for let .. in / if then else */ {
 #if DPRINT
     cout << "special lit " << lit -> toString() << endl;
@@ -193,7 +193,7 @@ bool TheoryInstAndSimp::isPure(Literal* lit) {
   //check all (proper) subterms
   NonVariableNonTypeIterator nvi(lit);
   while( nvi.hasNext() ) {
-    Term* term = nvi.next();
+    auto term = nvi.next();
 
     //we can stop if we found an uninterpreted function / constant
     if (isSupportedFunction(term)){
@@ -282,7 +282,7 @@ bool TheoryInstAndSimp::literalContainsVar(const Literal* lit, unsigned v) {
  *   - repeat this step until no element was removed or TC is empty
  * the algorithm can be optimized by only checking the freshly removed elements
  **/
-Stack<Literal*> TheoryInstAndSimp::selectTrivialLiterals(Clause* cl)
+LiteralStack TheoryInstAndSimp::selectTrivialLiterals(Clause* cl)
 {
 #if DPRINT
   cout << "selecting trivial literals in " << cl->toString() << endl ;
@@ -294,11 +294,11 @@ Stack<Literal*> TheoryInstAndSimp::selectTrivialLiterals(Clause* cl)
        triv_candidates \cap nontriv_pure = 0
        triv_candidates \cap impure = 0
        nontriv_pure \cap impure = 0 */
-  Stack<Literal*> triv_candidates;
-  Stack<Literal*> nontriv_pure;
-  Stack<Literal*> impure;
+  LiteralStack triv_candidates;
+  LiteralStack nontriv_pure;
+  LiteralStack impure;
   while( it.hasNext() ) {
-    Literal* c = it.next();
+    auto c = it.next();
     if (isPure(c)) {
       //a liteal X != s is possibly trivial
       if (c->isNegative()
@@ -346,19 +346,19 @@ Stack<Literal*> TheoryInstAndSimp::selectTrivialLiterals(Clause* cl)
 #endif
   /* remove all candidates where the variable occurs in other pure
      non-trivial lits  */
-  Stack<Literal*> nt_pure_tocheck(nontriv_pure);
-  Stack<Literal*> nt_new;
+  LiteralStack nt_pure_tocheck(nontriv_pure);
+  LiteralStack nt_new;
 
   while( ! (nt_pure_tocheck.isEmpty() || triv_candidates.isEmpty()) ) {
     //for each candidate X=s, check if any literal in nt_pure_tocheck contains X
     //if yes, put it onto the removal list
 
-    Stack<Literal*>::Iterator cand_it(triv_candidates);
+    LiteralStack::Iterator cand_it(triv_candidates);
     while(cand_it.hasNext() ) {
-      Literal* cand = cand_it.next();
-      Stack<Literal*>::Iterator tocheck_it(nt_pure_tocheck);
+      auto cand = cand_it.next();
+      LiteralStack::Iterator tocheck_it(nt_pure_tocheck);
       while (tocheck_it.hasNext()) {
-        Literal* checklit = tocheck_it.next();
+        auto checklit = tocheck_it.next();
         if (literalContainsVar(checklit, varOfXeqTerm(cand))) {
           nt_new.push(cand);
         }
@@ -368,7 +368,7 @@ Stack<Literal*> TheoryInstAndSimp::selectTrivialLiterals(Clause* cl)
       } // ! nt_pure_tocheck.hasNext()
     }   // ! cand_it.hasNext()
     //remove nt_new from candidates, replace tocheck by nt_new
-    Stack<Literal*>::Iterator nt_new_it(nt_new);
+    LiteralStack::Iterator nt_new_it(nt_new);
     while(nt_new_it.hasNext()) {
       triv_candidates.remove(nt_new_it.next());
     }
@@ -386,15 +386,15 @@ Stack<Literal*> TheoryInstAndSimp::selectTrivialLiterals(Clause* cl)
 /** 
  * Selects the theory literals to be used for instantiation. These are all non-trivial pure theory literals.
  */
-Stack<Literal*> TheoryInstAndSimp::selectTheoryLiterals(Clause* cl) {
+LiteralStack TheoryInstAndSimp::selectTheoryLiterals(Clause* cl) {
 #if DPRINT
   cout << "selectTheoryLiterals in " << cl->toString() << endl;
 #endif
 
   ASS_NEQ(_mode, Shell::Options::TheoryInstSimp::OFF);
 
-  Stack<Literal*> trivial_lits = selectTrivialLiterals(cl);
-  Stack<Literal*> out;
+  LiteralStack trivial_lits = selectTrivialLiterals(cl);
+  LiteralStack out;
 
   for (auto lit : cl->iterLits()) {
     // TODO this is O(n^2) runtime
@@ -405,13 +405,13 @@ Stack<Literal*> TheoryInstAndSimp::selectTheoryLiterals(Clause* cl) {
 }
 
 
-void TheoryInstAndSimp::filterUninterpretedPartialFunctionDeep(Stack<Literal*>& theoryLits, Stack<Literal*>& filteredLits) {
+void TheoryInstAndSimp::filterUninterpretedPartialFunctionDeep(LiteralStack& theoryLits, LiteralStack& filteredLits) {
 #if DPRINT
   cout << "div zero filtering checking!" << endl;
 #endif
-  Stack<Literal*>::BottomFirstIterator it(theoryLits);
+  LiteralStack::BottomFirstIterator it(theoryLits);
   while(it.hasNext()) {
-    Literal* lit = it.next();
+    auto lit = it.next();
 #if DPRINT
     cout << "div zero filtering checking: " << lit->toString() << endl;
 #endif
@@ -420,7 +420,7 @@ void TheoryInstAndSimp::filterUninterpretedPartialFunctionDeep(Stack<Literal*>& 
     while(sit.hasNext() && keep_lit){
       auto ts = sit.next();
       if(ts.isTerm()){
-        Term* t = ts.term();
+        auto t = ts.term();
         if( theory->isPartiallyInterpretedFunction(t)
          && theory->partiallyDefinedFunctionUndefinedForArgs(t)
             ){
@@ -442,9 +442,9 @@ void TheoryInstAndSimp::filterUninterpretedPartialFunctionDeep(Stack<Literal*>& 
 void TheoryInstAndSimp::ConstantCache::reset()
 { for (auto& x : iterTraits(_inner.iter())) x.value().reset(); }
 
-Term* TheoryInstAndSimp::ConstantCache::freshConstant(SortId sort) 
+const Term* TheoryInstAndSimp::ConstantCache::freshConstant(SortId sort)
 { 
-  auto& cache = _inner.getOrInit(sort, [](){ 
+  auto& cache = _inner.getOrInit(sort, [&](){
       DEBUG("new constant cache for sort ", _inner.size());
       return SortedConstantCache(); 
     });
@@ -454,12 +454,10 @@ Term* TheoryInstAndSimp::ConstantCache::freshConstant(SortId sort)
 void TheoryInstAndSimp::ConstantCache::SortedConstantCache::reset() 
 { _used = 0; }
 
-Term* TheoryInstAndSimp::ConstantCache::SortedConstantCache::freshConstant(const char* prefix, SortId sort) 
+const Term* TheoryInstAndSimp::ConstantCache::SortedConstantCache::freshConstant(const char* prefix, SortId sort)
 { 
   if (_constants.size() == _used)  {
-    unsigned sym = env.signature->addFreshFunction(0, prefix);
-    env.signature->getFunction(sym)
-                 ->setType(OperatorType::getConstantsType(sort));
+    unsigned sym = env.signature->addFreshFunction(OperatorType::getConstantsType(sort), prefix)->number();
     DEBUG("new constant for sort ", sort, ": ", *env.signature->getFunction(sym));
     _constants.push(Term::createConstant(sym));
   }
@@ -471,7 +469,7 @@ class TheoryInstAndSimp::GeneralisationTree {
   unsigned _functor;
   Stack<GeneralisationTree> _args;
 public:
-  GeneralisationTree(Term* name, TermList toAbstract, ConstantCache& cache) 
+  GeneralisationTree(const Term* name, TermList toAbstract, ConstantCache& cache)
     : _introduced(TermList(name))
     , _functor(toAbstract.term()->functor())
     , _args(toAbstract.term()->numTermArguments())
@@ -495,7 +493,7 @@ public:
     f(*this, Literal::createEquality(true, _introduced, definition, SortHelper::getResultSort(_introduced.term())));
   }
 
-  TermList buildGeneralTerm(Set<TermList> const& usedDefs, unsigned& freshVar)
+  TermList buildGeneralTerm(Set<TermList, TermListHash> const& usedDefs, unsigned& freshVar)
   {
     if (usedDefs.contains(_introduced)) {
       Stack<TermList> args(_args.size());
@@ -529,7 +527,7 @@ Option<Substitution> TheoryInstAndSimp::instantiateGeneralised(
     Stack<SATLiteral> theoryLits;
 
     _generalizationConstants.reset();
-    Map<SATLiteral, TermList> definitionLiterals;
+    Map<SATLiteral, TermList, SATLiteralHash> definitionLiterals;
     Stack<GeneralisationTree> gens;
     // unsigned freshVar = 0;
     for (auto v : skolem.vars) {
@@ -544,7 +542,7 @@ Option<Substitution> TheoryInstAndSimp::instantiateGeneralised(
 
       auto gen = GeneralisationTree(sk.term(), TermList(val), _generalizationConstants);
       gens.push(gen);
-      gen.foreachDef([&](GeneralisationTree gen, Literal* l){
+      gen.foreachDef([&](GeneralisationTree gen, const Literal* l){
           auto named = _naming.toSAT(l);
           theoryLits.push(named);
           definitionLiterals.insert(named, gen.constant());
@@ -554,7 +552,7 @@ Option<Substitution> TheoryInstAndSimp::instantiateGeneralised(
     DEBUG_CODE(auto res =) _solver->solveUnderAssumptionsLimited(theoryLits, 0);
     ASS_EQ(res, Status::UNSATISFIABLE)
 
-    Set<TermList> usedDefs;
+    Set<TermList, TermListHash> usedDefs;
     for (auto& x : _solver->failedAssumptions()) {
       definitionLiterals
         .tryGet(x)
@@ -599,7 +597,7 @@ template<class IterLits> TheoryInstAndSimp::SkolemizedLiterals TheoryInstAndSimp
   _instantiationConstants.reset();
   for (auto lit : lits) {
     // replace variables consistently by fresh constants
-    DHMap<unsigned, SortId> srtMap;
+    DHMap<unsigned, SortId, FnvHash, IdentityHash> srtMap;
     SortHelper::collectVariableSorts(lit,srtMap);
     TermVarIterator vit(lit);
     while(vit.hasNext()){
@@ -607,7 +605,7 @@ template<class IterLits> TheoryInstAndSimp::SkolemizedLiterals TheoryInstAndSimp
       auto sort = srtMap.get(var);
       TermList fc;
       if(!subst.findBinding(var,fc)){
-        Term* fc = _instantiationConstants.freshConstant(sort);
+        auto fc = _instantiationConstants.freshConstant(sort);
         ASS_EQ(SortHelper::getResultSort(fc), sort);
         subst.bindUnbound(var,fc);
         vars.push(var);
@@ -626,7 +624,7 @@ template<class IterLits> TheoryInstAndSimp::SkolemizedLiterals TheoryInstAndSimp
   };
 }
 
-VirtualIterator<Solution> TheoryInstAndSimp::getSolutions(Stack<Literal*> const& theoryLiterals, Stack<Literal*> const& guards, unsigned freshVar) {
+VirtualIterator<Solution> TheoryInstAndSimp::getSolutions(LiteralStack const& theoryLiterals, LiteralStack const& guards, unsigned freshVar) {
   auto skolemized = skolemize(concatIters(
         theoryLiterals.iterFifo(),
         guards.iterFifo()
@@ -656,15 +654,14 @@ VirtualIterator<Solution> TheoryInstAndSimp::getSolutions(Stack<Literal*> const&
   return VirtualIterator<Solution>::getEmpty();
 }
 
-Clause* instantiate(Clause* original, Substitution& subst, Stack<Literal*> const& theoryLits, Splitter* splitter)
+Clause* instantiate(Clause* original, Substitution& subst, LiteralStack const& theoryLits, Splitter* splitter)
 {
+  RStack<const Literal*> instLits;
+  RStack<const Literal*> resLits;
 
-  RStack<Literal*> instLits;
-  RStack<Literal*> resLits;
-
-  for (Literal* lit : original->iterLits()) {
+  for (auto lit : original->iterLits()) {
     ASS_REP(SortHelper::areSortsValid(lit), *lit);
-    Literal* lit_inst = SubstHelper::apply(lit,subst);
+    auto lit_inst = SubstHelper::apply(lit,subst);
     SubtermIterator iter(lit_inst);
     while (iter.hasNext()) {
       DEBUG_CODE(auto t =) iter.next();
@@ -689,9 +686,9 @@ Clause* instantiate(Clause* original, Substitution& subst, Stack<Literal*> const
 struct InstanceFn
 {
   Clause* operator()(Solution sol, Clause* original, 
-      Stack<Literal*> const& theoryLits, 
-      Stack<Literal*> const& invertedLits,
-      Stack<Literal*> const& guards, 
+      LiteralStack const& theoryLits,
+      LiteralStack const& invertedLits,
+      LiteralStack const& guards,
       Splitter* splitter,
       TheoryInstAndSimp* parent, 
       bool& redundant
@@ -718,7 +715,7 @@ struct InstanceFn
   }
 };
 
-Stack<Literal*> computeGuards(Stack<Literal*> const& lits) 
+LiteralStack computeGuards(LiteralStack const& lits)
 {
   /* finds the constructor for a given destructor */
   auto findConstructor = [](TermAlgebra* ta, unsigned destructor, bool predicate) -> TermAlgebraConstructor* 
@@ -735,7 +732,7 @@ Stack<Literal*> computeGuards(Stack<Literal*> const& lits)
     ASSERTION_VIOLATION
   };
 
-  auto destructorGuard = [&findConstructor](Term* destr, SortId sort, bool predicate) -> Literal*
+  auto destructorGuard = [&findConstructor](const Term* destr, SortId sort, bool predicate) -> const Literal*
   {
       auto ctor = findConstructor(env.signature->getTermAlgebraOfSort(sort), destr->functor(), predicate);
       auto discr = ctor->discriminator();
@@ -749,13 +746,13 @@ Stack<Literal*> computeGuards(Stack<Literal*> const& lits)
   };
 
 
-  Stack<Literal*> out;
+  LiteralStack out;
   for (auto lit : lits) {
 
     /* guards for predicates */
     auto predSym = env.signature->getPredicate(lit->functor());
     if (predSym->termAlgebraDest()) {
-      out.push(destructorGuard(lit, predSym->predType()->arg(0), /* predicate */ true));
+      out.push(destructorGuard(lit, predSym->type()->arg(0), /* predicate */ true));
     }
 
     /* guards for subterms */
@@ -801,7 +798,7 @@ Stack<Literal*> computeGuards(Stack<Literal*> const& lits)
             default:; /* no guard */
           }
         } else if (sym->termAlgebraDest()) {
-          out.push(destructorGuard(term, sym->fnType()->arg(0), /* predicate */ false));
+          out.push(destructorGuard(term, sym->type()->arg(0), /* predicate */ false));
         }
       }
     }
@@ -809,13 +806,13 @@ Stack<Literal*> computeGuards(Stack<Literal*> const& lits)
   return out;
 }
 
-Stack<Literal*> filterLiterals(Stack<Literal*> lits, Options::TheoryInstSimp mode)
+LiteralStack filterLiterals(LiteralStack lits, Options::TheoryInstSimp mode)
 {
-  auto isStrong = [](Literal* lit)  -> bool
+  auto isStrong = [](const Literal* lit)  -> bool
   { return ( lit->isEquality() && lit->isNegative())
         || (!lit->isEquality() && theory->isInterpretedPredicate(lit->functor())); };
 
-  auto freeVars = [](Literal* lit)
+  auto freeVars = [](const Literal* lit)
   { return iterTraits(VList::Iterator(freeVariables(lit))); };
 
   switch(mode) {
@@ -829,13 +826,13 @@ Stack<Literal*> filterLiterals(Stack<Literal*> lits, Options::TheoryInstSimp mod
 
     case Options::TheoryInstSimp::NEG_EQ:
       return iterTraits(lits.iterFifo())
-                            .filter([](Literal* lit)
+                            .filter([](const Literal* lit)
                                { return lit->isEquality() && lit->isNegative(); } )
                             .collect<Stack>();
 
     case Options::TheoryInstSimp::OVERLAP:
       {
-        Set<unsigned> strongVars;
+        Set<unsigned, FnvHash> strongVars;
 
         for (auto l : lits) {
           if (isStrong(l)) {
@@ -846,7 +843,7 @@ Stack<Literal*> filterLiterals(Stack<Literal*> lits, Options::TheoryInstSimp mod
         }
 
         return iterTraits(lits.iterFifo())
-                            .filter([&](Literal* lit) 
+                            .filter([&](const Literal* lit)
                                 { return freeVars(lit)
                                           .any([&](unsigned var) 
                                               { return strongVars.contains(var); }); })
@@ -887,7 +884,7 @@ SimplifyingGeneratingInference::ClauseGenerationResult TheoryInstAndSimp::genera
     return empty;
   }
 
-  Stack<Literal*> selectedLiterals = selectTheoryLiterals(premise);
+  LiteralStack selectedLiterals = selectTheoryLiterals(premise);
   selectedLiterals = filterLiterals(std::move(selectedLiterals), _mode);
 
   // if there are no eligible theory literals selected then there is nothing to do
@@ -904,10 +901,10 @@ SimplifyingGeneratingInference::ClauseGenerationResult TheoryInstAndSimp::genera
 
   DEBUG("input:             ", *premise);
   DEBUG("selected literals: ", iterTraits(selectedLiterals.iterFifo())
-                                 .map([](Literal* l) -> std::string { return l->toString(); })
+                                 .map([](const Literal* l) -> std::string { return l->toString(); })
                                  .collect<Stack>())
   DEBUG("guards:            ", iterTraits(guards.iterFifo())
-                                 .map([](Literal* l) -> std::string { return l->toString(); })
+                                 .map([](const Literal* l) -> std::string { return l->toString(); })
                                  .collect<Stack>())
   TIME_TRACE(THEORY_INST_SIMP);
 
@@ -960,16 +957,16 @@ bool TheoryInstAndSimp::isTheoryLemma(Clause* cl, bool& couldNotCheck) {
     .map(Literal::complementaryLiteral)
     .collect<Stack>();
 
-  static Stack<Literal*> empty;
+  static LiteralStack empty;
 
   auto solutions = checker.getSolutions(invertedLiterals,empty,0);
   ASS_REP(solutions.hasNext(),cl->toString())
   return !solutions.next().sat;
 }
 
-} // namespace Inferences
-
 std::ostream& operator<<(std::ostream& out, Inferences::Solution const& self)
 { return out << "Solution(" << (self.sat ? "sat" : "unsat") << ", " << self.subst << ")"; }
+
+} // namespace Inferences
 
 #endif

@@ -11,6 +11,7 @@
  * @file Create.cpp
  */
 
+#include "Kernel/Clause.hpp"
 #include "Kernel/HOL/HOL.hpp"
 
 using Kernel::Term;
@@ -27,7 +28,7 @@ TermList HOL::create::app(TermList head, TermList arg) {
   return app(SortHelper::getResultSort(head.term()), head, arg);
 }
 
-TermList HOL::create::app(TermList s1, TermList s2, TermList arg1, TermList arg2, bool shared) {
+TermList HOL::create::app(TermList s1, TermList s2, TermList arg1, TermList arg2) {
   static TermStack args;
 
   args.reset();
@@ -37,8 +38,7 @@ TermList HOL::create::app(TermList s1, TermList s2, TermList arg1, TermList arg2
   args.push(arg2);
 
   unsigned app = env.signature->getApp();
-  return TermList(shared ? Term::create(app, 4, args.begin())
-                         : Term::createNonShared(app, 4, args.begin()));
+  return TermList(Term::create(app, 4, args.begin()));
 }
 
 TermList HOL::create::app(TermList sort, TermList head, const TermStack& terms, bool fromTop) {
@@ -133,34 +133,41 @@ TermList HOL::create::sigma(TermList sort) {
   return TermList(Term::create1(sigmaProxy, sort));
 }
 
-TermList HOL::create::placeholder(TermList sort) {
-  static const auto placeholder = env.signature->getPlaceholder();
+Clause* HOL::create::choiceAxiom()
+{
+  auto alpha = TermList::var(0);
+  auto boolS = AtomicSort::boolSort();
+  auto alphaBool = AtomicSort::arrowSort(alpha, boolS);
+  auto p = TermList::var(1);
 
-  return TermList(Term::create1(placeholder, sort));
+  TermList choiceT(Term::create1(env.signature->getChoice(), alpha));
+  auto choiceTApplied = app(alphaBool, alpha, choiceT, p);
+  auto px = app(alpha, boolS, p, TermList::var(2));
+  auto pchoiceT = app(alpha, boolS, p, choiceTApplied);
+
+  return Clause::fromLiterals({
+    Literal::createEquality(true, px, bottom(), boolS),
+    Literal::createEquality(true, pchoiceT, top(), boolS),
+  }, NonspecificInference0(GoalAffinity::AXIOM,InferenceRule::HILBERTS_CHOICE_INSTANCE));
 }
 
-Term* HOL::create::lambda(unsigned numArgs, const unsigned* vars, const TermList* varSorts, TypedTermList body, TermList* resultExprSort) {
-  auto s = new (0, sizeof(Term::SpecialTermData)) Term;
-  s->makeSymbol(Term::toNormalFunctor(SpecialFunctor::LAMBDA), 0);
+Clause* HOL::create::functionalExtensionalityAxiom()
+{
+  auto alpha = TermList::var(0);
+  auto beta = TermList::var(1);
+  auto x = TermList::var(2);
+  auto y = TermList::var(3);
 
-  auto sp = s->getSpecialData();
-  sp->setLambdaExp(body.untyped());
-  sp->setLambdaExpSort(body.sort());
+  TermList diffT(Term::create2(env.signature->getDiff(), alpha, beta));
+  auto diffTApplied = app2(diffT, x, y);
+  auto lhs = app(alpha, beta, x, diffTApplied);
+  auto rhs = app(alpha, beta, y, diffTApplied);
 
-  VSList* vsList = VSList::empty();
-  for (int i = numArgs - 1; i >= 0; i--) {
-    VSList::push({vars[i], varSorts[i]}, vsList);
-  }
-  sp->setLambdaVars(vsList);
-
-  auto lambdaSort = AtomicSort::arrowSort(numArgs, varSorts, body.sort());
-  sp->setLambdaSort(lambdaSort);
-  if (resultExprSort != nullptr)
-    *resultExprSort = lambdaSort;
-
-  return s;
+  return Clause::fromLiterals({
+    Literal::createEquality(false, lhs, rhs, beta),
+    Literal::createEquality(true, x, y, AtomicSort::arrowSort(alpha, beta))
+  }, TheoryAxiom(InferenceRule::FUNCTIONAL_EXTENSIONALITY_AXIOM));
 }
-
 
 TermList HOL::create::namelessLambda(TermList varSort, TermList termSort, TermList term) {
   ASS(varSort.isVar()  || varSort.term()->isSort());

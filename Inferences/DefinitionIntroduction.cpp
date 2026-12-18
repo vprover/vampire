@@ -14,8 +14,10 @@
 #include "DefinitionIntroduction.hpp"
 
 #include "Kernel/Clause.hpp"
+#include "Kernel/HOL/HOL.hpp"
 #include "Kernel/TermIterators.hpp"
 #include "Kernel/InferenceStore.hpp"
+#include "Kernel/Renaming.hpp"
 #include "Lib/Metaiterators.hpp"
 
 struct IncompleteFunction {
@@ -24,7 +26,7 @@ struct IncompleteFunction {
 };
 
 // compute the least general generalisation of `left` and `right`
-static Term *lgg(Term *left, Term *right) {
+static const Term *lgg(const Term *left, const Term *right) {
   ASS_EQ(left->functor(), right->functor())
   if(left == right)
     return left;
@@ -34,7 +36,7 @@ static Term *lgg(Term *left, Term *right) {
   // remaining parts of the term that should be created
   std::vector<IncompleteFunction> skeleton;
   // map from left-right pairs of subterms to their variables
-  DHMap<std::pair<TermList, TermList>, unsigned> substitution;
+  DHMap<std::pair<TermList, TermList>, unsigned, PairHash<TermListHash,TermListHash>, PairHash<TermListHash2,TermListHash2>> substitution;
 
   // fresh variable where necessary
   unsigned fresh = 0;
@@ -48,7 +50,7 @@ static Term *lgg(Term *left, Term *right) {
     TermList right = right_subterms.next();
     // if we have f(...) ~ f(...), descend into subterms
     if(left.isTerm() && right.isTerm() && left.term()->functor() == right.term()->functor()) {
-      Term *leftt = left.term();
+      auto leftt = left.term();
       unsigned functor = leftt->functor();
       unsigned arity = leftt->arity();
       unsigned remaining = arity;
@@ -79,7 +81,7 @@ static Term *lgg(Term *left, Term *right) {
       IncompleteFunction record = skeleton.back();
       skeleton.pop_back();
       size_t before = args.size() - record.arity;
-      Term *term = record.typeCon
+      auto term = record.typeCon
         ? AtomicSort::create(record.functor, record.arity, args.data() + before)
         : Term::create(record.functor, record.arity, args.data() + before);
       args.resize(before);
@@ -100,20 +102,21 @@ namespace Inferences
 {
 
 template<bool higherOrder>
-void DefinitionIntroduction<higherOrder>::introduceDefinitionFor(Term *t) {
+void DefinitionIntroduction<higherOrder>::introduceDefinitionFor(const Term *t) {
   // check not already inserted
   if(auto [_, inserted] = _defined.insert(t); !inserted)
     return;
 
   // compute domain and range sorts
-  DHMap<unsigned, TermList> domain_sorts;
+  DHMap<unsigned, TermList, FnvHash, IdentityHash> domain_sorts;
   TermList range_sort = SortHelper::getResultSort(t);
   SortHelper::collectVariableSorts(t, domain_sorts);
 
   // reformat data
-  std::vector<TermList> domain_sort_vector;
-  std::vector<TermList> variables;
-  unsigned term_arity = 0, sort_arity = 0;
+  TermStack domain_sort_vector;
+  std::vector<TermList> variables; // contains type vars when in HOL, otherwise all vars
+  TermStack term_variables; // contains term vars when in HOL, needed by HOL::create::app
+  unsigned term_arity = 0, type_arity = 0;
 
   // OperatorType expects a canonically-renamed type
   Renaming sort_rename;
@@ -121,7 +124,7 @@ void DefinitionIntroduction<higherOrder>::introduceDefinitionFor(Term *t) {
   // first, sort variables
   for(auto [x, sort] : iterTraits(domain_sorts.items()))
     if(sort == AtomicSort::superSort()) {
-      sort_arity++;
+      type_arity++;
       variables.emplace_back(x, false);
       sort_rename.getOrBind(x);
     }
@@ -129,34 +132,49 @@ void DefinitionIntroduction<higherOrder>::introduceDefinitionFor(Term *t) {
   for(auto [x, sort] : iterTraits(domain_sorts.items()))
     if(sort != AtomicSort::superSort()) {
       term_arity++;
-      variables.emplace_back(x, false);
-      domain_sort_vector.push_back(sort_rename.apply(sort));
+      if constexpr (higherOrder) {
+        term_variables.emplace(x, false);
+      } else {
+        variables.emplace_back(x, false);
+      }
+      domain_sort_vector.push(sort_rename.apply(sort));
     }
 
   // create the equation
-  unsigned functor = env.signature->addFreshFunction(term_arity + sort_arity, "sF");
-  OperatorType *type = OperatorType::getFunctionType(
-    term_arity,
-    domain_sort_vector.data(),
-    sort_rename.apply(range_sort),
-    sort_arity
-  );
-  env.signature->getFunction(functor)->setType(type);
-  Term *def = Term::create(functor, sort_arity + term_arity, variables.data());
-  Literal *eq = Literal::createEquality(true, TermList(def), TermList(t), range_sort);
+  unsigned functor;
+  if constexpr (higherOrder) {
+    auto sort = AtomicSort::arrowSort(domain_sort_vector, sort_rename.apply(range_sort), /*fromTop=*/true);
+    functor = env.signature->addFreshFunction(OperatorType::getConstantsType(sort, type_arity), "sF")->number();
+  } else {
+    functor = env.signature->addFreshFunction(OperatorType::getFunctionType(
+      domain_sort_vector,
+      sort_rename.apply(range_sort),
+      type_arity
+    ), "sF")->number();
+  }
+  const Term *def;
+  if constexpr (higherOrder) {
+    TermList head(Term::create(functor, type_arity, variables.data()));
+    def = HOL::create::app(head, term_variables, /*fromTop=*/false).term();
+  } else {
+    def = Term::create(functor, type_arity + term_arity, variables.data());
+  }
+  Unit* intro;
+  Clause* definition = Clause::definitionKeepingOrientation(TermList(def), TermList(t), range_sort,
+      NonspecificInference0(GoalAffinity::AXIOM, InferenceRule::FUNCTION_DEFINITION), intro);
 
   // record definition
-  auto definition = Clause::fromLiterals({eq}, NonspecificInference0(UnitInputType::AXIOM, InferenceRule::FUNCTION_DEFINITION));
-  InferenceStore::instance()->recordIntroducedSymbol(definition, SymbolType::FUNC, functor);
+  InferenceStore::instance()->recordIntroducedSymbol(intro, env.signature->getFunction(functor));
+
   _definitions.push_back(definition);
 }
 
 template<bool higherOrder>
-void DefinitionIntroduction<higherOrder>::process(Term *t) {
+void DefinitionIntroduction<higherOrder>::process(const Term *t) {
   std::vector<Entry> &entries = _entries[t->functor()];
   for(Entry &entry : entries) {
     // find the first entry for `t` with a non-trivial lgg
-    Term *gen = lgg(entry.term, t);
+    auto gen = lgg(entry.term, t);
     if(gen->allArgumentsAreVariables() && gen->getDistinctVars() == gen->arity())
       continue;
 
@@ -180,8 +198,8 @@ void DefinitionIntroduction<higherOrder>::process(Term *t) {
 
 template<bool higherOrder>
 void DefinitionIntroduction<higherOrder>::process(Clause *cl) {
-  // don't process our own clauses
-  if(cl->inference().rule() == InferenceRule::FUNCTION_DEFINITION)
+  // don't process our own clauses (nor Twee's), also when stored reoriented
+  if(cl->originalInference().rule() == InferenceRule::FUNCTION_DEFINITION)
     return;
 
   // this can happen with e.g. induction or CNFOnTheFly introducing new symbols
@@ -189,8 +207,8 @@ void DefinitionIntroduction<higherOrder>::process(Clause *cl) {
     _entries.emplace_back();
 
   // process all the non-trivial terms in the clause
-  for(Literal *l : cl->iterLits())
-    for(Term *t : iterTraits(RewritableSubtermIterator<higherOrder>(l)))
+  for(auto l : cl->iterLits())
+    for(auto t : iterTraits(RewritableSubtermIterator<higherOrder>(l)))
       if(!t->allArgumentsAreVariables() || t->getDistinctVars() < t->arity())
         process(t);
 }

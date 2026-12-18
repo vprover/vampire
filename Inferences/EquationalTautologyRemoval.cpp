@@ -35,11 +35,11 @@ Clause* EquationalTautologyRemoval::simplify(Clause* cl)
   bool has_pos_eq = false;
   bool has_complement = false;
 
-  static DHSet<int> preds;
+  static DHSet<int, FnvHash, IdentityHash> preds;
   preds.reset();
 
   for (unsigned i = 0; i < cl->length(); i++) {
-    Literal* lit = (*cl)[i];
+    auto lit = (*cl)[i];
 
     if (lit->isEquality()) {
       if (lit->isNegative()) {
@@ -68,7 +68,7 @@ Clause* EquationalTautologyRemoval::simplify(Clause* cl)
 
   // insert complements of literals from cl, that could possibly lead to a conflict
   for (unsigned i = 0; i < cl->length(); i++) {
-    Literal* lit = (*cl)[i];
+    auto lit = (*cl)[i];
 
     if (!lit->isEquality()) {
       int pred = lit->isNegative() ? -lit->functor() : lit->functor();
@@ -78,7 +78,7 @@ Clause* EquationalTautologyRemoval::simplify(Clause* cl)
     }
 
     // equality predicate and those who have complements go in
-    Literal* oplit = Literal::complementaryLiteral(lit);
+    auto oplit = Literal::complementaryLiteral(lit);
     _cc.addLiteral(oplit);
   }
 

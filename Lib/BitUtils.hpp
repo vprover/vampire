@@ -20,6 +20,7 @@
 #include <cstring>
 
 #include "Debug/Assertion.hpp"
+#include "Lib/MacroUtils.hpp" // for CAR/CDR in BITFIELD_MEMBER: without it, BITFIELDs expand exponentially
 #include <climits>
 
 namespace Lib {
@@ -171,7 +172,7 @@ public:
  * void _setFoo(T val);
  */
 #define BITFIELD(bits, members)\
-  static_assert(bits >= CAR(members), "bitfield must have less than " #bits "bits");\
+  static_assert(bits == CAR(members), "bitfield must have exactly " #bits " bits");\
   CDR(members)
 
 // generate code treating a whole bitfield as a pointer, masking out lower `mask` bits

@@ -17,6 +17,7 @@
 #define VIRAS_DEBUG_LEVEL 0
 #define VIRAS_ASSERT(...) ASS(__VA_ARGS__)
 #define VIRAS_OUTPUT(...) DBG(__VA_ARGS__)
+#include <iomanip> // viras.h uses std::setw without including <iomanip> itself
 #include <viras.h>
 
 
@@ -35,16 +36,16 @@ struct VampireVirasConfig
   };
 
   using ASig     = Kernel::AlascaSignature<NumTraits>;
-  using Literals = Stack<Kernel::Literal*> const*;
-  using Literal  = Kernel::Literal*;
+  using Literals = Stack<const Kernel::Literal*> const*;
+  using Literal  = const Kernel::Literal*;
   using Var      = VarWrapper;
   using Term     = Kernel::TermList;
   using Numeral  = typename ASig::ConstantType;
 
-  void output_literals(std::ostream& out, Stack<Kernel::Literal*> const* const& self) { out << Kernel::Output::interleaved(", ", arrayIter(*self).map([](auto x) -> Kernel::Literal& { return *x; })); }
-  void output_literal(std::ostream& out, Kernel::Literal* const& self) { out << *self; }
+  void output_literals(std::ostream& out, Literals const& self) { out << Kernel::Output::interleaved(", ", arrayIter(*self).map([](auto x) -> Kernel::Literal& { return *x; })); }
+  void output_literal(std::ostream& out, Literal const& self) { out << *self; }
   void output_var(std::ostream& out, VarWrapper const& self) { out << self; }
-  void output_term(std::ostream& out, Kernel::TermList const& self) { out << self; }
+  void output_term(std::ostream& out, Term const& self) { out << self; }
   void output_numeral(std::ostream& out, Numeral const& self) { out << self; }
 
   Numeral numeral(int i) { return Numeral(i); }
@@ -137,8 +138,7 @@ struct VampireVirasConfig
 
 #ifdef VDEBUG
   Var test_var(const char* name) {
-    auto f = env.signature->addFunction(name, 0);
-    env.signature->getFunction(f)->setType(Kernel::OperatorType::getFunctionType({}, ASig::sort()));
+    auto f = env.signature->addFunction(name, Kernel::OperatorType::getFunctionType({}, ASig::sort()))->number();
     return VarWrapper(TermList(Kernel::Term::createConstant(f)));
   }
 #endif // VDEBUG

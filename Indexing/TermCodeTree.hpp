@@ -17,68 +17,99 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/Allocator.hpp"
-#include "Lib/Stack.hpp"
+#include "Kernel/Matcher.hpp"
+#include "Kernel/TypedTermList.hpp"
 
-#include "CodeTree.hpp"
+#ifdef JIT_VERIFY_MATCHES
+#include "Kernel/SubstHelper.hpp"
+#include "Kernel/Renaming.hpp"
+#include <iostream>   
+#endif
 
+#include "TermOrLiteralCodeTree.hpp"
 
 namespace Indexing {
 
 using namespace Lib;
 using namespace Kernel;
 
-template<bool higherOrder, class Data>
-class TermCodeTree : public CodeTree 
+template<class Data>
+class TermCodeTree : public TermOrLiteralCodeTree<Data>
 {
-protected:
-  static void onCodeOpDestroying(CodeOp* op);
-  
-public:
-  TermCodeTree();
-
-  void insert(Data* data);
-  void remove(const Data& data);
-
-private:
-  struct RemovingTermMatcher
-  : public Matcher</*removing*/true,false,higherOrder>
-  {
-  public:
-    using Base = Matcher</*removing*/true,false,higherOrder>;
-
-    void init(FlatTerm* ft_, TermCodeTree* tree_, Stack<CodeOp*>* firstsInBlocks_);
-  };
-
 public:
   struct TermMatcher
-  : public Matcher</*removing*/false,false,higherOrder>
+  : public TermOrLiteralCodeTree<Data>::Matcher
   {
-    TermMatcher();
-
-    using Base = Matcher</*removing*/false,false,higherOrder>;
+    using Base = TermOrLiteralCodeTree<Data>::Matcher;
     using Base::ft;
+    using Base::op;
 
-    #ifdef JIT_VERIFY_MATCHES
-      /** Query term of the current retrieval, kept so verifyMatch can check
-      *  that every returned generalization really instantiates to it. */
-      TermList _query;
-      /** Differential oracle for the term-matching path: check that d->term
-      *  under the bindings the matcher produced equals the query, and print
-      *  "% JITDIFF ..." if not. Build with -DJIT_VERIFY_MATCHES; costs one
-      *  substitution application per result, so it is off by default.
-      *  Caught the ASSIGN_VAR/r11 clobber (see CopyPatchJit emitPushAlt). */
-      void verifyMatch(Data* d);
-    #endif
+#ifdef JIT_VERIFY_MATCHES
+    /** Query term of the current retrieval, kept so verifyMatch can check
+    *  that every returned generalization really instantiates to it. */
+    TermList _query;
+    /** Differential oracle for the term-matching path: check that d->term
+    *  under the bindings the matcher produced equals the query, and print
+    *  "% JITDIFF ..." if not. Build with -DJIT_VERIFY_MATCHES; costs one
+    *  substitution application per result, so it is off by default.
+    *  Caught the ASSIGN_VAR/r11 clobber (see CopyPatchJit emitPushAlt). */
+    void verifyMatch(Data* d) {
+      struct Appl {
+        CodeTree::BindingArray& b; Renaming* n;
+        TermList apply(unsigned v) const { return b[n ? n->get(v) : v]; }
+      };
+      Renaming norm; Renaming* np = nullptr;
+      if constexpr (!is_indexed_data_normalized<Data>::value) {
+        norm.normalizeVariables(d->term); np = &norm;
+      }
+      Appl appl{Base::bindings, np};
+      TermList inst = SubstHelper::apply(d->term, appl);
+      if (inst != _query) {
+        std::cerr << "% JITDIFF query=" << _query << " indexed=" << d->term
+                  << " instantiated=" << inst << std::endl;
+      }
+    }
+#endif
 
-    void init(CodeTree* tree, TermList t);
-    void reset();
-    
-    Data* next();
-    
-    USE_ALLOCATOR(TermMatcher);
+    void init(const CodeTree& tree, TypedTermList t) {
+      Base::init(tree, FlatTerm::create(t));
+      _querySort = t.sort();
+#ifdef JIT_VERIFY_MATCHES
+      _query = t;
+#endif
+    }
+
+    Data* next() {
+      if (Base::finished()) {
+        //all possible matches are exhausted
+        return 0;
+      }
+
+      while ((Base::_matched=Base::executeMachineCode())) {
+        ASS(op->isSuccess());
+        auto res = op->template getSuccessResult<Data>();
+        if (res->key().isVar()) {
+          // match the variable sort separately
+          Substitution subst;
+          if (!MatchingUtils::matchTerms(res->key().sort(), _querySort, subst)) {
+            continue;
+          }
+          for (const auto& [v,t] : iterTraits(subst.items())) {
+            ASS_G(v, 0); // X0 is reserved for the term itself
+            Base::bindings[v] = t;
+          }
+        }
+#ifdef JIT_VERIFY_MATCHES
+        verifyMatch(d);
+#endif
+        return res;
+      }
+      return nullptr;
+    }
+
+  private:
+    TermList _querySort;
   };
-
 };
 
 };

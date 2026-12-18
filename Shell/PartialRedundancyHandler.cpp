@@ -14,6 +14,7 @@
 #include "Kernel/EqHelper.hpp"
 #include "Kernel/SortHelper.hpp"
 #include "Kernel/SubstHelper.hpp"
+#include "Kernel/TermOrderingDiagram.hpp"
 
 #include "Indexing/CodeTreeInterfaces.hpp"
 #include "Indexing/ResultSubstitution.hpp"
@@ -29,7 +30,7 @@ namespace Shell
 template<class T>
 bool checkVars(const TermStack& ts, T s)
 {
-  DHSet<TermList> vars;
+  DHSet<TermList, TermListHash, TermListHash2> vars;
   for (const auto& t : ts) {
     VariableIterator vit(t);
     while (vit.hasNext()) {
@@ -53,8 +54,6 @@ class PartialRedundancyHandler::ConstraintIndex
 public:
   ConstraintIndex(Clause* cl) : _varSorts()
   {
-    _clauseCodeTree=false;
-    _onCodeOpDestroying = onCodeOpDestroying;
 #if VDEBUG
     _cl = cl;
 #endif
@@ -92,7 +91,7 @@ private:
       Stack<CodeOp*> firstsInBlocks;
 
       FlatTerm* ft = FlatTerm::create(ts);
-      vm.init(ft, this, &firstsInBlocks);
+      vm.init(ft, *this, &firstsInBlocks);
 
       if (vm.execute()) {
         ASS(vm.op->isSuccess());
@@ -134,17 +133,17 @@ private:
 
     static SubstMatcher matcher;
     struct Applicator : public SubstApplicator {
-      TermList operator()(unsigned v) const override { return matcher.bindings[v]; }
+      TermList apply(unsigned v) const override { return matcher.bindings[v]; }
     } applicator;
 
-    matcher.init(this, ts);
+    matcher.init(*this, ts);
     EntryContainer* ec;
     while ((ec = matcher.next()))
     {
       ASS(ec->tod);
       ec->tod->init(&applicator);
-      PartialRedundancyEntry* e;
-      while ((e = static_cast<PartialRedundancyEntry*>(ec->tod->next()))) {
+      const PartialRedundancyEntry* e;
+      while ((e = static_cast<const PartialRedundancyEntry*>(ec->tod->next()))) {
         if (!e->active) {
           continue;
         }
@@ -155,7 +154,7 @@ private:
         }
 
         // check literal conditions
-        auto subsetof = e->lits.iter().all([&lits,&applicator](Literal* lit) {
+        auto subsetof = e->lits.iter().all([&lits,&applicator](const Literal* lit) {
           return lits.contains(SubstHelper::apply(lit,applicator));
         });
         if (!subsetof) {
@@ -193,7 +192,7 @@ private:
   template<class Applicator>
   TermStack getInstances(Applicator applicator) const
   {
-    DHMap<unsigned,TermList>::Iterator vit(_varSorts);
+    DHMap<unsigned,TermList, FnvHash, IdentityHash>::Iterator vit(_varSorts);
     TermStack res;
     while (vit.hasNext()) {
       auto v = vit.nextKey();
@@ -202,7 +201,7 @@ private:
     return res;
   }
 
-  DHMap<unsigned,TermList> _varSorts;
+  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varSorts;
 
   PartialRedundancyEntry* createEntry(const TermStack& ts, Splitter* splitter, OrderingConstraints&& ordCons, LiteralSet&& lits, SplitSet* splits) const
   {
@@ -226,12 +225,12 @@ private:
     e->ordCons = std::move(ordCons);
 
 #if VDEBUG
-    lits.iter().forEach([&ts](Literal* lit) {
+    lits.iter().forEach([&ts](const Literal* lit) {
       ASS(checkVars(ts,lit));
     });
 #endif
 
-    e->lits.insertFromIterator(lits.iter().map([&r](Literal* lit) {
+    e->lits.insertFromIterator(lits.iter().map([&r](const Literal* lit) {
       return r.apply(lit);
     }));
 
@@ -246,11 +245,11 @@ private:
   }
 
   struct SubstMatcher
-  : public Matcher</*removing*/false,false,/*higherOrder=*/false>
+  : public Matcher</*removing*/false,/*checkRange=*/false>
   {
-    void init(CodeTree* tree, const TermStack& ts)
+    void init(const CodeTree& tree, const TermStack& ts)
     {
-      Matcher::init(tree,tree->getEntryPoint());
+      Matcher::init(tree,tree.getEntryPoint());
 
       ft = FlatTerm::create(ts);
 
@@ -281,18 +280,18 @@ private:
   };
 
   struct VariantMatcher
-  : public Matcher</*removing*/true,true,/*higherOrder=*/false>
+  : public Matcher</*removing*/true,/*checkRange=*/true>
   {
   public:
-    void init(FlatTerm* ft_, CodeTree* tree_, Stack<CodeOp*>* firstsInBlocks_) {
-      Matcher::init(tree_, tree_->getEntryPoint(), 0, 0, firstsInBlocks_);
+    void init(FlatTerm* ft_, const CodeTree& tree_, Stack<CodeOp*>* firstsInBlocks_) {
+      Matcher::init(tree_, tree_.getEntryPoint(), LitInfoOccupation(), 0, 0, firstsInBlocks_);
       ft=ft_;
       tp=0;
       op=entry;
     }
   };
 
-  static void onCodeOpDestroying(CodeOp* op) {
+  void onCodeOpDestroying(CodeOp* op) override {
     if (op->isSuccess()) {
       auto es = op->getSuccessResult<EntryContainer>();
       iterTraits(decltype(es->entries)::Iterator(es->entries))
@@ -359,13 +358,13 @@ PartialRedundancyHandler::ConstraintIndex** PartialRedundancyHandler::getDataPtr
   return ptr;
 }
 
-DHMap<unsigned,typename PartialRedundancyHandler::ConstraintIndex*> PartialRedundancyHandler::clauseData;
+DHMap<unsigned,typename PartialRedundancyHandler::ConstraintIndex*, FnvHash, IdentityHash> PartialRedundancyHandler::clauseData;
 
 // PartialRedundancyHandlerImpl
 
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::checkSuperposition(
-  Clause* eqClause, Literal* eqLit, Clause* rwClause, Literal* rwLit,
+  Clause* eqClause, const Literal* eqLit, Clause* rwClause, const Literal* rwLit,
   bool eqIsResult, ResultSubstitution* subs) const
 {
   if constexpr (!enabled) {
@@ -415,7 +414,7 @@ bool checkOrConstrainGreater(Ordering::Result value, TermList lhs, TermList rhs,
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 void PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::insertSuperposition(
   Clause* eqClause, Clause* rwClause, TermList rwTerm, TermList rwTermS, TermList tgtTermS, TermList eqLHS,
-  Literal* rwLitS, Literal* eqLit, Ordering::Result eqComp, bool eqIsResult, ResultSubstitution* subs) const
+  const Literal* rwLitS, const Literal* eqLit, Ordering::Result eqComp, bool eqIsResult, ResultSubstitution* subs) const
 {
   if constexpr (!enabled) {
     return;
@@ -446,7 +445,7 @@ void PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::insertSuperposi
 
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::handleResolution(
-  Clause* queryCl, Literal* queryLit, Clause* resultCl, Literal* resultLit, ResultSubstitution* subs) const
+  Clause* queryCl, const Literal* queryLit, Clause* resultCl, const Literal* resultLit, ResultSubstitution* subs) const
 {
   if constexpr (!enabled) {
     return true;
@@ -485,7 +484,7 @@ bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::handleResolutio
  */
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::compareWithSuperpositionPremise(
-  Clause* rwCl, Literal* rwLitS, TermList rwTerm, TermList rwTermS, TermList tgtTermS, Clause* eqCl, TermList eqLHS, OrderingConstraints& cons) const
+  Clause* rwCl, const Literal* rwLitS, TermList rwTerm, TermList rwTermS, TermList tgtTermS, Clause* eqCl, TermList eqLHS, OrderingConstraints& cons) const
 {
   // if check is turned off, we always report redundant
   if (!_redundancyCheck) {
@@ -524,7 +523,21 @@ bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::compareWithSupe
           return true;
         }
         // case 2.b.
-        return checkOrConstrainGreater(_ord->compare(other, tgtTermS), other, tgtTermS, cons);
+        auto tord = _ord->compare(other, tgtTermS);
+        if (_labeled) {
+          switch (tord) {
+            case Ordering::GREATER:
+              return true;
+            case Ordering::EQUAL:
+              return rwCl->number() > eqCl->number();
+            case Ordering::LESS:
+              return false;
+            case Ordering::INCOMPARABLE:
+              return rwCl->number() > eqCl->number() || checkOrConstrainGreater(tord, other, tgtTermS, cons);
+          }
+        } else {
+          return checkOrConstrainGreater(tord, other, tgtTermS, cons);
+        }
       }
       // case 2.c.
       if (!MatchingUtils::matchTerms(rwTerm, eqLHS)) {
@@ -546,13 +559,13 @@ bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::compareWithSupe
 
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 LiteralSet PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::getRemainingLiterals(
-  Clause* cl, Literal* lit, ResultSubstitution* subs, bool result) const
+  Clause* cl, const Literal* lit, ResultSubstitution* subs, bool result) const
 {
   LiteralSet res;
   if constexpr (litC) {
-    res.insertFromIterator(cl->iterLits().filter([lit](Literal* other) {
+    res.insertFromIterator(cl->iterLits().filter([lit](const Literal* other) {
       return other != lit && lit->containsAllVariablesOf(other);
-    }).map([subs,result](Literal* other) {
+    }).map([subs,result](const Literal* other) {
       return subs->applyTo(other, result);
     }));
   }
@@ -596,7 +609,7 @@ void PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::checkEquations(
   }
 
   // TODO disable this when not needed or consider removing it
-  cl->iterLits().forEach([cl,this](Literal* lit){
+  cl->iterLits().forEach([cl,this](const Literal* lit){
     if (!lit->isEquality() || lit->isNegative()) {
       return;
     }

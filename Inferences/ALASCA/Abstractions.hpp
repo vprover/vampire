@@ -47,7 +47,7 @@ class Abstraction
       Clause* current;
       unsigned idx;
 
-      Literal* deref() const { return (*current)[idx]; }
+      const Literal* deref() const { return (*current)[idx]; }
       Option<TermList> derefTermList() const { return {}; }
       bool isUnderFloor() const { return false; }
       bool isShielded() const { return false; }
@@ -60,7 +60,7 @@ class Abstraction
     };
 
     struct LiteralEntry {
-      Literal* current;
+      const Literal* current;
       unsigned idx;
       bool shielded;
 
@@ -77,7 +77,7 @@ class Abstraction
     };
 
     struct TermEntry {
-      Term* current;
+      const Term* current;
       unsigned idx;
       bool underFloor;
       bool shielded;
@@ -167,7 +167,7 @@ class Abstraction
 
 // private:
 //     unsigned arity(TermList t) const { return t.isTerm() ? t.term()->numTermArguments() : 0; }
-//     unsigned arity(Literal* l) const { return l->numTermArguments(); }
+//     unsigned arity(const Literal* l) const { return l->numTermArguments(); }
 // public:
 //     unsigned currentArity() const { return derefCurrent([&](auto t) { return arity(t); }); }
 
@@ -202,7 +202,7 @@ class Abstraction
           concatIters(
             iterItems(ASig::eq(false, newVar, currentTerm().unwrap())),
             range(0, clause.current->size())
-             .map([&](auto i) -> Literal* {
+             .map([&](auto i) -> const Literal* {
                if (i != clause.idx) {
                  return (*clause.current)[i];
                } else {
@@ -234,7 +234,7 @@ class Abstraction
       }
     }
 
-    Literal* abstractLiteral(TermList newVar) const {
+    const Literal* abstractLiteral(TermList newVar) const {
       auto l = litIdx->current;
       auto idx = litIdx->idx;
       return Literal::createFromIter(l, 
@@ -288,7 +288,7 @@ public:
 
   // TODO theory make sure that variables can be shielded or unshielded or not top-level contained
 
-  bool simplify(Clause* premise, Path& path, Set<TermList>& topLevelVars) {
+  bool simplify(Clause* premise, Path& path, Set<TermList, TermListHash>& topLevelVars) {
     auto baseDepth = path.depth();
     while (path.nextStep(baseDepth)) {
 #if UNSTABILITY_ABSTRACTION
@@ -306,7 +306,7 @@ public:
     return false;
   }
 
-  void collectTopLevelVars(Path& path, TermList t, Set<TermList>& topLevelVars, RStack<Path>& todoT) {
+  void collectTopLevelVars(Path& path, TermList t, Set<TermList, TermListHash>& topLevelVars, RStack<Path>& todoT) {
     if (t.isVar()) {
       topLevelVars.insert(t);
     } else {
@@ -343,7 +343,7 @@ public:
       // TODO why do we ever get the empty clause here?
       return premise;
     }
-    Set<TermList> topLevelVars;
+    Set<TermList, TermListHash> topLevelVars;
     auto todo = RStack<Path>();
     auto path = Path(premise, 0);
     for (auto lit : premise->iterLits()) {

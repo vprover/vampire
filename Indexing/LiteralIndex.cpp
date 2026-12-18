@@ -21,7 +21,6 @@
 #include "Kernel/MLVariant.hpp"
 #include "Kernel/Ordering.hpp"
 
-#include "LiteralIndexingStructure.hpp"
 #include "LiteralSubstitutionTree.hpp"
 #include "Saturation/SaturationAlgorithm.hpp"
 
@@ -38,7 +37,7 @@ void BinaryResolutionIndex::handleClause(Clause* c, bool adding)
 
   int selCnt=c->numSelected();
   for(int i=0; i<selCnt; i++) {
-    Literal* lit = (*c)[i];
+    auto lit = (*c)[i];
     if (!lit->isEquality()) {
       handle(LiteralClause{lit, c}, adding);
     }
@@ -64,7 +63,7 @@ void FwSubsSimplifyingLiteralIndex::handleClause(Clause* c, bool adding)
 
   TIME_TRACE("forward subsumption index maintenance");
 
-  Literal* best = LiteralByMatchability::find_least_matchable_in(c).lit();
+  auto best = LiteralByMatchability::find_least_matchable_in(c).lit();
   handle(LiteralClause{best, c}, adding);
 }
 
@@ -78,7 +77,7 @@ void FSDLiteralIndex::handleClause(Clause* c, bool adding)
 
   bool hasPosEquality = false;
   for (unsigned i = 0; i < c->length(); ++i) {
-    Literal *lit = (*c)[i];
+    auto lit = (*c)[i];
     if (lit->isEquality() && lit->isPositive()) {
       hasPosEquality = true;
       break;
@@ -90,8 +89,8 @@ void FSDLiteralIndex::handleClause(Clause* c, bool adding)
   }
 
   auto res = LiteralByMatchability::find_two_least_matchable_in(c);
-  Literal* best = res.first.lit();
-  Literal* secondBest = res.second.lit();
+  auto best = res.first.lit();
+  auto secondBest = res.second.lit();
   if (!best->isEquality() || !best->isPositive()) {
     handle(LiteralClause{best, c}, adding);
   } else if (!secondBest->isEquality() || !secondBest->isPositive()) {
@@ -103,21 +102,25 @@ void FSDLiteralIndex::handleClause(Clause* c, bool adding)
   }
 }
 
-void UnitClauseLiteralIndex::handleClause(Clause* c, bool adding)
+template<bool forGeneralizations>
+void UnitClauseLiteralIndex<forGeneralizations>::handleClause(Clause* c, bool adding)
 {
   if(c->length()==1) {
     TIME_TRACE("unit clause index maintenance");
-    
-    handle(LiteralClause{(*c)[0], c}, adding);
+
+    std::conditional_t<forGeneralizations, GeneralizingLiteralIndex, NonGeneralizingLiteralIndex>::handle(LiteralClause{(*c)[0], c}, adding);
   }
 }
+
+template class UnitClauseLiteralIndex<false>;
+template class UnitClauseLiteralIndex<true>;
 
 void UnitClauseWithALLiteralIndex::handleClause(Clause* c, bool adding)
 {
   if(c->length()==1 || (c->hasAnswerLiteral() && c->length() == 2)) {
     TIME_TRACE("unit clause with answer literals index maintenance");
 
-    Literal* al = c->getAnswerLiteral();
+    auto al = c->getAnswerLiteral();
     handle(LiteralClause{(*c)[(al == (*c)[0]) ? 1 : 0], c}, adding);
   }
 }
@@ -155,12 +158,12 @@ void NonUnitClauseWithALLiteralIndex::handleClause(Clause* c, bool adding)
  * - if A>B, it also holds ~A>~B
  * - if A',B' are variants of A,B, it holds A'>B'
  */
-Literal* RewriteRuleIndex::getGreater(Clause* c)
+const Literal* RewriteRuleIndex::getGreater(Clause* c)
 {
   ASS_EQ(c->length(), 2);
 
   Comparison comp = LiteralComparators::NormalizedLinearComparatorByWeight().compare((*c)[0], (*c)[1]);
-  Literal* greater=
+  auto greater=
     ( comp==GREATER ) ? (*c)[0] :
     ( comp==LESS ) ? (*c)[1] : 0;
 
@@ -190,7 +193,7 @@ void RewriteRuleIndex::handleClause(Clause* c, bool adding)
 
   TIME_TRACE("literal rewrite rule index maintenance");
 
-  Literal* greater=getGreater(c);
+  auto greater=getGreater(c);
 
   if(greater) {
     if(adding) {
@@ -214,12 +217,12 @@ void RewriteRuleIndex::handleClause(Clause* c, bool adding)
     else {
       Clause* d;
       if(_counterparts.find(c->number(), d)) {
-	Literal* dgr=getGreater(d);
-	ASS(MatchingUtils::isVariant(greater, dgr, true))
-	handleEquivalence(c, greater, d, dgr, false);
+        auto dgr=getGreater(d);
+        ASS(MatchingUtils::isVariant(greater, dgr, true))
+        handleEquivalence(c, greater, d, dgr, false);
       }
       else {
-	_partialIndex.remove(LiteralClause{ greater, c });
+        _partialIndex.remove(LiteralClause{ greater, c });
       }
     }
   }
@@ -231,7 +234,7 @@ void RewriteRuleIndex::handleClause(Clause* c, bool adding)
         handle(LiteralClause{(*c)[0], c}, adding);
       }
       else {
-	ASS((*c)[1]->isPositive());
+        ASS((*c)[1]->isPositive());
         handle(LiteralClause{(*c)[1], c}, adding);
       }
       if(adding) {
@@ -244,10 +247,10 @@ void RewriteRuleIndex::handleClause(Clause* c, bool adding)
   }
 }
 
-void RewriteRuleIndex::handleEquivalence(Clause* c, Literal* cgr, Clause* d, Literal* dgr, bool adding)
+void RewriteRuleIndex::handleEquivalence(Clause* c, const Literal* cgr, Clause* d, const Literal* dgr, bool adding)
 {
-  Literal* csm = (cgr==(*c)[0]) ? (*c)[1] : (*c)[0];
-  Literal* dsm = (dgr==(*d)[0]) ? (*d)[1] : (*d)[0];
+  auto csm = (cgr==(*c)[0]) ? (*c)[1] : (*c)[0];
+  auto dsm = (dgr==(*d)[0]) ? (*d)[1] : (*d)[0];
 
   Ordering::Result cmpRes;
   //we want to always pass the greater literal as positive in order to get consistent results
@@ -329,10 +332,10 @@ void UnitIntegerComparisonLiteralIndex::handleClause(Clause* c, bool adding)
     return;
   }
 
-  Literal* lit = (*c)[0];
+  auto lit = (*c)[0];
   ASS(lit != nullptr);
 
-  _is->handle(LiteralClause{ lit, c }, adding);
+  _is.handle(LiteralClause{ lit, c }, adding);
 }
 
 }

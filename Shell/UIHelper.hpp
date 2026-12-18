@@ -15,10 +15,12 @@
 #ifndef __UIHelper__
 #define __UIHelper__
 
+#include <filesystem>
 #include <ostream>
 
 #include "Forwards.hpp"
 #include "Options.hpp"
+#include "SMTLIBLogic.hpp"
 
 #include "Lib/Stack.hpp"
 
@@ -45,12 +47,12 @@ private:
   };
   static Stack<LoadedPiece> _loadedPieces;
 
-  static void tryParseTPTP(std::istream& input);
+  static void tryParseTPTP(std::istream& input, std::filesystem::path path);
   static void tryParseSMTLIB2(std::istream& input);
 public:
   static void parseSingleLine(const std::string& lineToParse, Options::InputSyntax inputSyntax);
 
-  static void parseStream(std::istream& input, Options::InputSyntax inputSyntax, bool verbose, bool preferSMTonAuto);
+  static void parseStream(std::istream& input, std::filesystem::path path, Options::InputSyntax inputSyntax, bool verbose, bool preferSMTonAuto);
   static void parseStandardInput(Options::InputSyntax inputSyntax);
   static void parseFile(const std::string& inputFile, Options::InputSyntax inputSyntax, bool verbose);
 
@@ -76,8 +78,10 @@ public:
   static void outputSaturatedSet(std::ostream& out, UnitIterator uit);
   static void outputInterferences(std::ostream& out, const Problem&);
 
-  static void outputSymbolDeclarations(std::ostream& out);
-  static void outputSymbolTypeDeclarationIfNeeded(std::ostream& out, bool function, bool typecon, unsigned symNumber);
+  /**
+   * The TPTP role of @b unit in the output modes, by its goal affinity.
+   */
+  static const char* outputRole(const Unit* unit);
 
   /**
    * A hacky global flag distinguishing the parent and the child in portfolio modes.

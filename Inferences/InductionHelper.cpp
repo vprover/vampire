@@ -45,7 +45,7 @@ struct SLQueryResultToTermQueryResultFn
   TypedTermList variable;
 };
 
-bool isIntegerComparisonLiteral(Literal* lit) {
+bool isIntegerComparisonLiteral(const Literal* lit) {
   if (!lit->ground() || !theory->isInterpretedPredicate(lit)) return false;
   switch (theory->interpretPredicate(lit)) {
     case Theory::INT_LESS:
@@ -69,15 +69,15 @@ bool isIntegerComparisonLiteral(Literal* lit) {
 };  // namespace
 
 VirtualIterator<TermLiteralClause> InductionHelper::getComparisonMatch(
-    bool polarity, bool termIsLeft, Term* t) {
+    bool polarity, bool termIsLeft, const Term* t) {
   static unsigned less = env.signature->getInterpretingSymbol(Theory::INT_LESS);
   static TypedTermList var(TermList::var(0), SortHelper::getResultSort(t));
-  Literal* pattern = Literal::create2(less, polarity, termIsLeft ? TermList(t) : var, termIsLeft ? var : TermList(t));
+  auto pattern = Literal::create2(less, polarity, termIsLeft ? TermList(t) : var, termIsLeft ? var : TermList(t));
   return pvi(getMappingIterator(_comparisonIndex->getUnifications(pattern, /*complementary=*/ false, /*retrieveSubstitution=*/ true),
                                 SLQueryResultToTermQueryResultFn(var)));
 }
 
-VirtualIterator<TermLiteralClause> InductionHelper::getLess(Term* t)
+VirtualIterator<TermLiteralClause> InductionHelper::getLess(const Term* t)
 {
   return pvi(concatIters(
     // x <= t  iff  ~ t < x
@@ -86,7 +86,7 @@ VirtualIterator<TermLiteralClause> InductionHelper::getLess(Term* t)
     getComparisonMatch(/*polarity=*/true, /*termIsLeft=*/false, t)));
 }
 
-VirtualIterator<TermLiteralClause> InductionHelper::getGreater(Term* t)
+VirtualIterator<TermLiteralClause> InductionHelper::getGreater(const Term* t)
 {
   return pvi(concatIters(
     // x >= t  iff  ~ x < t
@@ -95,7 +95,7 @@ VirtualIterator<TermLiteralClause> InductionHelper::getGreater(Term* t)
     getComparisonMatch(/*polarity=*/true, /*termIsLeft=*/true, t)));
 }
 
-VirtualIterator<QueryRes<ResultSubstitutionSP, TermLiteralClause>> InductionHelper::getTQRsForInductionTerm(Term* inductionTerm) {
+VirtualIterator<QueryRes<ResultSubstitutionSP, TermLiteralClause>> InductionHelper::getTQRsForInductionTerm(const Term* inductionTerm) {
   ASS(_inductionTermIndex);
   return _inductionTermIndex->getUnifications(TypedTermList(inductionTerm));
 }
@@ -134,27 +134,23 @@ bool InductionHelper::isNonUnitStructInductionOn() {
 }
 
 bool InductionHelper::isInductionClause(Clause* c) {
-  static Options::InductionChoice kind = env.options->inductionChoice();
-  static bool all = (kind == Options::InductionChoice::ALL);
-  static bool goal = (kind == Options::InductionChoice::GOAL);
-  static bool goal_plus = (kind == Options::InductionChoice::GOAL_PLUS);
+  static bool goal_clauses_only = env.options->inductionGoalClausesOnly();
   static unsigned maxD = env.options->maxInductionDepth();
   static bool unitOnly = env.options->inductionUnitOnly();
   static bool ansLits = (env.options->questionAnswering() == Options::QuestionAnsweringMode::SYNTHESIS || env.options->questionAnswering() == Options::QuestionAnsweringMode::PLAIN);
-  return ((!unitOnly || c->length()==1 || (c->length() == 2 && ansLits && c->hasAnswerLiteral())) && 
-          (all || ( (goal || goal_plus) && c->derivedFromGoal())) &&
-                  (maxD == 0 || c->inference().inductionDepth() < maxD)
-         );
+  return (!unitOnly || c->length()==1 || (c->length() == 2 && ansLits && c->hasAnswerLiteral())) && 
+         (!goal_clauses_only || c->goalAffinity() >= GoalAffinity::CONJECTURE) &&
+         (maxD == 0 || c->inference().inductionDepth() < maxD);
 }
 
-bool InductionHelper::isInductionLiteral(Literal* l) {
+bool InductionHelper::isInductionLiteral(const Literal* l) {
   static bool negOnly = env.options->inductionNegOnly();
   return (!negOnly || l->isNegative() ||
           (theory->isInterpretedPredicate(l) && theory->isInequality(theory->interpretPredicate(l)))
          );
 }
 
-bool inductionLiteralHasAdmissibleVariables(Literal* l) {
+bool inductionLiteralHasAdmissibleVariables(const Literal* l) {
   if (l->getDistinctVars() != 1) {
     return false;
   }
@@ -174,30 +170,12 @@ bool inductionLiteralHasAdmissibleVariables(Literal* l) {
   return true;
 }
 
-bool InductionHelper::isNonGroundInductionLiteral(Literal* l) {
+bool InductionHelper::isNonGroundInductionLiteral(const Literal* l) {
   static bool groundOnly = env.options->inductionGroundOnly();
   return (!groundOnly && inductionLiteralHasAdmissibleVariables(l) && isInductionLiteral(l));
 }
 
-bool InductionHelper::isInductionTerm(Term* t)
-{
-  if (!t->ground()) {
-    return false;
-  }
-
-  static Options::InductionChoice kind = env.options->inductionChoice();
-  static bool all = (kind == Options::InductionChoice::ALL);
-  static bool goal_plus = (kind == Options::InductionChoice::GOAL_PLUS);
-  static bool complexTermsAllowed = env.options->inductionOnComplexTerms();
-
-  auto sym = t->isLiteral()
-    ? env.signature->getPredicate(t->functor())
-    : env.signature->getFunction(t->functor());
-  return (complexTermsAllowed || t->arity()==0) &&
-    (all || sym->inGoal() || (goal_plus && sym->inductionSkolem())); // set in NewCNF
-}
-
-static bool containsSkolem(Term* t) {
+static bool containsSkolem(const Term* t) {
   unsigned f = t->functor();
   // Special case: t is a non-complex term (the most common case in induction)
   if (env.signature->functionArity(f) == 0) {
@@ -211,7 +189,19 @@ static bool containsSkolem(Term* t) {
   return false;
 }
 
-static bool termAndLiteralSatisfyStrictness(const TermList& tl, Literal* l, Options::IntegerInductionLiteralStrictness strictness) {
+bool InductionHelper::isInductionTerm(const Term* t)
+{
+  if (!t->ground()) {
+    return false;
+  }
+
+  static bool onSkolems = env.options->inductionSkolemOnly();
+  static bool complexTermsAllowed = env.options->inductionOnComplexTerms();
+
+  return (complexTermsAllowed || t->arity()==0) && (!onSkolems || containsSkolem(t));
+}
+
+static bool termAndLiteralSatisfyStrictness(const TermList& tl, const Literal* l, Options::IntegerInductionLiteralStrictness strictness) {
   using LS = Options::IntegerInductionLiteralStrictness;
   switch(strictness) {
   case LS::NONE:
@@ -231,7 +221,7 @@ static bool termAndLiteralSatisfyStrictness(const TermList& tl, Literal* l, Opti
   }
 }
 
-bool InductionHelper::isIntInductionTermListInLiteral(Term* tl, Literal* l) {
+bool InductionHelper::isIntInductionTermListInLiteral(const Term* tl, const Literal* l) {
   // Term tl has to be an integer term.
   // Further, integer term tl from literal l cannot be used for induction if any
   // of the following conditions is satisfied.
@@ -244,7 +234,7 @@ bool InductionHelper::isIntInductionTermListInLiteral(Term* tl, Literal* l) {
   //   3: tl does not occur in both arguments of l
   //   4: comparisons or equalities are not allowed
   unsigned f = tl->functor();
-  if (env.signature->getFunction(f)->fnType()->result() != AtomicSort::intSort())
+  if (env.signature->getFunction(f)->type()->result() != AtomicSort::intSort())
     return false;
 
   using TS = Options::IntegerInductionTermStrictness;
@@ -267,7 +257,7 @@ bool InductionHelper::isIntInductionTermListInLiteral(Term* tl, Literal* l) {
       termAndLiteralSatisfyStrictness(TermList(tl), l, env.options->integerInductionStrictnessComp()));
 }
 
-bool InductionHelper::isStructInductionTerm(Term* t) {
+bool InductionHelper::isStructInductionTerm(const Term* t) {
   static bool complexTermsAllowed = env.options->inductionOnComplexTerms();
   return (env.signature->isTermAlgebraSort(SortHelper::getResultSort(t)) &&
            // skip base constructors even if induction on complex terms is on:
@@ -277,7 +267,7 @@ bool InductionHelper::isStructInductionTerm(Term* t) {
          );
 }
 
-Term* InductionHelper::getOtherTermFromComparison(Literal* l, Term* t) {
+const Term* InductionHelper::getOtherTermFromComparison(const Literal* l, const Term* t) {
   if (isIntegerComparisonLiteral(l)) {
     ASS(l->ground());
     ASS_EQ(l->arity(),2);

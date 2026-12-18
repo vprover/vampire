@@ -48,13 +48,13 @@ using namespace Indexing;
 
 struct TestCase 
 {
-  Literal* in;
-  Stack<Stack<Literal*>> out;
+  const Literal* in;
+  Stack<LiteralStack> out;
   bool strong;
 
   template<class NumTraits>
   void run() {
-    Clause* input = Clause::fromLiterals({ in }, Inference(FromInput(UnitInputType::ASSUMPTION)));
+    Clause* input = Clause::fromLiterals({ in }, Inference(FromInput(GoalAffinity::ASSUMPTION)));
 
     Stack<ImmediateSimplificationEngine*> rules;
     if (strong) {
@@ -81,7 +81,7 @@ struct TestCase
         exit(-1);
 
     } else {
-      auto results = last->iterLits().template collect<Stack<Literal*>>();
+      auto results = last->iterLits().template collect<LiteralStack>();
 
       if (!iterTraits(out.iterFifo()).any([&](auto const& out){ return TestUtils::eqModACRect(out, results); })) {
         std::cout << "\r" << endl;
@@ -414,7 +414,7 @@ TEST_FRAC(bug_05,
 TEST_FRAC(bug_06, 
     TestCase {
       .in  =     num(-4) + 0 >= 0  ,
-      .out = { Stack<Literal*>() },
+      .out = { LiteralStack() },
       .strong = false,
     })
 
@@ -429,7 +429,7 @@ TEST_ALL(bug_07,
 TEST_INT(bug_08, 
     TestCase {
       .in  =   0 * f(x) > 0,
-      .out = { Stack<Literal*>{ } },
+      .out = { LiteralStack{ } },
       .strong = false,
     })
 

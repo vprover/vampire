@@ -14,6 +14,7 @@
 
 #include "Lib/Environment.hpp"
 #include "Lib/Int.hpp"
+#include "Lib/Random.hpp"
 #include "Lib/ScopedLet.hpp"
 #include "Lib/Stack.hpp"
 #include "Lib/Map.hpp"
@@ -53,7 +54,7 @@ using namespace Kernel;
 struct PredicateDefinition::PredData
 {
   /** Units that contain the predicate. */
-  Map<unsigned, Unit*> containingUnits;
+  Map<unsigned, Unit*, FnvHash> containingUnits;
 
   bool builtIn;
   int pred;
@@ -262,7 +263,7 @@ void PredicateDefinition::replacePurePred(unsigned pred, ReplMap& replacements)
   if(_processedPrb) {
     _processedPrb->addTrivialPredicate(pred, pd.nocc==0);
   }
-  Map<unsigned, Unit*>::Iterator uit(pd.containingUnits);
+  Map<unsigned, Unit*, FnvHash>::Iterator uit(pd.containingUnits);
   while(uit.hasNext()) {
     Unit* u=uit.next().value();
     if(replacements.find(u->number())) {
@@ -311,13 +312,24 @@ void PredicateDefinition::collectReplacements(UnitList* units, ReplMap& replacem
     _preds[pred].check(this);
   }
 
+  // under randomized preprocessing, each candidate is with this probability left alone
+  // (a skipped predicate is never re-enqueued, so the loss is monotone; to be tuned)
+  constexpr double RPR_SKIP_PROB = 0.1;
+  bool rpr = env.options->randomizedPreprocessing();
+
   while(_eliminable.isNonEmpty() || _pureToReplace.isNonEmpty()) {
     while(_eliminable.isNonEmpty()) {
       int pred=_eliminable.pop();
+      if(rpr && Random::getDouble(0.0,1.0) < RPR_SKIP_PROB) {
+        continue;
+      }
       eliminatePredicateDefinition(pred, replacements);
     }
     while(_pureToReplace.isNonEmpty()) {
       int pred=_pureToReplace.pop();
+      if(rpr && Random::getDouble(0.0,1.0) < RPR_SKIP_PROB) {
+        continue;
+      }
       replacePurePred(pred, replacements);
     }
   }
@@ -337,7 +349,7 @@ void PredicateDefinition::removeUnusedDefinitionsAndPurePredicates(Problem& prb)
 
 void PredicateDefinition::removeUnusedDefinitionsAndPurePredicates(UnitList*& units)
 {
-  static DHMap<unsigned, Unit*> replacements;
+  static DHMap<unsigned, Unit*, FnvHash, IdentityHash> replacements;
   replacements.reset();
 
   collectReplacements(units, replacements);
@@ -385,7 +397,7 @@ Clause* PredicateDefinition::replacePurePredicates(Clause* cl)
 
 Unit* PredicateDefinition::replacePurePredicates(Unit* u)
 {
-  if(u->derivedFromGoal() && env.options->ignoreConjectureInPreprocessing()){
+  if(u->goalAffinity() >= GoalAffinity::CONJECTURE && env.options->ignoreConjectureInPreprocessing()){
     return u;
   }
   if(u->isClause()) {
@@ -402,7 +414,7 @@ Formula* PredicateDefinition::replacePurePredicates(Formula* f)
   switch (con) {
   case LITERAL:
   {
-    Literal* l = f->literal();
+    auto l = f->literal();
     bool value;
     if(!_purePreds.find(l->functor(), value)) {
       return f;
@@ -677,7 +689,7 @@ FormulaUnit* PredicateDefinition::makeImplFromDef(FormulaUnit* def, unsigned pre
 
 void PredicateDefinition::scan(Unit* u)
 {
-  if(!(u->derivedFromGoal() && env.options->ignoreConjectureInPreprocessing())){
+  if(!(u->goalAffinity() >= GoalAffinity::CONJECTURE && env.options->ignoreConjectureInPreprocessing())){
     if(u->isClause()) {
       scan(static_cast<Clause*>(u));
     } else {
@@ -739,7 +751,7 @@ void PredicateDefinition::count (Clause* cl, int add)
 {
   unsigned clen=cl->length();
   for(unsigned i=0;i<clen;i++) {
-    Literal* l=(*cl)[i];
+    auto l=(*cl)[i];
     int pred = l->functor();
     _preds[pred].add(l->isPositive() ? 1 : -1, add, this);
     if(add==1) {
@@ -753,7 +765,7 @@ void PredicateDefinition::count (Formula* f,int polarity,int add, Unit* unit)
   switch (f->connective()) {
     case LITERAL:
     {
-      Literal* l=f->literal();
+      auto l=f->literal();
       int pred = l->functor();
       _preds[pred].add(l->isPositive() ? polarity : -polarity, add, this);
       if(add==1) {
@@ -815,14 +827,14 @@ void PredicateDefinition::count (TermList ts,int add, Unit* unit)
     return;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
 
   if (term->shared()) {
     return;
   }
 
   if (term->isSpecial()) {
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::FORMULA:
         count(sd->getFormula(), 0, add, unit);
@@ -850,7 +862,7 @@ void PredicateDefinition::count (TermList ts,int add, Unit* unit)
   }
 } // PredicateDefinition::count (TermList ts,...)
 
-bool PredicateDefinition::tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* unit)
+bool PredicateDefinition::tryGetDef(const Literal* lhs, Formula* rhs, FormulaUnit* unit)
 {
   if(lhs->isEquality()) {
     return false;
@@ -871,15 +883,14 @@ bool PredicateDefinition::tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* uni
     }
   }
 
-  SubformulaIterator sfit(rhs);
+  ;
   bool hasExtraVars = false;
 
-  while(sfit.hasNext()) {
-    Formula* sf=sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(rhs))) {
     if(sf->connective()!=LITERAL) {
       continue;
     }
-    Literal* lit=sf->literal();
+    auto lit=sf->literal();
     if(lit->functor()==lhs->functor()) {
       return false;
     }
@@ -887,7 +898,7 @@ bool PredicateDefinition::tryGetDef(Literal* lhs, Formula* rhs, FormulaUnit* uni
     while(vit.hasNext()) {
       unsigned v=vit.next().var();
       if(!counter.get(v)) {
-	hasExtraVars = true;
+        hasExtraVars = true;
       }
     }
   }

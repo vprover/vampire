@@ -114,15 +114,15 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
     return false;
   }
 
-  Set<unsigned> vars;
+  Set<unsigned, FnvHash> vars;
   //only edges from lower to higher variable are included
-  DHMultiset<pair<unsigned, unsigned> > connections;
-  DHMultiset<unsigned> degrees;
+  DHMultiset<pair<unsigned, unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash> > connections;
+  DHMultiset<unsigned, FnvHash, IdentityHash> degrees;
 
 
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
-    Set<unsigned> litVars;
+    auto lit=(*cl)[i];
+    Set<unsigned, FnvHash> litVars;
 
     VariableIterator vit(lit);
     while(vit.hasNext()) {
@@ -132,12 +132,12 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
     //TODO can move varCnt check to here!
 
     //we insert a complete graph containing variables from the literal
-    Set<unsigned>::Iterator sit(litVars);
+    Set<unsigned, FnvHash>::Iterator sit(litVars);
     while(sit.hasNext()) {
       unsigned v1=sit.next();
       vars.insert(v1);
 
-      Set<unsigned>::Iterator sit2=sit;
+      Set<unsigned, FnvHash>::Iterator sit2=sit;
       while(sit2.hasNext()) {
   unsigned v2=sit2.next();
   ASS_NEQ(v1,v2);
@@ -164,7 +164,7 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
 
   unsigned minDegVar = 0; // to silence a gcc warning (we overwrite the value below anyway, at least where it matters)
   unsigned minDeg=varCnt-1;
-  Set<unsigned>::Iterator vit(vars);
+  Set<unsigned, FnvHash>::Iterator vit(vars);
   while(vit.hasNext()) {
     unsigned var=vit.next();
     unsigned deg=degrees.multiplicity(var);
@@ -181,13 +181,13 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
     return false;
   }
 
-  Stack<Literal*> mdvLits;
-  Stack<Literal*> otherLits;
+  LiteralStack mdvLits;
+  LiteralStack otherLits;
   Color mdvColor=COLOR_TRANSPARENT;
   Color otherColor=COLOR_TRANSPARENT;
 
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
+    auto lit=(*cl)[i];
     if(lit->containsSubterm(TermList(minDegVar, false))) {
       mdvLits.push(lit);
       mdvColor=static_cast<Color>(mdvColor | lit->color());
@@ -202,10 +202,10 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
   static TermStack argSorts;
   argSorts.reset();
 
-  DHMap<unsigned,TermList> varSorts;
+  DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
   SortHelper::collectVariableSorts(cl, varSorts);
 
-  DHMultiset<unsigned>::SetIterator nivit(degrees); //iterating just over non-isolated vars
+  DHMultiset<unsigned, FnvHash, IdentityHash>::SetIterator nivit(degrees); //iterating just over non-isolated vars
   while(nivit.hasNext()) {
     unsigned var=nivit.next();
     if(minDegVar==var) {
@@ -224,29 +224,26 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
   }
 
 
-  unsigned namingPred=env.signature->addNamePredicate(minDeg);
-  Signature::Symbol *sym = env.signature->getPredicate(namingPred);
-  sym->markSkipCongruence();
-  OperatorType* npredType = OperatorType::getPredicateType(minDeg, argSorts.begin());
-  sym->setType(npredType);
+  auto symbol = env.signature->addNamePredicate(OperatorType::getPredicateType(argSorts))->markSkipCongruence();
+  unsigned namingPred = symbol->number();
 
   if(mdvColor!=COLOR_TRANSPARENT && otherColor!=COLOR_TRANSPARENT) {
     ASS_EQ(mdvColor, otherColor);
-    env.signature->getPredicate(namingPred)->addColor(mdvColor);
+    symbol->addColor(mdvColor);
   }
   if(env.colorUsed && cl->skip()) {
-    env.signature->getPredicate(namingPred)->markSkip();
+    symbol->markSkip();
   }
 
 
 
   ASS_EQ(args.size(), minDeg);
-  Literal* pnLit=Literal::create(namingPred, minDeg, true, args.begin());
+  auto pnLit=Literal::create(namingPred, minDeg, true, args.begin());
   mdvLits.push(pnLit);
-  Literal* nnLit=Literal::create(namingPred, minDeg, false, args.begin());
+  auto nnLit=Literal::create(namingPred, minDeg, false, args.begin());
   otherLits.push(nnLit);
 
-  Clause* mdvCl=Clause::fromStack(mdvLits, NonspecificInference0(cl->inputType(),InferenceRule::GENERAL_SPLITTING_COMPONENT));
+  Clause* mdvCl=Clause::fromStack(mdvLits, NonspecificInference0(cl->goalAffinity(),InferenceRule::GENERAL_SPLITTING_COMPONENT));
   mdvCl->setAge(cl->age());
   UnitList::push(mdvCl, resultStack);
 

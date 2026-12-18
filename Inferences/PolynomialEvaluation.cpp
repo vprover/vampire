@@ -14,6 +14,7 @@
 #include "Debug/TimeProfiling.hpp"
 #include "Kernel/SortHelper.hpp"
 #include "Kernel/PolynomialNormalizer.hpp"
+#include "Kernel/PolynomialBottomUpEvaluation.hpp"
 
 #define DEBUG(...)  // DBG(__VA_ARGS__)
 using namespace Lib;
@@ -29,11 +30,12 @@ PolynomialEvaluationRule::~PolynomialEvaluationRule() {}
 PolynomialEvaluationRule::PolynomialEvaluationRule(const Ordering& ordering) 
   : SimplifyingGeneratingLiteralSimplification(InferenceRule::EVALUATION, ordering)
   // TODO we have an additional step of normalization here. simplify!
-  , _alwaysEvaluate(env.options->alasca())
+  , _alwaysEvaluate(env.options->alasca() ||
+      env.options->evaluationMode() == Shell::Options::EvaluationMode::POLYNOMIAL_FORCE)
   {}
 
 
-Literal* createLiteral(Literal* orig, PolyNf* evaluatedArgs) {
+const Literal* createLiteral(const Literal* orig, PolyNf* evaluatedArgs) {
   if (orig->isEquality()) {
     return Literal::createEquality(
           orig->polarity(), 
@@ -54,7 +56,7 @@ Literal* createLiteral(Literal* orig, PolyNf* evaluatedArgs) {
   }
 }
 
-PolynomialEvaluationRule::Result PolynomialEvaluationRule::simplifyLiteral(Literal* lit) 
+PolynomialEvaluationRule::Result PolynomialEvaluationRule::simplifyLiteral(const Literal* lit)
 {
   TIME_TRACE("polynomial evaluation");
 
@@ -80,7 +82,7 @@ PolynomialEvaluationRule::Result PolynomialEvaluationRule::simplifyLiteral(Liter
 
 #include "Kernel/PolynomialNormalizer/PredicateEvaluator.hpp"
 
-Option<LitSimplResult> PolynomialEvaluation::tryEvalPredicate(Literal* orig, PolyNf* evaluatedArgs) const {
+Option<LitSimplResult> PolynomialEvaluation::tryEvalPredicate(const Literal* orig, PolyNf* evaluatedArgs) const {
   auto impl = [&]() {
 
 
@@ -97,7 +99,7 @@ Option<LitSimplResult> PolynomialEvaluation::tryEvalPredicate(Literal* orig, Pol
 
   auto sym = env.signature->getPredicate(orig->functor());
   if (sym->interpreted()) {
-    auto inter = static_cast<Signature::InterpretedSymbol*>(sym)->getInterpretation();
+    auto inter = static_cast<const Signature::InterpretedSymbol*>(sym)->getInterpretation();
 
     switch (inter) {
       /* polymorphic */
@@ -195,7 +197,7 @@ Option<PolyNf> trySimplify(Theory::Interpretation i, PolyNf* evalArgs)
 Option<PolyNf> PolynomialEvaluation::evaluate(TermList term, SortId sort) const 
 { return evaluate(TypedTermList(term, sort)); }
 
-Option<PolyNf> PolynomialEvaluation::evaluate(Term* term) const 
+Option<PolyNf> PolynomialEvaluation::evaluate(const Term* term) const 
 { return evaluate(TypedTermList(term)); }
 
 Option<PolyNf> PolynomialEvaluation::evaluate(TypedTermList term) const 
@@ -213,7 +215,7 @@ PolyNf simplifyPoly(AnyPoly const& p, PolyNf* ts, bool removeZeros)
 
 Option<PolyNf> PolynomialEvaluation::evaluate(PolyNf normalized) const 
 {
-  static MemoNonVars<PolyNf, PolyNf> memo;
+  static MemoNonVars<PolyNf, PolyNf, PolyNfHash> memo;
   auto out = BottomUpEvaluation<PolyNf, PolyNf>()
     .function(
         [&](PolyNf orig, PolyNf* ts) -> PolyNf 
@@ -402,7 +404,7 @@ Monom<Number> simplifyMonom(Monom<Number> const& in, PolyNf* simplifiedArgs, boo
 }
 
 
-TermList PolynomialEvaluation::evaluateToTerm(Term* in) const
+TermList PolynomialEvaluation::evaluateToTerm(const Term* in) const
 {
   auto norm = PolyNf::normalize(in);
   auto eval = evaluate(in) || norm;

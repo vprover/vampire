@@ -19,7 +19,7 @@ using LitSimplResult = Inferences::SimplifyingGeneratingLiteralSimplification::R
 #define IMPL_EVALUATE_PRED(interpretation, ...)                                                               \
   template<>                                                                                                  \
   struct PredicateEvaluator<interpretation> {                                                                 \
-    static Option<LitSimplResult> evaluate(Literal* orig, PolyNf* evaluatedArgs)                              \
+    static Option<LitSimplResult> evaluate(const Literal* orig, PolyNf* evaluatedArgs)                        \
     {                                                                                                         \
       __VA_ARGS__                                                                                             \
     }                                                                                                         \
@@ -31,13 +31,14 @@ using LitSimplResult = Inferences::SimplifyingGeneratingLiteralSimplification::R
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 template<class ConstantType, class EvalGround>
-Option<LitSimplResult> tryEvalConstant2(Literal* orig, PolyNf* evaluatedArgs, EvalGround fun) 
+Option<LitSimplResult> tryEvalConstant2(const Literal* orig, PolyNf* evaluatedArgs, EvalGround fun)
 {
-  using Number = NumTraits<ConstantType>;
-  auto& lhs = *evaluatedArgs[0].downcast<Number>().unwrap();
-  auto& rhs = *evaluatedArgs[1].downcast<Number>().unwrap();
-  if (lhs.isNumber() && rhs.isNumber()) {
-    return Option<LitSimplResult>(LitSimplResult::constant(fun(lhs.unwrapNumber(), rhs.unwrapNumber())));
+  ASS(orig->numTermArguments() == 2);
+  auto lhs = evaluatedArgs[0].template wrapPoly<NumTraits<ConstantType>>();
+  auto rhs = evaluatedArgs[1].template wrapPoly<NumTraits<ConstantType>>();
+  auto polarity = orig->polarity();
+  if (lhs->isNumber() && rhs->isNumber()) {
+    return Option<LitSimplResult>(LitSimplResult::constant(polarity == fun(lhs->unwrapNumber(), rhs->unwrapNumber())));
   } else {
     return Option<LitSimplResult>();
   }
@@ -85,9 +86,8 @@ IMPL_EVALUATE_PRED(Interpretation::EQUAL,
 /// Inequalities
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-template<class ConstantType, class EvalIneq> Option<LitSimplResult> evaluateInequality(Literal* orig, PolyNf* evaluatedArgs, bool strict, EvalIneq evalIneq) {
+template<class ConstantType, class EvalIneq> Option<LitSimplResult> evaluateInequality(const Literal* orig, PolyNf* evaluatedArgs, bool strict, EvalIneq evalIneq) {
   ASS(orig->numTermArguments() == 2);
-
 
   auto lhs = evaluatedArgs[0].template wrapPoly<NumTraits<ConstantType>>();
   auto rhs = evaluatedArgs[1].template wrapPoly<NumTraits<ConstantType>>();

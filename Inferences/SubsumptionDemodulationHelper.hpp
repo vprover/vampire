@@ -57,6 +57,7 @@ using namespace Lib;
  * This class implements the Binder interface as described in Kernel/Matcher.hpp,
  * and the Applicator interface as described in Kernel/SubstHelper.hpp.
  */
+template<bool higherOrder>
 class OverlayBinder
 {
   USE_ALLOCATOR(OverlayBinder);
@@ -85,6 +86,11 @@ class OverlayBinder
         return base_it->second == term;
       }
       else {
+        if constexpr (higherOrder) {
+          if (term.containsLooseDBIndex()) {
+            return false;
+          }
+        }
         auto res = m_overlay.insert({var, term});
         auto it = res.first;
         bool inserted = res.second;
@@ -96,11 +102,6 @@ class OverlayBinder
     {
       return m_base.find(var) != m_base.end()
         || m_overlay.find(var) != m_overlay.end();
-    }
-
-    void specVar(Var var, TermList term) const
-    {
-      ASSERTION_VIOLATION;
     }
 
     /// Clear all bindings
@@ -159,21 +160,21 @@ class OverlayBinder
       }
     }
 
-    TermList applyTo(TermList t, bool noSharing = false) const
+    TermList applyTo(TermList t) const
     {
-      return SubstHelper::apply(t, *this, noSharing);
+      return SubstHelper::apply(t, *this);
     }
 
-    Literal* applyTo(Literal* l) const
+    const Literal* applyTo(const Literal* l) const
     {
       return SubstHelper::apply(l, *this);
     }
 
     /// Like applyTo, but all unbound variables are shifted by unboundVarOffset
-    TermList applyWithUnboundVariableOffsetTo(TermList t, Var unboundVarOffset, bool noSharing = false) const
+    TermList applyWithUnboundVariableOffsetTo(TermList t, Var unboundVarOffset) const
     {
       UnboundVariableOffsetApplicator applicator(*this, unboundVarOffset);
-      return SubstHelper::apply(t, applicator, noSharing);
+      return SubstHelper::apply(t, applicator);
     }
 
   public:
@@ -204,12 +205,7 @@ class OverlayBinder
   private:
     BindingsMap m_base;
     BindingsMap m_overlay;
-
-    friend std::ostream& operator<<(std::ostream& o, OverlayBinder const& binder);
 };  // class OverlayBinder
-
-std::ostream& operator<<(std::ostream& o, OverlayBinder const& binder);
-
 
 /**
  * Stores an instance of the multi-literal matching problem.
@@ -273,8 +269,8 @@ class SDClauseMatches
 class SDHelper
 {
   public:
-    static bool checkForSubsumptionResolution(Clause* cl, SDClauseMatches const& cm, Literal* resLit);
-    static Clause* generateSubsumptionResolutionClause(Clause* cl, Literal* resLit, Clause* mcl, bool forward);
+    static bool checkForSubsumptionResolution(Clause* cl, SDClauseMatches const& cm, const Literal* resLit);
+    static Clause* generateSubsumptionResolutionClause(Clause* cl, const Literal* resLit, Clause* mcl, bool forward);
 
 #if VDEBUG  // these function are slow and should only be used in debug mode
   private:
@@ -285,13 +281,13 @@ class SDHelper
       GreaterOrIncomparable
     };
 
-    static ClauseComparisonResult clauseCompare(Literal* const lits1[], unsigned n1, Literal* const lits2[], unsigned n2, Ordering const& ordering);
+    static ClauseComparisonResult clauseCompare(const Literal* const lits1[], unsigned n1, const Literal* const lits2[], unsigned n2, Ordering const& ordering);
 
     /// Compares mclΘ to cl.
     template <typename Applicator>
     static ClauseComparisonResult substClauseCompare(Clause* mcl, Applicator const& applicator, Clause* cl, Ordering const& ordering)
     {
-      std::vector<Literal*> mclS(mcl->literals(), mcl->literals() + mcl->length());
+      std::vector<const Literal*> mclS(mcl->literals(), mcl->literals() + mcl->length());
       ASS_EQ(mcl->length(), mclS.size());
       for (auto it = mclS.begin(); it != mclS.end(); ++it) {
         *it = applicator.applyTo(*it);
@@ -302,7 +298,7 @@ class SDHelper
   public:
     /// Returns true iff clause with literal lits1 is smaller than clause with literals lits2
     /// in the multiset extension of the given ordering.
-    static bool clauseIsSmaller(Literal* const lits1[], unsigned n1, Literal* const lits2[], unsigned n2, Ordering const& ordering)
+    static bool clauseIsSmaller(const Literal* const lits1[], unsigned n1, const Literal* const lits2[], unsigned n2, Ordering const& ordering)
     {
       return clauseCompare(lits1, n1, lits2, n2, ordering) == ClauseComparisonResult::Smaller;
     }
@@ -368,11 +364,9 @@ bool termContainsAllVariablesOfOtherUnderSubst(TermList term, TermList other, Ap
       if (vars.find(vit2.next().var()) == vars.end()) {
 #if VDEBUG
         {
-          TermList termS = SubstHelper::apply(term, applicator, /* no sharing = */ true);
-          TermList otherS = SubstHelper::apply(other, applicator, /* no sharing = */ true);
+          TermList termS = SubstHelper::apply(term, applicator);
+          TermList otherS = SubstHelper::apply(other, applicator);
           ASS(!termS.containsAllVariablesOf(otherS));
-          if (termS.isTerm()) { termS.term()->destroyNonShared(); }
-          if (otherS.isTerm()) { otherS.term()->destroyNonShared(); }
         }
 #endif
         return false;
@@ -382,11 +376,9 @@ bool termContainsAllVariablesOfOtherUnderSubst(TermList term, TermList other, Ap
 
 #if VDEBUG
   {
-      TermList termS = SubstHelper::apply(term, applicator, /* no sharing = */ true);
-      TermList otherS = SubstHelper::apply(other, applicator, /* no sharing = */ true);
+      TermList termS = SubstHelper::apply(term, applicator);
+      TermList otherS = SubstHelper::apply(other, applicator);
       ASS(termS.containsAllVariablesOf(otherS));
-      if (termS.isTerm()) { termS.term()->destroyNonShared(); }
-      if (otherS.isTerm()) { otherS.term()->destroyNonShared(); }
   }
 #endif
   return true;

@@ -41,7 +41,7 @@ public:
 private:
   FormulaUnit* apply(FormulaUnit* fu);
 
-  /** The currently processed unit */
+  /** The currently processed unit; the definitions introduced for it inherit its goal affinity */
   Unit* _unit;
 
   /** A list of definitions, produced during preprocessing */
@@ -56,29 +56,31 @@ private:
   void addDefinition(FormulaUnit* unit);
 
   /** Lexical scope of the current unit */
-  DHMap<unsigned,TermList> _varSorts;
+  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varSorts;
 
   /** Process a given part of the unit */
   FormulaList* process(FormulaList* fs);
   Formula* process(Formula* f);
+  Formula* convertToProxified(Formula* f);
+  Formula* expandLambdaDefinition(Formula* formula);
 
   // A context in one of two possible values, so we model it with bool constants
   typedef bool Context;
   static const Context TERM_CONTEXT = true;
   static const Context FORMULA_CONTEXT = false;
 
-  // Processing of TermList and Term* returns a TermList or a Formula*,
+  // Processing of TermList and const Term* returns a TermList or a Formula*,
   // depending on the context
   void process(TermList ts, Context context, TermList& termResult, Formula*& formulaResult);
-  void process(Term* term,  Context context, TermList& termResult, Formula*& formulaResult);
+  void process(const Term* term,  Context context, TermList& termResult, Formula*& formulaResult);
 
   // Shortcuts for process(TermList)
   TermList process(TermList terms);
   Formula* processAsFormula(TermList terms);
 
-  // Shortcuts for process(Term*)
-  TermList process(Term* term);
-  Formula* processAsFormula(Term* term);
+  // Shortcuts for process(const Term*)
+  TermList process(const Term* term);
+  Formula* processAsFormula(const Term* term);
 
   // Depending on the context, build an equivalence or an equality
   // between pairs of arguments

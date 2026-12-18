@@ -15,40 +15,14 @@
 #include "Lib/DHMap.hpp"
 
 #include "Matcher.hpp"
-#include "SubstHelper.hpp"
+#include "TermIterators.hpp"
 
 namespace Kernel
 {
 
 using namespace std;
 
-/**
- * Obtain a substitution by matching @b matchedInstance onto @b matchedBase
- * and return @b resultBase after application of that substitution
- *
- * @b matchedInstance must match onto @b matchedBase.
- */
-TermList MatchingUtils::getInstanceFromMatch(TermList matchedBase,
-    TermList matchedInstance, TermList resultBase)
-{
-  static Substitution subst;
-  subst.reset();
-
-  ALWAYS( matchTerms(matchedBase, matchedInstance, subst) );
-  return SubstHelper::apply(resultBase, subst);
-}
-
-Formula* MatchingUtils::getInstanceFromMatch(Literal* matchedBase,
-      Literal* matchedInstance, Formula* resultBase)
-{
-  static Substitution subst;
-  subst.reset();
-
-  ALWAYS( match(matchedBase, matchedInstance, false, subst) );
-  return SubstHelper::apply(resultBase, subst);
-}
-
-bool MatchingUtils::isVariant(Literal* l1, Literal* l2, bool complementary)
+bool MatchingUtils::isVariant(const Literal* l1, const Literal* l2, bool complementary)
 {
   if(l1->isTwoVarEquality() && l2->isTwoVarEquality()){
     TermList s1 = l1->twoVarEqSort();
@@ -76,23 +50,23 @@ bool MatchingUtils::isVariant(Literal* l1, Literal* l2, bool complementary)
   }
 }
 
-bool MatchingUtils::haveReversedVariantArgs(Term* l1, Term* l2)
+bool MatchingUtils::haveReversedVariantArgs(const Term* l1, const Term* l2)
 {
   ASS_EQ(l1->arity(), 2);
   ASS_EQ(l2->arity(), 2);
 
-  static DHMap<unsigned,unsigned,IdentityHash,DefaultHash> leftToRight;
-  static DHMap<unsigned,unsigned,IdentityHash,DefaultHash> rightToLeft;
+  static DHMap<unsigned,unsigned,IdentityHash,FnvHash> leftToRight;
+  static DHMap<unsigned,unsigned,IdentityHash,FnvHash> rightToLeft;
   leftToRight.reset();
   rightToLeft.reset();
 
   TermList s1, s2;
   bool sortUsed = false;
-  if(l1->isLiteral() && static_cast<Literal*>(l1)->isTwoVarEquality())
+  if(l1->isLiteral() && static_cast<const Literal*>(l1)->isTwoVarEquality())
   {
-    if(l2->isLiteral() && static_cast<Literal*>(l2)->isTwoVarEquality()){
-       s1 = SortHelper::getEqualityArgumentSort(static_cast<Literal*>(l1));
-       s2 = SortHelper::getEqualityArgumentSort(static_cast<Literal*>(l2));
+    if(l2->isLiteral() && static_cast<const Literal*>(l2)->isTwoVarEquality()){
+       s1 = SortHelper::getEqualityArgumentSort(static_cast<const Literal*>(l1));
+       s2 = SortHelper::getEqualityArgumentSort(static_cast<const Literal*>(l2));
        sortUsed = true;
     } else {
       return false;
@@ -128,7 +102,7 @@ bool MatchingUtils::haveReversedVariantArgs(Term* l1, Term* l2)
   return true;
 }
 
-bool MatchingUtils::haveVariantArgs(Term* l1, Term* l2)
+bool MatchingUtils::haveVariantArgs(const Term* l1, const Term* l2)
 {
   ASS_EQ(l1->arity(), l2->arity());
 
@@ -136,8 +110,8 @@ bool MatchingUtils::haveVariantArgs(Term* l1, Term* l2)
     return true;
   }
 
-  static DHMap<unsigned,unsigned,IdentityHash,DefaultHash> leftToRight;
-  static DHMap<unsigned,unsigned,IdentityHash,DefaultHash> rightToLeft;
+  static DHMap<unsigned,unsigned,IdentityHash,FnvHash> leftToRight;
+  static DHMap<unsigned,unsigned,IdentityHash,FnvHash> rightToLeft;
   leftToRight.reset();
   rightToLeft.reset();
 
@@ -163,7 +137,7 @@ bool MatchingUtils::haveVariantArgs(Term* l1, Term* l2)
   return true;
 }
 
-bool MatchingUtils::matchReversedArgs(Literal* base, Literal* instance)
+bool MatchingUtils::matchReversedArgs(const Literal* base, const Literal* instance)
 {
   ASS_EQ(base->arity(), 2);
   ASS_EQ(instance->arity(), 2);
@@ -174,7 +148,7 @@ bool MatchingUtils::matchReversedArgs(Literal* base, Literal* instance)
   return matchReversedArgs(base, instance, subst);
 }
 
-bool MatchingUtils::matchArgs(Term* base, Term* instance)
+bool MatchingUtils::matchArgs(const Term* base, const Term* instance)
 {
   static Substitution subst;
   subst.reset();
@@ -189,8 +163,8 @@ bool MatchingUtils::matchTerms(TermList base, TermList instance)
   return false;
     }
 
-    Term* bt=base.term();
-    Term* it=instance.term();
+    auto bt=base.term();
+    auto it=instance.term();
     if(bt->functor()!=it->functor()) {
       return false;
     }

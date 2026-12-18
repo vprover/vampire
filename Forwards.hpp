@@ -16,6 +16,7 @@
 #define __Forwards__
 
 #include <utility>
+#include <functional>
 
 namespace Lib
 {
@@ -34,19 +35,22 @@ template<typename T> class SharedSet;
 
 typedef List<int> IntList;
 
-class DefaultHash;
-class DefaultHash2;
-template <typename Key, typename Val,class Hash=DefaultHash> class Map;
-template<class A, class B, class HashA=DefaultHash, class HashB=DefaultHash> class BiMap;
-template <typename Key, typename Val, class Hash1=DefaultHash, class Hash2=DefaultHash2> class DHMap;
-template <typename Val, class Hash1=DefaultHash, class Hash2=DefaultHash2> class DHSet;
-template <typename Val, class Hash1=DefaultHash, class Hash2=DefaultHash2> class DHMultiset;
-template <typename Val, class Hash=DefaultHash> class Set;
+struct FnvHash;
+struct IdentityHash;
+struct LengthHash;
+template <typename Key, typename Val, class Hash, class Equal = std::equal_to<Key>> class Map;
+template<class A, class B, class HashA, class HashB, class EqualA = std::equal_to<A>, class EqualB = std::equal_to<B>> class BiMap;
+template <typename Key, typename Val, class Hash1, class Hash2> class DHMap;
+template <typename Val, class Hash1, class Hash2> class DHSet;
+template <typename Val, class Hash1, class Hash2> class DHMultiset;
+template <typename Val, class Hash, class Equal = std::equal_to<Val>> class Set;
 };
 
 namespace Kernel
 {
 using namespace Lib;
+
+enum class GoalAffinity : unsigned char;
 
 class Signature;
 
@@ -67,9 +71,9 @@ typedef const SharedSet<unsigned> VarSet;
 
 
 class Literal;
-typedef List<Literal*> LiteralList;
-typedef Stack<Literal*> LiteralStack;
-typedef VirtualIterator<Literal*> LiteralIterator;
+typedef List<const Literal*> LiteralList;
+typedef Stack<const Literal*> LiteralStack;
+typedef VirtualIterator<const Literal*> LiteralIterator;
 
 class AtomicSort;
 
@@ -94,7 +98,11 @@ typedef Stack<Clause*> ClauseStack;
 class Problem;
 
 class Renaming;
-class Substitution;
+template<bool higherOrder>
+class Substitution_;
+// TODO(HOL): for now use HOSubstitution everywhere, change to false when performance is affected
+using Substitution = Substitution_</*higherOrder=*/true>;
+using HOSubstitution = Substitution_</*higherOrder=*/true>;
 
 class RobSubstitution;
 typedef VirtualIterator<RobSubstitution*> SubstIterator;
@@ -139,12 +147,10 @@ namespace Indexing
 {
 class Index;
 class IndexManager;
-template<class Data>
+template<class Data, bool generalizing>
 class LiteralIndex;
 template<class Data>
 class TermIndex;
-template<class Data>
-class TermIndexingStructure;
 
 class TermSharing;
 

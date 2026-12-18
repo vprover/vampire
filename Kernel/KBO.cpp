@@ -38,18 +38,26 @@ using namespace Lib;
 using namespace Shell;
 
 /**
+ * True if @b t1 and @b t2 have the same top symbol. Type constructors and
+ * function symbols are numbered independently, so a sort and a term can
+ * share a functor number without having anything in common.
+ */
+static bool sameTopSymbol(const Term* t1, const Term* t2)
+{
+  return t1->functor() == t2->functor() && t1->isSort() == t2->isSort();
+}
+
+/**
  * Return result of comparison between @b l1 and @b l2 under
- * an assumption, that @b traverse method have been called
- * for both literals. (Either traverse(Term*,Term*) or
- * traverse(Term*,int) for both terms/literals in case their
- * top functors are different.)
+ * an assumption, that either of the four @b traverse methods
+ * have been called for both literals.
  */
 Ordering::Result KBO::State::result(KBO const& kbo, AppliedTerm t1, AppliedTerm t2)
 {
   Result res;
   if(_weightDiff) {
     res=_weightDiff>0 ? GREATER : LESS;
-  } else if(t1.term.term()->functor()!=t2.term.term()->functor()) {
+  } else if(!sameTopSymbol(t1.term.term(), t2.term.term())) {
     if(t1.term.term()->isLiteral()) {
       ASS(t2.term.term()->isLiteral());
       int prec1, prec2;
@@ -361,8 +369,11 @@ struct PredSigTraits {
   static bool isConstantSymbol(unsigned functor) 
   { return false; } 
 
-  static Signature::Symbol* getSymbol(unsigned functor) 
+  static const Signature::Symbol* getSymbol(unsigned functor)
   { return env.signature->getPredicate(functor); } 
+
+  static const DArray<unsigned>& counts(const SymbolCounts& counts)
+  { return counts.predicates; }
 };
 #endif
 
@@ -389,8 +400,11 @@ struct FuncSigTraits {
   static bool isConstantSymbol(unsigned functor) 
   { return env.signature->getFunction(functor)->numTermArguments() == 0; } 
 
-  static Signature::Symbol* getSymbol(unsigned functor) 
+  static const Signature::Symbol* getSymbol(unsigned functor)
   { return env.signature->getFunction(functor); }
+
+  static const DArray<unsigned>& counts(const SymbolCounts& counts)
+  { return counts.functions; }
 };
 
 
@@ -401,7 +415,7 @@ KboWeightMap<SigTraits> KBO::weightsFromOpts(const Options& opts, const DArray<i
 
   auto arityExtractor = [](unsigned i) { return SigTraits::getSymbol(i)->arity(); };
   auto precedenceExtractor = [&](unsigned i) { return rawPrecedence[i]; };
-  auto frequencyExtractor = [](unsigned i) { return SigTraits::getSymbol(i)->usageCnt(); };
+  auto frequencyExtractor = [this](unsigned i) { return SigTraits::counts(symbolCounts())[i]; };
   bool qkbo = env.options->termOrdering() == Options::TermOrdering::QKBO 
            || env.options->termOrdering() == Options::TermOrdering::LAKBO ;
 
@@ -717,7 +731,7 @@ KBO::KBO(Problem& prb, const Options& opts, bool qkbo)
  * of the comparison.
  * @since 07/05/2008 flight Manchester-Brussels
  */
-Ordering::Result KBO::comparePredicates(Literal* l1, Literal* l2) const
+Ordering::Result KBO::comparePredicates(const Literal* l1, const Literal* l2) const
 {
   ASS(l1->shared());
   ASS(l2->shared());
@@ -737,7 +751,7 @@ Ordering::Result KBO::comparePredicates(Literal* l1, Literal* l2) const
 #endif
   state->init();
   if(p1!=p2) {
-    TermList* ts;
+    const TermList* ts;
     ts=l1->args();
     while(!ts->isEmpty()) {
       state->traverse<1,/*unidirectional=*/false>(*this, AppliedTerm(*ts));
@@ -779,8 +793,8 @@ Ordering::Result KBO::compare(AppliedTerm tl1, AppliedTerm tl2) const
   ASS(tl1.term.isTerm());
   ASS(tl2.term.isTerm());
 
-  Term* t1=tl1.term.term();
-  Term* t2=tl2.term.term();
+  auto t1=tl1.term.term();
+  auto t2=tl2.term.term();
 
   ASS(_state);
   State* state = _state.get();
@@ -791,7 +805,7 @@ Ordering::Result KBO::compare(AppliedTerm tl1, AppliedTerm tl2) const
 
   state->init();
   Result res;
-  if(t1->functor()==t2->functor()) {
+  if(sameTopSymbol(t1, t2)) {
     res = state->traverseLexBidir(*this, tl1, tl2);
   } else {
     res = state->traverseNonLex</*unidirectional=*/false>(*this, tl1, tl2);
@@ -817,8 +831,8 @@ Ordering::Result KBO::compareUnidirectional(AppliedTerm tl1, AppliedTerm tl2) co
   ASS(tl1.term.isTerm());
   ASS(tl2.term.isTerm());
 
-  Term* t1=tl1.term.term();
-  Term* t2=tl2.term.term();
+  auto t1=tl1.term.term();
+  auto t2=tl2.term.term();
 
   auto w1 = computeWeight(tl1);
   auto w2 = computeWeight(tl2);
@@ -923,7 +937,7 @@ unsigned KBO::computeWeight(AppliedTerm tt) const
 
       auto orig = recState.pop();
       if (!orig.t.aboveVar && useCache) {
-        const_cast<Term*>(orig.t.term.term())->setKboWeight(orig.weight, this);
+        orig.t.term.term()->setKboWeight(orig.weight, this);
       }
       if (recState.isEmpty()) {
         return orig.weight;

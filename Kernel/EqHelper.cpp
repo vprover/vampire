@@ -34,7 +34,7 @@ using namespace Shell;
  * (Or if the sort is already known.)
  */
 template<class TermListIter>
-auto withEqualitySort(Literal* eq, TermListIter iter)
+auto withEqualitySort(const Literal* eq, TermListIter iter)
 {
   ASS(iter.hasNext());
   auto sort = SortHelper::getEqualityArgumentSort(eq);
@@ -45,7 +45,7 @@ auto withEqualitySort(Literal* eq, TermListIter iter)
 /**
  * Return the other side of an equality @b eq than the @b lhs
  */
-TermList EqHelper::getOtherEqualitySide(Literal* eq, TermList lhs)
+TermList EqHelper::getOtherEqualitySide(const Literal* eq, TermList lhs)
 {
   ASS(eq->isEquality());
 
@@ -56,7 +56,7 @@ TermList EqHelper::getOtherEqualitySide(Literal* eq, TermList lhs)
   return *eq->nthArgument(0);
 } // getOtherEqualitySide
 
-bool EqHelper::hasGreaterEqualitySide(Literal* eq, const Ordering& ord, TermList& lhs, TermList& rhs)
+bool EqHelper::hasGreaterEqualitySide(const Literal* eq, const Ordering& ord, TermList& lhs, TermList& rhs)
 {
   ASS(eq->isEquality());
 
@@ -78,9 +78,9 @@ bool EqHelper::hasGreaterEqualitySide(Literal* eq, const Ordering& ord, TermList
   ASSERTION_VIOLATION;
 }
 
-Literal* EqHelper::replace(Literal* lit, TermList what, TermList by)
+const Literal* EqHelper::replace(const Literal* lit, TermList what, TermList by)
 {
-  return static_cast<Literal*>(replace(static_cast<Term*>(lit), what, by));
+  return static_cast<const Literal*>(replace(static_cast<const Term*>(lit), what, by));
 }
 
 /**
@@ -89,7 +89,7 @@ Literal* EqHelper::replace(Literal* lit, TermList what, TermList by)
  *
  * Cannot be used to replace a sort
  */
-Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
+const Term* EqHelper::replace(const Term* trm0, TermList tSrc, TermList tDest)
 {
   ASS(trm0->shared());
   ASS(!trm0->isSort());
@@ -97,8 +97,8 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
   ASS(tDest.isVar() || !tDest.term()->isSort());
 
 
-  static Stack<TermList*> toDo(8);
-  static Stack<Term*> terms(8);
+  static Stack<const TermList*> toDo(8);
+  static Stack<const Term*> terms(8);
   static Stack<bool> modified(8);
   static Stack<TermList> args(8);
   ASS(toDo.isEmpty());
@@ -109,25 +109,28 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
   modified.push(false);
   toDo.push(trm0->args());
 
+  // subterms no heavier than tSrc (or ground ones, if tSrc is a variable) cannot contain it
+  unsigned srcWeight = tSrc.isVar() ? 1 : tSrc.term()->weight();
+
   for (;;) {
-    TermList* tt=toDo.pop();
+    auto tt=toDo.pop();
     if (tt->isEmpty()) {
       if (terms.isEmpty()) {
-	//we're done, args stack contains modified arguments
-	//of the literal.
-	ASS(toDo.isEmpty());
-	break;
+        //we're done, args stack contains modified arguments
+        //of the literal.
+        ASS(toDo.isEmpty());
+        break;
       }
-      Term* orig=terms.pop();
+      auto orig=terms.pop();
       if (!modified.pop()) {
-	args.truncate(args.length() - orig->arity());
-	args.push(TermList(orig));
-	continue;
+        args.truncate(args.length() - orig->arity());
+        args.push(TermList(orig));
+        continue;
       }
       //here we assume, that stack is an array with
       //second topmost element as &top()-1, third at
       //&top()-2, etc...
-      TermList* argLst=&args.top() - (orig->arity()-1);
+      TermList* argLst = args.end() - orig->arity();
       args.truncate(args.length() - orig->arity());
 
       args.push(TermList(Term::create(orig,argLst)));
@@ -147,7 +150,11 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
       continue;
     }
     ASS(tl.isTerm());
-    Term* t=tl.term();
+    auto t=tl.term();
+    if (t->weight() <= srcWeight || (tSrc.isVar() && t->ground())) {
+      args.push(tl);
+      continue;
+    }
     terms.push(t);
     modified.push(false);
     toDo.push(t->args());
@@ -167,41 +174,46 @@ Term* EqHelper::replace(Term* trm0, TermList tSrc, TermList tDest)
   // here we assume, that stack is an array with
   // second topmost element as &top()-1, third at
   // &top()-2, etc...
-  TermList* argLst=&args.top() - (trm0->arity()-1);
+  TermList* argLst = args.end() - trm0->arity();
   if (trm0->isLiteral()) {
-    Literal* lit = static_cast<Literal*>(trm0);
+    auto lit = static_cast<const Literal*>(trm0);
     ASS_EQ(args.size(), lit->arity());
     return Literal::create(lit,argLst);
   }
   return Term::create(trm0,argLst);
 }
 
-VirtualIterator<Term*> EqHelper::getSubtermIterator(Literal* lit, const Ordering& ord, bool higherOrder)
+template<bool higherOrder>
+VirtualIterator<const Term*> EqHelper::getSubtermIterator(const Literal* lit, const Ordering& ord)
 {
-  if (higherOrder) {
-    return getRewritableSubtermIterator<FirstOrderSubtermIterator>(lit, ord);
+  if constexpr (higherOrder) {
+    return getRewritableSubtermIterator<FirstOrderSubtermIterator</*insideLambdasToo=*/false>, FnvHash, PtrIdentityHash>(lit, ord);
+  } else {
+    return getRewritableSubtermIterator<NonVariableNonTypeIterator, FnvHash, PtrIdentityHash>(lit, ord);
   }
-  return getRewritableSubtermIterator<NonVariableNonTypeIterator>(lit, ord);
 }
 
-TermIterator EqHelper::getBooleanSubtermIterator(Literal* lit, const Ordering& ord)
+template VirtualIterator<const Term*> EqHelper::getSubtermIterator<false>(const Literal*, const Ordering&);
+template VirtualIterator<const Term*> EqHelper::getSubtermIterator<true>(const Literal*, const Ordering&);
+
+TermIterator EqHelper::getBooleanSubtermIterator(const Literal* lit, const Ordering& ord)
 {
-  return getRewritableSubtermIterator<BooleanSubtermIt>(lit, ord);
+  return getRewritableSubtermIterator<BooleanSubtermIterator, TermListHash, TermListHash2>(lit, ord);
 }
 
 /**
  * Return iterator on subterms of a literal, that can be rewritten by
  * superposition.
  */
-template<class SubtermIterator>
-VirtualIterator<ELEMENT_TYPE(SubtermIterator)> EqHelper::getRewritableSubtermIterator(Literal* lit, const Ordering& ord)
+template<class SubtermIterator, class Hash1, class Hash2>
+VirtualIterator<typename SubtermIterator::ElementType> EqHelper::getRewritableSubtermIterator(const Literal* lit, const Ordering& ord)
 {
   if (lit->isEquality()) {
     TermList sel;
     switch(ord.getEqualityArgumentOrder(lit)) {
     case Ordering::INCOMPARABLE: {
       SubtermIterator si(lit);
-      return getUniquePersistentIteratorFromPtr(&si);
+      return getUniquePersistentIteratorFromPtr<Hash1, Hash2>(&si);
     }
     case Ordering::EQUAL:
     case Ordering::GREATER:
@@ -216,13 +228,13 @@ VirtualIterator<ELEMENT_TYPE(SubtermIterator)> EqHelper::getRewritableSubtermIte
 #endif
     }
     if (!sel.isTerm()) {
-      return VirtualIterator<ELEMENT_TYPE(SubtermIterator)>::getEmpty();
+      return VirtualIterator<typename SubtermIterator::ElementType>::getEmpty();
     }
-    return getUniquePersistentIterator(vi(new SubtermIterator(sel.term(), true)));
+    return getUniquePersistentIterator<Hash1, Hash2>(vi(new SubtermIterator(sel.term(), true)));
   }
 
   SubtermIterator si(lit);
-  return getUniquePersistentIteratorFromPtr(&si);
+  return getUniquePersistentIteratorFromPtr<Hash1, Hash2>(&si);
 
 }
 
@@ -233,7 +245,7 @@ VirtualIterator<ELEMENT_TYPE(SubtermIterator)> EqHelper::getRewritableSubtermIte
  *
  * If the literal @b lit is not a positive equality, empty iterator is returned.
  */
-VirtualIterator<TypedTermList> EqHelper::getLHSIterator(Literal* lit, const Ordering& ord)
+VirtualIterator<TypedTermList> EqHelper::getLHSIterator(const Literal* lit, const Ordering& ord)
 {
   if (lit->isEquality()) {
     if (lit->isNegative()) {
@@ -260,27 +272,18 @@ VirtualIterator<TypedTermList> EqHelper::getLHSIterator(Literal* lit, const Orde
 }
 
 /**
- * A functor that returns true iff its argument is a non-variable term
- */
-struct EqHelper::IsNonVariable
-{
-  bool operator()(TermList t)
-  { return t.isTerm(); }
-};
-
-/**
  * Return iterator on sides of the equality @b lit that can be used as an LHS
  * for superposition
  *
  * If the literal @b lit is not a positive equality, empty iterator is returned.
  */
-VirtualIterator<TypedTermList> EqHelper::getSuperpositionLHSIterator(Literal* lit, const Ordering& ord, const Options& opt)
+VirtualIterator<TypedTermList> EqHelper::getSuperpositionLHSIterator(const Literal* lit, const Ordering& ord, const Options& opt)
 {
   if (opt.superpositionFromVariables()) {
     return getLHSIterator(lit, ord);
   }
   else {
-    return pvi( getFilteredIterator(getLHSIterator(lit, ord), IsNonVariable()) );
+    return pvi( getFilteredIterator(getLHSIterator(lit, ord), [](TermList t){ return t.isTerm(); }) );
   }
 }
 
@@ -295,15 +298,17 @@ VirtualIterator<TypedTermList> EqHelper::getSuperpositionLHSIterator(Literal* li
  * If the literal @b lit is not a positive equality, empty iterator and false are returned.
  */
 std::pair<VirtualIterator<TypedTermList>,bool> EqHelper::getDemodulationLHSIterator(
-  Literal* lit, bool onlyPreordered, const Ordering& ord)
+  const Literal* lit, bool onlyPreordered, const Ordering& ord)
 {
   bool isPreordered = false;
   if (lit->isEquality()) {
     if (lit->isNegative()) {
       return { VirtualIterator<TypedTermList>::getEmpty(), isPreordered };
     }
-    TermList t0=*lit->nthArgument(0);
-    TermList t1=*lit->nthArgument(1);
+    auto [lhs, rhs] = lit->eqArgs();
+    auto sort = lit->eqArgSort();
+    TypedTermList t0(lhs, sort);
+    TypedTermList t1(rhs, sort);
     switch(ord.getEqualityArgumentOrder(lit))
     {
     case Ordering::INCOMPARABLE:
@@ -315,24 +320,24 @@ std::pair<VirtualIterator<TypedTermList>,bool> EqHelper::getDemodulationLHSItera
           // If the equation is its own variant when oriented
           // reversed, there's no need to index both sides
           if (MatchingUtils::matchReversedArgs(lit, lit)) {
-            return { withEqualitySort(lit, getSingletonIterator(t0) ), isPreordered };
+            return { pvi(getSingletonIterator(t0)), isPreordered };
           }
-          return { withEqualitySort(lit, iterItems(t0, t1)), isPreordered };
+          return { pvi(iterItems(t0, t1)), isPreordered };
         }
-        return { withEqualitySort(lit, getSingletonIterator(t0) ), isPreordered };
+        return { pvi(getSingletonIterator(t0)), isPreordered };
       }
       if (t1.containsAllVariablesOf(t0)) {
-        return { withEqualitySort(lit, getSingletonIterator(t1) ), isPreordered };
+        return { pvi(getSingletonIterator(t1)), isPreordered };
       }
       break;
     case Ordering::GREATER:
       ASS(t0.containsAllVariablesOf(t1));
       isPreordered = true;
-      return { withEqualitySort(lit, getSingletonIterator(t0) ), isPreordered };
+      return { pvi(getSingletonIterator(t0)), isPreordered };
     case Ordering::LESS:
       ASS(t1.containsAllVariablesOf(t0));
       isPreordered = true;
-      return { withEqualitySort(lit, getSingletonIterator(t1) ), isPreordered };
+      return { pvi(getSingletonIterator(t1)), isPreordered };
     //there should be no equality literals of equal terms
     case Ordering::EQUAL:
       ASSERTION_VIOLATION_REP(*lit);
@@ -342,13 +347,5 @@ std::pair<VirtualIterator<TypedTermList>,bool> EqHelper::getDemodulationLHSItera
     return { VirtualIterator<TypedTermList>::getEmpty(), isPreordered };
   }
 }
-
-TermIterator EqHelper::getEqualityArgumentIterator(Literal* lit)
-{
-  ASS(lit->isEquality());
-
-  return pvi( iterItems( *lit->nthArgument(0), *lit->nthArgument(1)) );
-}
-
 
 }

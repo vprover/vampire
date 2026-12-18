@@ -34,7 +34,7 @@ struct PosExtResultFn
 {
   PosExtResultFn(Clause* cl) : _cl(cl) {}
 
-  Clause* operator() (Literal* lit) // f X = g X
+  Clause* operator() (const Literal* lit) // f X = g X
   {
     ASS(lit->isEquality());
     ASS(lit->isPositive());
@@ -59,7 +59,7 @@ struct PosExtResultFn
     if (isFreeVariableOf(left1, var) || isFreeVariableOf(left2, var)) {
       return nullptr;
     }
-    if (_cl->iterLits().any([var,lit](Literal* curr) { return curr != lit && isFreeVariableOf(curr, var); })) {
+    if (_cl->iterLits().any([var,lit](const Literal* curr) { return curr != lit && isFreeVariableOf(curr, var); })) {
       return nullptr;
     }
 
@@ -80,9 +80,10 @@ private:
 ClauseIterator PositiveExtensionality::generateClauses(Clause* premise)
 {
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l){ return l->isEquality() && l->isPositive(); })
+    .filter([](const Literal* l){ return l->isEquality() && l->isPositive(); })
     .map(PosExtResultFn(premise))
-    .filter(NonzeroFn()));
+    .filter(NonzeroFn())
+    .timeTraced("positive extensionality"));
 }
 
 }

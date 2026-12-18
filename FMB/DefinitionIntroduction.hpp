@@ -32,7 +32,6 @@ namespace FMB {
   class DefinitionIntroduction{
   public:
     DefinitionIntroduction(ClauseIterator cit) : _cit(std::move(cit)) {
-      //_ng = env.options->fmbNonGroundDefs();
     }
 
 
@@ -60,26 +59,26 @@ namespace FMB {
     void process(Clause* c){
       //std::cout << "Process " << c->toString() << std::endl;
 
-      static Stack<Literal*> lits; // to rebuild the clause
+      static LiteralStack lits; // to rebuild the clause
       lits.reset();
 
       bool anyUpdated = false;
 
       for(unsigned i=0;i<c->length();i++){
-        Literal* l = (*c)[i];
+        auto l = (*c)[i];
         bool updated = false;
 
         //std::cout << " process " << l->toString() << std::endl;
 
         Stack<TermList> args; 
-        for(TermList* ts = l->args(); ts->isNonEmpty(); ts = ts->next()){
+        for(auto ts = l->args(); ts->isNonEmpty(); ts = ts->next()){
           // do not add definitions for variables or constants
           if(ts->isVar() ||  ts->term()->arity()==0 || !ts->term()->ground()){
             args.push(*ts);
           }
           else{
             ASS(ts->term()->ground());
-            Term* t = addGroundDefinition(ts->term(),c);
+            auto t = addGroundDefinition(ts->term(),c);
             ASS(t->shared());
             args.push(TermList(t)); 
             updated |= (t != ts->term());
@@ -90,7 +89,7 @@ namespace FMB {
         }
         else{
           anyUpdated = true;
-          Literal* nl = Literal::create(l,args.begin());
+          auto nl = Literal::create(l,args.begin());
           lits.push(nl);
         }
       }
@@ -103,38 +102,37 @@ namespace FMB {
       }
     }
 
-    Term* addGroundDefinition(Term* term, Clause* from){
+    const Term* addGroundDefinition(const Term* term, Clause* from){
       //std::cout << "Adding defs for " << term->toString() << std::endl;
       ASS(term->ground());
       if(term->arity()==0) return term;
 
-      Term* retC=0;
+      const Term* retC=0;
       if(_introduced.find(term,retC)){ return retC; }
 
       PolishSubtermIterator it(term);
       while(it.hasNext() || retC==0){
-        Term* t = it.hasNext() ? it.next().term() : term;
+        auto t = it.hasNext() ? it.next().term() : term;
         //std::cout << "Considering " << t->toString() << std::endl;
         if(t->arity()==0) continue;
         if(!_introduced.find(t)){
-          unsigned newConstant = env.signature->addFreshFunction(0,"fmbdef");
           TermList srt = SortHelper::getResultSort(t);
-          Signature::Symbol* newConstantSymb = env.signature->getFunction(newConstant);
-          newConstantSymb->setType(OperatorType::getConstantsType(srt));
-          newConstantSymb->incUsageCnt();
-          Term* c = Term::createConstant(newConstant); 
+          unsigned newConstant = env.signature->addFreshFunction(OperatorType::getConstantsType(srt),"fmbdef")->number();
+          // no need to mark it as used: it occurs in the definition clause pushed below,
+          // which this iterator yields along with the rest
+          auto c = Term::createConstant(newConstant); 
           _introduced.insert(t,c);
           if(term==t) retC=c;
 
           //Now apply definitions to t
           bool updated = false;
           Stack<TermList> args;
-          for(TermList* ts = t->args(); ts->isNonEmpty(); ts = ts->next()){
+          for(auto ts = t->args(); ts->isNonEmpty(); ts = ts->next()){
             ASS(ts->term()->ground());
             // do not add definitions for constants
             if(ts->term()->arity()==0){args.push(*ts);}
             else{
-              Term* argT = _introduced.get(ts->term());
+              auto argT = _introduced.get(ts->term());
               args.push(TermList(argT));
               updated = true; 
             }
@@ -143,8 +141,8 @@ namespace FMB {
             t = Term::create(t,args.begin());
           }
           TermList sort = SortHelper::getResultSort(t); //TODO set sort of c as this
-          Literal* l = Literal::createEquality(true,TermList(t),TermList(c),sort);
-          static Stack<Literal*> lstack;
+          auto l = Literal::createEquality(true,TermList(t),TermList(c),sort);
+          static LiteralStack lstack;
           lstack.reset();
           lstack.push(l);
           Clause* def = Clause::fromStack(lstack,NonspecificInference1(InferenceRule::FMB_DEF_INTRO,from));
@@ -155,76 +153,17 @@ namespace FMB {
       }
       ASS(retC);
 #if VDEBUG
-      Term* otherRetC = 0;
+      const Term* otherRetC = 0;
       ASS(_introduced.find(term,otherRetC));
       ASS(retC==otherRetC);
 #endif
       return retC;
     }
 
-/*
-    Term* addNonGroundDefinition(Term* t, Clause* from){
-      // currently don't do anything until I've fixed it
-      return t;
-
-      // only do something if using option
-      if(!_ng) return t;
-
-      // The idea is to replace a complex non-ground term such as
-      //  f(g(x,a),f(b,g(y,z)) with n(x,y,z)
-      // in C and then introduce definition n(x,y,z) = f(g(x,a),f(b,g(y,z))
-      // this should lead to fewer variables in flattened clauses
-
-      // this is the new function symbol
-      unsigned newf;
-
-      //check if 
-      if(!_introducedNG.find(t,newf)){
-
-        // first count the variables in t
-        unsigned vars = t->vars();
-
-        // then create a fresh function symbol for the definition
-        newf = env.signature->addFreshFunction(vars,"fmbdef");
-        // and save it
-        _introducedNG.insert(t,newf);
-        
-
-        // next create the definition clause
-        Stack<TermList> varTerms;
-        for(unsigned v=0;v<vars;v++){
-          TermList vt(v,false);
-          varTerms.push(vt);
-        }
-        Term* nt = Term::create(newf,vars,varTerms.begin()); 
-
-        unsigned sort = SortHelper::getResultSort(t); //TODO set sort of newf
-        Literal* l = Literal::createEquality(true,TermList(t),TermList(nt),sort);
-
-        static Stack<Literal*> lstack;
-        lstack.reset();
-        lstack.push(l);
-        Clause* def = Clause::fromStack(lstack,from->inputType(),
-                    new Inference1(Inference::FMB_DEF_INTRO,from));
-
-        //_todo.push(def);
-      }
-      // Finally create the correct instance of this definition for this one
-      // note that the variables may not be in the same order as the def
-      // i.e. it might be f(x,g(a,y)) in one place and f(y,g(a,x)) elsewhere
-
-      // currently don't do anything!
-      return t;
-    }
-
-    bool _ng;
-*/
     ClauseIterator _cit;
     Stack<Clause*> _processed;
 
-    DHMap<Term*,Term*> _introduced;
-    DHMap<Term*,unsigned> _introducedNG;
-
+    DHMap<const Term*,const Term*, FnvHash, PtrIdentityHash> _introduced;
   };
 
 } // namespace FMB

@@ -29,7 +29,7 @@
 #include "Kernel/OperatorType.hpp"
 #include "Kernel/SortHelper.hpp"
 #include "Kernel/SubstHelper.hpp"
-#include "Kernel/BottomUpEvaluation.hpp"
+#include "Kernel/PolynomialBottomUpEvaluation.hpp"
 #include "Lib/Coproduct.hpp"
 
 #include "Shell/UIHelper.hpp"
@@ -318,7 +318,7 @@ Z3Interfacing::Z3Interfacing(SAT2FO& s2f, bool showZ3, bool unsatCore, std::stri
   z3_enable_trace("arith");
 #endif // TRACE_Z3
 
-  for (auto c : { 'f', 't' }) {
+  for (auto c : { 'e', 'f', 't' }) {
     for (auto s : { _context->real_sort(), _context->int_sort() }) {
       // we need these auxiliary variables to make $quotient_t and friends
       // uninterpreted functions for a zero divisor. i.e. we need to make
@@ -1078,20 +1078,20 @@ VarAssignment Z3Interfacing::getAssignment(unsigned var)
 OperatorType* operatorType(Z3Interfacing::FuncOrPredId f)
 {
   return f.isPredicate
-    ? env.signature->getPredicate(f.id)->predType()
-    : env.signature->getFunction (f.id)->fnType();
+    ? env.signature->getPredicate(f.id)->type()
+    : env.signature->getFunction (f.id)->type();
 }
 
 
 // TODO does this correctly work with polymorphism?
-Term* createTermOrPred(Z3Interfacing::FuncOrPredId f, unsigned arity, TermList* ts)
+const Term* createTermOrPred(Z3Interfacing::FuncOrPredId f, unsigned arity, TermList* ts)
 {
   return f.isPredicate
     ? Literal::create(f.id, arity, true, ts)
     : Term::create(f.id, arity, ts);
 }
 
-Term* Z3Interfacing::evaluateInModel(Term* trm)
+const Term* Z3Interfacing::evaluateInModel(const Term* trm)
 {
   DEBUG("in: ", *trm)
   DEBUG("model: \n", _model)
@@ -1101,15 +1101,15 @@ Term* Z3Interfacing::evaluateInModel(Term* trm)
   SortId sort = SortHelper::getResultSort(trm);
 
   DEBUG("z3 expr: ", ev)
-  using Copro = Coproduct<Term*, RationalConstantType, IntegerConstantType>;
+  using Copro = Coproduct<const Term*, RationalConstantType, IntegerConstantType>;
   using Result = Option<Copro>;
   auto result = BottomUpEvaluation<z3::expr, Option<Copro>>()
     .function(
       [&](z3::expr const& expr, Result* evaluatedArgs) -> Result
       {
-        auto toTerm = [&](Copro const& co, SortId sort) -> Term* {
+        auto toTerm = [&](Copro const& co, SortId sort) -> const Term* {
           return co.match(
-                  [&](Term* t)
+                  [&](const Term* t)
                   { return t; },
 
                   [&](RationalConstantType c)
@@ -1183,7 +1183,7 @@ Term* Z3Interfacing::evaluateInModel(Term* trm)
     .apply(ev)
     .map([&](Copro co) {
         return co.match(
-            [&](Term* t)
+            [&](const Term* t)
             { return t; },
 
             [&](RationalConstantType c)
@@ -1255,7 +1255,7 @@ void Z3Interfacing::createTermAlgebra(TermList sort)
   if (_createdTermAlgebras.contains(sort)) return;
 
   Stack<TermList> taSorts;        // <- stack of term algebra sorts
-  Map<SortId, unsigned> recSorts; // <- mapping term algeba -> index
+  Map<SortId, unsigned, TermListHash> recSorts; // <- mapping term algeba -> index
 
   auto subsorts = TermAlgebra::subSorts(sort);
   for (auto s : subsorts.iter()) {
@@ -1416,7 +1416,7 @@ void Z3Interfacing::createTermAlgebra(TermList sort)
   }
 }
 
-z3::func_decl const& Z3Interfacing::findConstructor(Term* t)
+z3::func_decl const& Z3Interfacing::findConstructor(const Term* t)
 {
   auto id = FuncOrPredId::monomorphicFunction(t->functor());
   auto f = _toZ3.tryGet(id);
@@ -1460,7 +1460,8 @@ namespace tptp {
   }
 
   z3::expr quotient_e(z3::expr l, z3::expr r)
-  { return l / r; }
+  { return ite(r == 0, tptp::quotient0('e', l)
+                     , ite(r > 0, tptp::floor(l / r), tptp::ceiling(l / r))); }
 
   z3::expr remainder_e(z3::expr l, z3::expr r)
   { return z3::mod(l, r); }
@@ -1508,7 +1509,7 @@ z3::func_decl Z3Interfacing::z3Function(FuncOrPredId functor)
     // function does not yet exist, create it
     auto symb = functor.isPredicate ? env.signature->getPredicate(functor.id)
                                     : env.signature->getFunction(functor.id);
-    auto type = functor.isPredicate ? symb->predType() : symb->fnType();
+    auto type = symb->type();
 
     // polymorphic symbol application: treat f(<sorts>, ...) as f<sorts>(...) for Z3
     std::string namebuf = symb->name();
@@ -1538,7 +1539,7 @@ z3::func_decl Z3Interfacing::z3Function(FuncOrPredId functor)
  * - Translates the ground structure
  * - Some interpreted functions/predicates are handled
  */
-z3::expr Z3Interfacing::getRepresentation(Term* trm)
+z3::expr Z3Interfacing::getRepresentation(const Term* trm)
 {
   auto expr = BottomUpEvaluation<TermList, z3::expr>()
     .function(
@@ -1548,7 +1549,7 @@ z3::expr Z3Interfacing::getRepresentation(Term* trm)
         auto trm = toEval.term();
         bool isLit = trm->isLiteral();
 
-        Signature::Symbol* symb;
+        const Signature::Symbol* symb;
         SortId range_sort;
         if (isLit) {
           symb = env.signature->getPredicate(trm->functor());
@@ -1567,7 +1568,7 @@ z3::expr Z3Interfacing::getRepresentation(Term* trm)
         } else {
           auto actualSort = SortHelper::getResultSort(trm);
           symb = env.signature->getFunction(trm->functor());
-          OperatorType* ftype = symb->fnType();
+          OperatorType* ftype = symb->type();
           range_sort = ftype->result();
           if (env.signature->isTermAlgebraSort(actualSort) &&  !_createdTermAlgebras.contains(actualSort) ) {
             createTermAlgebra(actualSort);
@@ -1618,7 +1619,7 @@ z3::expr Z3Interfacing::getRepresentation(Term* trm)
         // - constants dealt with above
         // - unary funs/preds like is_rat interpretation unclear
         if(symb->interpreted()){
-          Interpretation interp = static_cast<Signature::InterpretedSymbol*>(symb)->getInterpretation();
+          Interpretation interp = static_cast<const Signature::InterpretedSymbol*>(symb)->getInterpretation();
 
           if (Theory::isPolymorphic(interp)) {
             switch(interp){
@@ -1641,11 +1642,8 @@ z3::expr Z3Interfacing::getRepresentation(Term* trm)
             switch(interp){
             // Numerical operations
             case Theory::INT_DIVIDES:
-              {
-              auto k = getNamingConstantFor(toEval, _context->int_sort());
-              // a divides b <-> k * a ==  b
-              return k * args[0] == args[1];
-              }
+              // a divides b <-> b mod a == 0
+              return z3::mod(args[1], args[0]) == int_zero;
 
             case Theory::INT_UNARY_MINUS:
             case Theory::RAT_UNARY_MINUS:
@@ -1777,7 +1775,7 @@ z3::expr Z3Interfacing::getRepresentation(Term* trm)
 Z3Interfacing::Representation Z3Interfacing::getRepresentation(SATLiteral slit)
 {
   //First, does this represent a ground literal
-  Literal* lit = _sat2fo.toFO(slit);
+  auto lit = _sat2fo.toFO(slit);
   if(lit && lit->ground()){
     //cout << "getRepresentation of " << lit->toString() << endl;
     // Now translate it into an SMT object
@@ -1847,7 +1845,7 @@ z3::expr Z3Interfacing::getNamingConstantFor(TermList toName, z3::sort sort)
     { return z3_declare_const("n" + toName.toString(), sort); });
 }
 
-z3::expr Z3Interfacing::getConst(Signature::Symbol* symb, z3::sort sort)
+z3::expr Z3Interfacing::getConst(const Signature::Symbol* symb, z3::sort sort)
 {
   return _constantNames.getOrInit(symb, [&]()
     // careful: keep native constants' names distinct from the above ones (hence the "c"-prefix below)

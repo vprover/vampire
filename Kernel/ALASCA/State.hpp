@@ -44,7 +44,7 @@ namespace Kernel {
 
     Shell::Options::UnificationWithAbstraction uwaMode() const { return uwa; }
 
-    bool isAtomic(Term* t) const
+    bool isAtomic(const Term* t) const
     { return forAllNumTraits([&](auto n) { return asig(n).isAtomic(t); }); }
 
     bool isAtomic(TermList t) const { return t.isTerm() && isAtomic(t.term()); }
@@ -52,12 +52,12 @@ namespace Kernel {
     auto maxLits(Clause* cl, SelectionCriterion sel) const {
       return OrderingUtils::maxElems(
           cl->size(), 
-          [=](unsigned l, unsigned r) 
+          [=,this](unsigned l, unsigned r) 
           { return ordering.compare((*cl)[l], (*cl)[r]); },
-          [=](unsigned i) -> Literal&
+          [=](unsigned i) -> const Literal&
           { return *(*cl)[i]; },
           sel)
-        .map([=](auto i) 
+        .map([=,this](auto i) 
             { return SelectedLiteral(cl, i, *this); });
     }
 
@@ -82,7 +82,7 @@ namespace Kernel {
 
         return iterTraits(OrderingUtils::maxElems(
                   lit.term().nSummands(),
-                  [=](unsigned l, unsigned r) 
+                  [=,this](unsigned l, unsigned r) 
                   { return ordering.compare(monomAt(l), monomAt(r)); },
                   [=](unsigned i)
                   { return monomAt(i); },
@@ -109,7 +109,7 @@ namespace Kernel {
 
         return iterTraits(OrderingUtils::maxElems(
                   sum.size(),
-                  [=](unsigned l, unsigned r) 
+                  [=,this](unsigned l, unsigned r) 
                   { return ordering.compare(monomAt(l), monomAt(r)); },
                   [=](unsigned i)
                   { return monomAt(i); },
@@ -118,7 +118,7 @@ namespace Kernel {
 
 
 
-    auto maxEqIndices(Literal* lit, SelectionCriterion sel) const
+    auto maxEqIndices(const Literal* lit, SelectionCriterion sel) const
     {
       Stack<unsigned> is(2);
       auto iter = [](std::initializer_list<unsigned> out)  
@@ -161,19 +161,19 @@ namespace Kernel {
     { return maxEqIndices(lit.literal(), sel)
         .map([lit](auto i) { return SelectedUninterpretedEquality(lit, i); }); }
 
-    auto activePositions(Literal* l) -> IterTraits<VirtualIterator<TermList>>
+    auto activePositions(const Literal* l) -> IterTraits<VirtualIterator<TermList>>
     {
       return iterTraits(norm().tryNormalizeInterpreted(l)
         .match(
-          [=](AnyAlascaLiteral l) -> VirtualIterator<TermList> {
-            return pvi(coproductIter(std::move(l).applyCo([=](auto l)  {
+          [this](AnyAlascaLiteral l) -> VirtualIterator<TermList> {
+            return pvi(coproductIter(std::move(l).applyCo([this](auto l)  {
                 return maxSummandIndices(l, SelectionCriterion::NOT_LEQ)
                          .map([l](auto i) {
                              return l.term().summandAt(i).factors->denormalize();
                          });
             })));
           },
-          [=]() {
+          [=,this]() {
             if (l->isEquality()) {
               return pvi(maxEqIndices(l, SelectionCriterion::NOT_LEQ)
                 .map([=](auto i) { return l->termArg(i); }));
@@ -207,7 +207,7 @@ namespace Kernel {
     {
       using Out = Coproduct<SelectedSummand, SelectedUninterpretedEquality, SelectedUninterpretedPredicate>;
       return maxLits(cl, selLit)
-        .flatMap([=](auto sel_lit) -> VirtualIterator<Out> {
+        .flatMap([=,this](auto sel_lit) -> VirtualIterator<Out> {
             auto lit = sel_lit.literal();
             if (sel_lit.interpreted.isSome()) {
               return pvi(maxSummands(sel_lit, selSum)
@@ -224,7 +224,7 @@ namespace Kernel {
         });
     }
 
-    auto isUninterpreted(Literal* l) const 
+    auto isUninterpreted(const Literal* l) const
     { return !l->isEquality() && norm().tryNormalizeInterpreted(l).isNone(); }
 
     auto selectedUninterpretedLiterals(Clause* cl, SelectionCriterion selLit) const {
@@ -256,7 +256,7 @@ namespace Kernel {
     bool interpretedFunction(TermList t) const
     { return t.isTerm() && interpretedFunction(t.term()); }
 
-    bool interpretedFunction(Term* t) const
+    bool interpretedFunction(const Term* t) const
     { return forAnyNumTraits([&](auto numTraits) -> bool {
             return theory->isInterpretedFunction(t, numTraits.addI)
                 || theory->isInterpretedFunction(t, numTraits.minusI)
@@ -266,7 +266,7 @@ namespace Kernel {
       }); }
 
     // TODO move to AlascaUtils
-    static bool interpretedPred(Literal* t) {
+    static bool interpretedPred(const Literal* t) {
       auto f = t->functor();
       return t->isEquality()
         || forAnyNumTraits([&](auto numTraits) -> bool {
@@ -275,7 +275,7 @@ namespace Kernel {
       });
     }
 
-    bool isUninterpretedEquality(Literal* t) const {
+    bool isUninterpretedEquality(const Literal* t) const {
       return t->isEquality()
         && !forAnyNumTraits([&](auto numTraits) -> bool {
             return SortHelper::getEqualityArgumentSort(t) == numTraits.sort();
@@ -308,7 +308,7 @@ namespace Kernel {
 
       return OrderingUtils::maxElems(
           atoms->size(), 
-          [=](unsigned l, unsigned r) 
+          [=,this](unsigned l, unsigned r) 
           { return ordering.compare((*atoms)[l].atom(), (*atoms)[r].atom()); },
           [=](unsigned i)
           { return (*atoms)[i].atom(); },

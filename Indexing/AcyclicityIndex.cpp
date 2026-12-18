@@ -12,6 +12,7 @@
  * Implements class AcyclicityIndex
  */
 
+#include "Indexing/Index.hpp"
 #include "Kernel/Inference.hpp"
 #include "Kernel/RobSubstitution.hpp"
 #include "Kernel/Signature.hpp"
@@ -55,14 +56,9 @@ namespace Indexing
     List<TypedTermList>::push(t, l);
   }
 
-  AcyclicityIndex::AcyclicityIndex(SaturationAlgorithm&) :
-    _sIndexes(),
-    _tis(new TermSubstitutionTree<TermLiteralClause>())
-  {}
-  
-  List<TypedTermList>* AcyclicityIndex::getSubterms(Term *t)
+  List<TypedTermList>* AcyclicityIndex::getSubterms(const Term *t)
   {
-    Stack<Term*> toVisit;
+    Stack<const Term*> toVisit;
     List<TypedTermList>* res = List<TypedTermList>::empty();
     
     TermList sort = SortHelper::getResultSort(t);
@@ -70,7 +66,7 @@ namespace Indexing
 
     for (unsigned i = 0; i < t->arity(); i++) {
       if (SortHelper::getArgSort(t, i) == sort) {
-        TermList *s = t->nthArgument(i);
+        auto s = t->nthArgument(i);
         addSubterm(TypedTermList(*s,sort), res);
         if (s->isTerm()) {
           toVisit.push(s->term());
@@ -79,11 +75,11 @@ namespace Indexing
     }
 
     while (toVisit.isNonEmpty()) {
-      Term *u = toVisit.pop();
+      auto u = toVisit.pop();
       if (env.signature->getFunction(u->functor())->termAlgebraCons()) {
         for (unsigned i = 0; i < u->arity(); i++) {
           if (SortHelper::getArgSort(u, i) == sort) {
-            TermList *s = u->nthArgument(i);
+            auto s = u->nthArgument(i);
             addSubterm(TypedTermList(*s,sort), res);
             if (s->isTerm()) {
               toVisit.push(s->term());
@@ -96,7 +92,7 @@ namespace Indexing
     return res;
   }
 
-  bool AcyclicityIndex::matchesPattern(Literal *lit, TermList *&fs, TermList *&t, TermList *sort)
+  bool AcyclicityIndex::matchesPattern(const Literal *lit, const TermList *&fs, const TermList *&t, TermList *sort)
   {
     if (!lit->isEquality() || !lit->polarity()) {
       return false;
@@ -107,8 +103,8 @@ namespace Indexing
       return false;
     }
 
-    TermList *l = lit->nthArgument(0);
-    TermList *r = lit->nthArgument(1);
+    auto l = lit->nthArgument(0);
+    auto r = lit->nthArgument(1);
     
     bool termAlgebraConsL = l->isTerm() && env.signature->getFunction(l->term()->functor())->termAlgebraCons();
     bool termAlgebraConsR = r->isTerm() && env.signature->getFunction(r->term()->functor())->termAlgebraCons();
@@ -128,7 +124,7 @@ namespace Indexing
   
   struct AcyclicityIndex::IndexEntry {
   public:
-    IndexEntry(Literal *l, Clause *c, TypedTermList t, List<TypedTermList>* subterms) :
+    IndexEntry(const Literal *l, Clause *c, TypedTermList t, List<TypedTermList>* subterms) :
       lit(l),
       clause(c),
       t(t),
@@ -137,7 +133,7 @@ namespace Indexing
 
     USE_ALLOCATOR(AcyclicityIndex::IndexEntry);
 
-    Literal* lit;
+    const Literal* lit;
     Clause* clause;
     TypedTermList t;
     List<TypedTermList>* subterms;
@@ -146,7 +142,7 @@ namespace Indexing
   struct AcyclicityIndex::CycleSearchTreeNode
   {
     CycleSearchTreeNode(TypedTermList t,
-                        Literal *l,
+                        const Literal *l,
                         Clause *c,
                         CycleSearchTreeNode *n,
                         unsigned d,
@@ -163,7 +159,7 @@ namespace Indexing
     {}
 
     static CycleSearchTreeNode *subtermNode(TypedTermList t,
-                                     Literal *l,
+                                     const Literal *l,
                                      Clause *c,
                                      CycleSearchTreeNode *n,
                                      unsigned substIndex)
@@ -172,7 +168,7 @@ namespace Indexing
     }
 
     static CycleSearchTreeNode *unificationNode(TypedTermList t,
-                                         Literal *l,
+                                         const Literal *l,
                                          Clause *c,
                                          CycleSearchTreeNode *n,
                                          unsigned substIndex)
@@ -183,7 +179,7 @@ namespace Indexing
     USE_ALLOCATOR(AcyclicityIndex::CycleSearchTreeNode);
 
     TypedTermList term;
-    Literal *lit;
+    const Literal *lit;
     Clause *clause;
     CycleSearchTreeNode *parent;
     unsigned depth;
@@ -194,7 +190,7 @@ namespace Indexing
 
   struct AcyclicityIndex::CycleSearchIterator
   {
-    CycleSearchIterator(Literal *queryLit,
+    CycleSearchIterator(const Literal *queryLit,
                         Clause *queryClause,
                         AcyclicityIndex& aindex)
       :
@@ -213,7 +209,7 @@ namespace Indexing
 
         if (aindex._sIndexes.find(sort)) {
           _index = aindex._sIndexes.get(sort);
-          _tis = aindex._tis;
+          _tis = &aindex._tis;
           if (_index->find(make_pair(queryLit, queryClause))) {
             IndexEntry *entry = _index->get(make_pair(queryLit, queryClause));
             _stack.push(CycleSearchTreeNode::unificationNode(entry->t,
@@ -227,11 +223,11 @@ namespace Indexing
       ASS_EQ(_currentDepth, _substChanges.size());
     }
     
-    DECL_ELEMENT_TYPE(CycleQueryResult*);
+    using ElementType = CycleQueryResult*;
 
     Clause *applySubstitution(Clause *c, unsigned index)
     {
-      RStack<Literal*> resLits;
+      RStack<const Literal*> resLits;
 
       for (auto lit : c->iterLits()) {
         resLits->push(_subst->apply(lit, index));
@@ -270,7 +266,7 @@ namespace Indexing
     {
       // ASS(t.isTerm());
       ASS(_tis);
-      auto tqrIt = _tis->getUnifications(t);
+      auto tqrIt = _tis->getUnifications(t, /*retrieveSubstitutions=*/true);
       int index;
       while (tqrIt.hasNext()) {
         auto tqr = tqrIt.next();
@@ -291,7 +287,7 @@ namespace Indexing
       }
     }
 
-    bool notInAncestors(CycleSearchTreeNode *node, Literal *l)
+    bool notInAncestors(CycleSearchTreeNode *node, const Literal *l)
     {
       CycleSearchTreeNode *n = node;
       while (n) {
@@ -327,7 +323,7 @@ namespace Indexing
                               n->parent->substIndex,
                               n->term,
                               n->substIndex)) {
-              _substChanges.push(btData);
+              _substChanges.push(std::move(btData));
               _currentDepth++;
               ASS_EQ(_currentDepth, _substChanges.size());
               _subst->bdDone();
@@ -364,7 +360,7 @@ namespace Indexing
       return false;
     }
     
-    OWN_ELEMENT_TYPE next()
+    ElementType next()
     {
       ASS(_nextResult);
       CycleQueryResult *res = _nextResult;
@@ -372,9 +368,9 @@ namespace Indexing
       return res;
     }
   private:
-    Literal *_queryLit;
+    const Literal *_queryLit;
     SIndex *_index;
-    TermIndexingStructure *_tis;
+    TermSubstitutionTree<TermLiteralClause>* _tis;
     CycleQueryResult *_nextResult;
     Stack<CycleSearchTreeNode*> _stack;
     RobSubstitution *_subst;
@@ -395,10 +391,10 @@ namespace Indexing
     }
   }
     
-  void AcyclicityIndex::insert(Literal *lit, Clause *c)
+  void AcyclicityIndex::insert(const Literal *lit, Clause *c)
   {
-    TermList *fs;
-    TermList *t;
+    const TermList *fs;
+    const TermList *t;
     TermList sort;
     
     if (matchesPattern(lit, fs, t, &sort)) {
@@ -416,15 +412,15 @@ namespace Indexing
       ULit ulit = make_pair(lit, c);
       if (!index->find(ulit)) {
         index->insert(ulit, new IndexEntry(lit, c, TypedTermList(*t,sort), getSubterms(fs->term())));
-        _tis->insert(TermLiteralClause{ TypedTermList(*t, sort), lit, c });
+        _tis.insert(TermLiteralClause{ TypedTermList(*t, sort), lit, c });
       }
     }
   }
 
-  void AcyclicityIndex::remove(Literal *lit, Clause *c)
+  void AcyclicityIndex::remove(const Literal *lit, Clause *c)
   {
-    TermList *fs;
-    TermList *t;
+    const TermList *fs;
+    const TermList *t;
     TermList sort;
      
     if (matchesPattern(lit, fs, t, &sort) && _sIndexes.find(sort)) {
@@ -433,11 +429,11 @@ namespace Indexing
         return;
 
       _sIndexes.get(sort)->remove(ulit);
-      _tis->remove(TermLiteralClause{ TypedTermList(*t, sort), lit, c });
+      _tis.remove(TermLiteralClause{ TypedTermList(*t, sort), lit, c });
     }
   }
 
-  CycleQueryResultsIterator AcyclicityIndex::queryCycles(Literal *lit, Clause *c)
+  CycleQueryResultsIterator AcyclicityIndex::queryCycles(const Literal *lit, Clause *c)
   {
     return pvi(CycleSearchIterator(lit, c, *this));
   }

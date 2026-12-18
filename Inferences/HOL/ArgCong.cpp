@@ -12,6 +12,8 @@
  * Implements class ArgCong.
  */
 
+#include "Debug/TimeProfiling.hpp"
+
 #include "Lib/VirtualIterator.hpp"
 #include "Lib/Metaiterators.hpp"
 
@@ -19,7 +21,6 @@
 #include "Kernel/HOL/HOL.hpp"
 #include "Kernel/Inference.hpp"
 #include "Kernel/SubstHelper.hpp"
-#include "Kernel/Substitution.hpp"
 #include "Kernel/SortHelper.hpp"
 
 #include "ArgCong.hpp"
@@ -36,12 +37,12 @@ struct ArgCongResultFn
 {
   ArgCongResultFn(Clause* cl) : _cl(cl), _freshVar(cl->maxVar() + 1) {}
 
-  Clause* operator() (Literal* lit)
+  Clause* operator() (const Literal* lit)
   {
     ASS(lit->isEquality());
     ASS(lit->isPositive());
 
-    static Substitution subst;
+    static HOSubstitution subst;
 
     auto eqSort = SortHelper::getEqualityArgumentSort(lit);
     bool sortIsVar = eqSort.isVar();
@@ -73,11 +74,11 @@ struct ArgCongResultFn
       alpha2
     );
 
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
 
     for (auto curr : iterTraits(_cl->iterLits())) {
       if(curr!=lit) {
-        Literal* currAfter;
+        const Literal* currAfter;
 
         if (sortIsVar) {
           currAfter = SubstHelper::apply(curr, subst);
@@ -101,9 +102,10 @@ private:
 ClauseIterator ArgCong::generateClauses(Clause* premise)
 {
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l) { return l->isEquality() && l->isPositive(); })
+    .filter([](const Literal* l) { return l->isEquality() && l->isPositive(); })
     .map(ArgCongResultFn(premise))
-    .filter(NonzeroFn()));
+    .filter(NonzeroFn())
+    .timeTraced("argument congruence"));
 }
 
 }

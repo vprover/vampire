@@ -16,6 +16,7 @@
 #include "Forwards.hpp"
 
 #include "Lib/Stack.hpp"
+#include "Lib/DArray.hpp"
 #include "Lib/DHMap.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/List.hpp"
@@ -30,6 +31,8 @@
 #include "SAT/SATLiteral.hpp"
 #include "SAT/SATClause.hpp"
 #include "SAT/MinisatInterfacing.hpp"
+
+#include "Shell/Property.hpp"
 
 #include "Monotonicity.hpp"
 
@@ -81,12 +84,12 @@ DArray<signed char>* Monotonicity::check() {
   return res;
 }
 
-void Monotonicity::monotone(Clause* c, Literal* l)
+void Monotonicity::monotone(Clause* c, const Literal* l)
 {
   // if we have equality
   if(l->isEquality()){
-    TermList* t1 = l->nthArgument(0);
-    TermList* t2 = l->nthArgument(1);
+    auto t1 = l->nthArgument(0);
+    auto t2 = l->nthArgument(1);
     // t1 = t2
     if(l->polarity()){
       // add a clause for each
@@ -103,23 +106,23 @@ void Monotonicity::monotone(Clause* c, Literal* l)
     unsigned p = l->functor();
     SATLiteral add = (l->polarity() ? _pF.get(p) : _pT.get(p)).opposite();
     for(unsigned i=0;i<l->arity();i++){
-      TermList* t = l->nthArgument(i);
+      auto t = l->nthArgument(i);
       safe(c,l,t,add);
     }
   }
 }
 
-void Monotonicity::safe(Clause* c, Literal* parent, TermList* t){
+void Monotonicity::safe(Clause* c, const Literal* parent, const TermList* t){
   Stack<SATLiteral> slits;
   safe(c,parent,t,slits);
 }
-void Monotonicity::safe(Clause* c, Literal* parent, TermList* t,SATLiteral add){
+void Monotonicity::safe(Clause* c, const Literal* parent, const TermList* t,SATLiteral add){
   Stack<SATLiteral> slits;
   slits.push(add);
   safe(c,parent,t,slits);
 }
 
-void Monotonicity::safe(Clause* c, Literal* parent, TermList* t,Stack<SATLiteral>& slits)
+void Monotonicity::safe(Clause* c, const Literal* parent, const TermList* t,Stack<SATLiteral>& slits)
 {
   if(t->isVar()){
     unsigned var = t->var();
@@ -138,14 +141,14 @@ void Monotonicity::safe(Clause* c, Literal* parent, TermList* t,Stack<SATLiteral
   // otherwise true clause, so ignore
 }
 
-bool Monotonicity::guards(Literal* l, unsigned var, Stack<SATLiteral>& slits)
+bool Monotonicity::guards(const Literal* l, unsigned var, Stack<SATLiteral>& slits)
 {
   if(l->isEquality()){
     // check for X != f(...) or f(...) != X
     // i.e. a negative equality with X on one side
     if(!l->polarity()){
-      TermList* t1 = l->nthArgument(0);
-      TermList* t2 = l->nthArgument(1);
+      auto t1 = l->nthArgument(0);
+      auto t2 = l->nthArgument(1);
       if(t1->isVar() && t1->var()==var) return true;
       if(t2->isVar() && t2->var()==var) return true;
     }
@@ -154,7 +157,7 @@ bool Monotonicity::guards(Literal* l, unsigned var, Stack<SATLiteral>& slits)
     // check if l contains X
     unsigned p = l->functor();
     for(unsigned i=0;i<l->arity();i++){
-      TermList* t = l->nthArgument(i);
+      auto t = l->nthArgument(i);
       if(t->isVar() && t->var()==var){
         SATLiteral slit = l->polarity() ? _pT.get(p) : _pF.get(p);
         slits.push(slit);
@@ -167,7 +170,7 @@ bool Monotonicity::guards(Literal* l, unsigned var, Stack<SATLiteral>& slits)
 
 
 void Monotonicity::addSortPredicates(bool withMon, ClauseList*& clauses, const DArray<bool>& del_f,
-  DHMap<unsigned,DArray<signed char>*>& monotonic_vampire_sorts, Stack<unsigned>& sort_predicates) // may write into these
+  DHMap<unsigned,DArray<signed char>*, FnvHash, IdentityHash>& monotonic_vampire_sorts, Stack<unsigned>& sort_predicates) // may write into these
 {
   // First compute the monotonic sorts
   DArray<bool> isMonotonic(env.signature->typeCons());
@@ -192,8 +195,8 @@ void Monotonicity::addSortPredicates(bool withMon, ClauseList*& clauses, const D
   for(unsigned s=0;s<env.signature->typeCons();s++){
     if(!isMonotonic[s]){
       std::string name = "sortPredicate_"+env.signature->typeConName(s);
-      unsigned p = env.signature->addFreshPredicate(1,name.c_str());
-      env.signature->getPredicate(p)->setType(OperatorType::getPredicateType({TermList(AtomicSort::createConstant(s))}));
+      unsigned p = env.signature->addFreshPredicate(
+        OperatorType::getPredicateType({TermList(AtomicSort::createConstant(s))}),name.c_str())->number();
       sortPredicates[s] = p;
       sort_predicates.push(p);
 
@@ -225,7 +228,7 @@ void Monotonicity::addSortPredicates(bool withMon, ClauseList*& clauses, const D
     for(unsigned f=0; f < function_count; f++){
       if(del_f[f]) continue;
 
-      if(env.signature->getFunction(f)->fnType()->result() != sTerm)
+      if(env.signature->getFunction(f)->type()->result() != sTerm)
         continue;
 
       unsigned arity = env.signature->functionArity(f);
@@ -233,20 +236,19 @@ void Monotonicity::addSortPredicates(bool withMon, ClauseList*& clauses, const D
       vars.reset();
       for(unsigned x=0;x<arity;x++) vars.push(TermList(x,false));
 
-      Term* fX = Term::create(f,arity,vars.begin());
-      Literal* pfX = Literal::create1(p,true,TermList(fX));
-      auto fINs = Clause::fromLiterals({ pfX }, NonspecificInference0(UnitInputType::AXIOM,InferenceRule::INPUT));
+      auto fX = Term::create(f,arity,vars.begin());
+      auto pfX = Literal::create1(p,true,TermList(fX));
+      auto fINs = Clause::fromLiterals({ pfX }, FromInput(GoalAffinity::AXIOM));
       ClauseList::push(fINs,newAxioms);
       ASS(SortHelper::areSortsValid(fINs));
     }
 
     // Next the non-empty constraint
-    unsigned skolemConstant = env.signature->addSkolemFunction(0);
-    env.signature->getFunction(skolemConstant)->setType(OperatorType::getConstantsType(sTerm));
-    // Increment usage count so it's not treated as a deleted function later
-    env.signature->getFunction(skolemConstant)->incUsageCnt();
-    Literal* psk = Literal::create1(p,true,TermList(Term::createConstant(skolemConstant)));
-    auto nonEmpty = Clause::fromLiterals({ psk }, NonspecificInference0(UnitInputType::AXIOM,InferenceRule::INPUT));
+    unsigned skolemConstant = env.signature->addSkolemFunction(OperatorType::getConstantsType(sTerm))->number();
+    // no need to mark it as used: it occurs in the clause just below, which is appended
+    // to the clauses finite model building then counts symbol occurrences in
+    auto psk = Literal::create1(p,true,TermList(Term::createConstant(skolemConstant)));
+    auto nonEmpty = Clause::fromLiterals({ psk }, FromInput(GoalAffinity::AXIOM));
     ClauseList::push(nonEmpty,newAxioms);
     ASS(SortHelper::areSortsValid(nonEmpty));
   }
@@ -261,7 +263,7 @@ void Monotonicity::addSortPredicates(bool withMon, ClauseList*& clauses, const D
     static Stack<std::pair<unsigned,unsigned>> sortedVariables;
     sortedVariables.reset();
 
-    DHMap<unsigned,TermList> varSorts;
+    DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
     SortHelper::collectVariableSorts(cl,varSorts);
     for(unsigned v=0;v<cl->varCnt();v++){
       TermList vsrt;
@@ -274,7 +276,7 @@ void Monotonicity::addSortPredicates(bool withMon, ClauseList*& clauses, const D
 
     if(!sortedVariables.isEmpty()){
 
-      Stack<Literal*> literals;
+      LiteralStack literals;
       literals.loadFromIterator(cl->iterLits());
 
       Stack<std::pair<unsigned,unsigned>>::Iterator vit(sortedVariables);
@@ -285,7 +287,7 @@ void Monotonicity::addSortPredicates(bool withMon, ClauseList*& clauses, const D
         unsigned p = sortPredicates[varSort];
         ASS(p>0);
         ASS(!isMonotonic[varSort]);
-        Literal* guard = Literal::create1(p,false,TermList(var,false));
+        auto guard = Literal::create1(p,false,TermList(var,false));
         literals.push(guard);
       }
 
@@ -328,7 +330,7 @@ public:
 };
 
 void Monotonicity::addSortFunctions(bool withMon, ClauseList*& clauses,
-  DHMap<unsigned,DArray<signed char>*>& monotonic_vampire_sorts, Stack<unsigned>& sort_functions) // may write into these
+  DHMap<unsigned,DArray<signed char>*, FnvHash, IdentityHash>& monotonic_vampire_sorts, Stack<unsigned>& sort_functions) // may write into these
 {
   // First compute the monotonic sorts
   DArray<bool> isMonotonic(env.signature->typeCons());
@@ -353,11 +355,8 @@ void Monotonicity::addSortFunctions(bool withMon, ClauseList*& clauses,
   for(unsigned s=0;s<env.signature->typeCons();s++){
     if(!isMonotonic[s]){
       std::string name = "sortFunction_"+env.signature->typeConName(s);
-      unsigned f = env.signature->addFreshFunction(1,name.c_str());
       TermList sT = TermList(AtomicSort::createConstant(s));
-      env.signature->getFunction(f)->setType(OperatorType::getFunctionType({sT},sT));
-      // increment usage count so not treated as deleted
-      env.signature->getFunction(f)->incUsageCnt();
+      unsigned f = env.signature->addFreshFunction(OperatorType::getFunctionType({sT},sT),name.c_str())->number();
       sortFunctions[s] = f;
       sort_functions.push(f);
 
@@ -376,11 +375,11 @@ void Monotonicity::addSortFunctions(bool withMon, ClauseList*& clauses,
   while(it.hasNext()){
     Clause* cl = it.next();
 
-    Stack<Literal*> literals;
+    LiteralStack literals;
 
     bool changed = false;
     for (auto l : cl->iterLits()) {
-      Literal* lnew = l->arity() == 0 ? l : evaluateLiteralBottomUp(l, SortFunctionTransformer(isMonotonic,sortFunctions));
+      auto lnew = l->arity() == 0 ? l : evaluateLiteralBottomUp(l, SortFunctionTransformer(isMonotonic,sortFunctions));
       if(l!=lnew) {
         changed=true;
         // cout << "before " << l->toString() << endl;

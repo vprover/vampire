@@ -49,7 +49,22 @@ const char* FOOLElimination::MATCH_PREFIX  = "mG";
 
 FOOLElimination::FOOLElimination() : _defs(0), _currentDefs(0), _higherOrder(0), _polymorphic(0) {}
 
-bool FOOLElimination::needsElimination(FormulaUnit* unit) {
+bool FOOLElimination::needsElimination(FormulaUnit* unit)
+{
+  if (env.higherOrder()) {
+    switch(env.options->cnfOnTheFly()){
+      case Options::CNFOnTheFly::EAGER:
+        break;
+      case Options::CNFOnTheFly::CONJ_EAGER:
+        if (unit->goalAffinity() < GoalAffinity::CONJECTURE) {
+          return true;
+        }
+        break;
+      default:
+        return true;
+    }
+  }
+
   /**
    * Be careful with the difference between FOOLElimination::needsElimination
    * and Property::_hasFOOL!
@@ -74,9 +89,7 @@ bool FOOLElimination::needsElimination(FormulaUnit* unit) {
    * whereas Property::_hasFOOL must be set to true.
    */
 
-  SubformulaIterator sfi(unit->formula());
-  while(sfi.hasNext()) {
-    Formula* formula = sfi.next();
+  for (const auto& formula : iterTraits(SubformulaIterator(unit->formula()))) {
     switch (formula->connective()) {
       case LITERAL:
         if (!formula->literal()->shared()) {
@@ -142,7 +155,42 @@ FormulaUnit* FOOLElimination::apply(FormulaUnit* unit) {
 
   SortHelper::collectVariableSorts(formula, _varSorts);
 
-  Formula* processedFormula = process(formula);
+  bool isConjecture = unit->goalAffinity() >= GoalAffinity::CONJECTURE;
+
+  // The old implementation (combinator implementation) had a check !_polymorphic
+  // I've removed it here, but if we start seeing issues on polymorphic problems, that
+  // is one place to check immediately
+  bool proxify = env.higherOrder() &&
+    env.options->cnfOnTheFly() != Options::CNFOnTheFly::EAGER &&
+    env.options->cnfOnTheFly() != Options::CNFOnTheFly::OFF   &&
+   (env.options->cnfOnTheFly() != Options::CNFOnTheFly::CONJ_EAGER || !isConjecture);
+
+  // proxification fails in HOL::convert::toNameless for formulas that contain
+  // non-prenex type quantifiers, so we simply override this decision for them
+  if (env.higherOrder() && proxify) {
+    auto qf = Formula::removeUniversalTypePrenex(formula);
+    if (iterTraits(vi(new SubformulaIterator(qf))).any([](const Formula* f) {
+      // quantified formulas with any type variable
+      // TODO remove leading forall block as in HOL::convert::toNameless
+      return (f->connective() == FORALL || f->connective() == EXISTS) &&
+        iterTraits(Kernel::VSList::Iterator(f->vars())).any([](auto kv) {
+          return kv.second == AtomicSort::superSort();
+        });
+    })) {
+      proxify = false;
+    }
+  }
+
+  Formula* processedFormula;
+  if (proxify) {
+    processedFormula = convertToProxified(formula);
+  } else if (env.options->holFoDefinitions() && env.getMainProblem()->isHigherOrder()) {
+    // not on the proxified path: there, the equality of a definition is kept unproxified
+    // (see convertToProxified), which an expanded definition would lose
+    processedFormula = process(expandLambdaDefinition(formula));
+  } else {
+    processedFormula = process(formula);
+  }
   if (formula == processedFormula) {
     return rectifiedUnit;
   }
@@ -161,20 +209,33 @@ FormulaUnit* FOOLElimination::apply(FormulaUnit* unit) {
   return processedUnit;
 }
 
-Formula* FOOLElimination::process(Formula* formula) {
-  if (env.options->cnfOnTheFly() != Options::CNFOnTheFly::EAGER &&
-      !_polymorphic) {
-    Formula* processedFormula = toEquality(TermList(Term::createFormula(formula)));
-
-    if (env.options->showPreprocessing()) {
-      reportProcessed(formula->toString(), processedFormula->toString());
-    }
-
-    return processedFormula;
+Formula* FOOLElimination::convertToProxified(Formula* formula) {
+  Formula* processedFormula;
+  if (formula->connective() == LITERAL) {
+    // don't proxify the equality itself, as this blocks
+    // definition rewriting which really harms performance
+    auto literal = formula->literal();
+    auto [lhs, rhs] = literal->eqArgs();
+    lhs = HOL::convert::toNameless(lhs);
+    rhs = HOL::convert::toNameless(rhs);
+    processedFormula = new AtomicFormula(
+      Literal::createEquality(literal->polarity(), lhs, rhs, SortHelper::getEqualityArgumentSort(literal)));
+  } else {
+    TermList proxifiedFormula = HOL::convert::toNameless(formula);
+    processedFormula = toEquality(proxifiedFormula);
   }
+
+  if (env.options->showPreprocessing()) {
+    reportProcessed(formula->toString(), processedFormula->toString());
+  }
+
+  return processedFormula;
+}
+
+Formula* FOOLElimination::process(Formula* formula) {
   switch (formula->connective()) {
     case LITERAL: {
-      Literal* literal = formula->literal();
+      auto literal = formula->literal();
 
       /**
        * Processing of a literal simply propagates processing to its arguments,
@@ -254,7 +315,7 @@ Formula* FOOLElimination::process(Formula* formula) {
 
         bool polarity = formula->connective() == IFF;
 
-        Literal* equality = Literal::createEquality(polarity, process(lhsTerm), process(rhsTerm), AtomicSort::boolSort());
+        auto equality = Literal::createEquality(polarity, process(lhsTerm), process(rhsTerm), AtomicSort::boolSort());
         Formula* processedFormula = new AtomicFormula(equality);
 
         if (env.options->showPreprocessing()) {
@@ -299,6 +360,74 @@ Formula* FOOLElimination::process(Formula* formula) {
       ASSERTION_VIOLATION;
   }
   ASSERTION_VIOLATION;
+}
+
+/**
+ * For hol_fo_definitions: if @b formula is, under its universal prefix, a positive equality
+ * between a constant c (possibly with type arguments) and a lambda, c = ^[X1,...,Xn]: t (either
+ * side order), return the formula with that equality replaced by ![X1,...,Xn]: c @ X1 @ ... @ Xn = t;
+ * otherwise return @b formula. If t is itself a lambda, its variables are added to the same
+ * quantifier and its body takes the place of t, and so on until the body is not a lambda.
+ * Equivalent under extensionality.
+ * The lambdas' variables are reused for the quantifier, which is safe as the unit has been rectified.
+ *
+ * Sledgehammer's TH0 exports eta-reduce universally quantified equations this way
+ * (mult.commute: times = ^[A,B]: times @ B @ A), while the first-order exports keep them as
+ * ![A,B]: times(A,B) = times(B,A). As c occurs in t, such an equation is not a definition for
+ * function_definition_elimination (fde). Genuine definitions of the same shape (c not in t) are
+ * expanded as well, and on Sledgehammer's TH0 benchmark they bring most of the gain: under
+ * -fde unused, fde keeps a used definition as a lambda-equation, which reaches the applied level
+ * only via argument congruence. This runs before fde, which currently does not recognise the
+ * expanded form c @ X1 @ ... @ Xn = t, so with hfd on, fde neither inlines nor removes them.
+ * Negated conjectures, and lambda-equations nested in other connectives, are left alone.
+ */
+Formula* FOOLElimination::expandLambdaDefinition(Formula* formula)
+{
+  if (formula->connective() == FORALL) {
+    Formula* body = expandLambdaDefinition(formula->qarg());
+    return body == formula->qarg() ? formula : new QuantifiedFormula(FORALL, formula->vars(), body);
+  }
+  if (formula->connective() != LITERAL) {
+    return formula;
+  }
+  auto literal = formula->literal();
+  if (!literal->isEquality() || !literal->polarity()) {
+    return formula;
+  }
+  auto [lhs, rhs] = literal->eqArgs();
+  auto isLambda = [](TermList t) { return t.isTerm() && t.term()->isSpecial() && t.term()->isLambda(); };
+  auto isConstant = [](TermList t) { return t.isTerm() && !t.term()->isSpecial() && t.term()->numTermArguments() == 0; };
+  if (isLambda(lhs) && isConstant(rhs)) {
+    std::swap(lhs, rhs);
+  }
+  if (!isConstant(lhs) || !isLambda(rhs)) {
+    return formula;
+  }
+
+  TermList applied = lhs;
+  TermList body = rhs;
+  VSList* vars = VSList::empty();
+  while (isLambda(body)) {
+    const Term::SpecialTermData* lambda = body.term()->getSpecialData();
+    TermList sort = lambda->getSort();
+    for (auto [var, varSort] : iterTraits(VSList::Iterator(lambda->getLambdaVars()))) {
+      ASS_EQ(sort.domain(), varSort);
+      applied = HOL::create::app(sort, applied, TermList(var, false));
+      sort = sort.result();
+      vars = VSList::addLast(vars, std::make_pair(var, varSort));
+      _varSorts.insert(var, varSort);
+    }
+    ASS_EQ(sort, lambda->getLambdaExpSort());
+    body = lambda->getLambdaExp();
+  }
+  TermList bodySort = SortHelper::getResultSort(applied.term());
+
+  Formula* res = new QuantifiedFormula(FORALL, vars,
+      new AtomicFormula(Literal::createEquality(true, applied, body, bodySort)));
+  if (env.options->showPreprocessing()) {
+    reportProcessed(formula->toString(), res->toString());
+  }
+  return res;
 }
 
 FormulaList* FOOLElimination::process(FormulaList* formulas) {
@@ -403,15 +532,15 @@ Formula* FOOLElimination::processAsFormula(TermList terms) {
  * and depending on its value (TERM_CONTEXT or FORMULA_CONTEXT) writes the
  * result to termResult or formulaResult, respectively.
  *
- * Returns TermList rather than Term* to cover the situation when $let-term
+ * Returns TermList rather than const Term* to cover the situation when $let-term
  * with a variable body is processed. That way, the result would be just the
- * variable, and we cannot put it inside Term*.
+ * variable, and we cannot put it inside const Term*.
  *
  * Note that process() is called recursively on all the subterms of the given
  * term. That way, every definition that is put into _defs doesn't have FOOL
  * subterms and we don't have to further process it.
  */
-void FOOLElimination::process(Term* term, Context context, TermList& termResult, Formula*& formulaResult) {
+void FOOLElimination::process(const Term* term, Context context, TermList& termResult, Formula*& formulaResult) {
   // collect free variables of the term and their sorts
   // WARNING, this list is leaked in all cases. Sometimes,
   // it becomes the quantified variables of a formula,
@@ -445,7 +574,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 
     TermList processedTerm;
     if(term->isSort()){
-      processedTerm = TermList(AtomicSort::create(static_cast<AtomicSort*>(term), arguments.begin()));
+      processedTerm = TermList(AtomicSort::create(static_cast<const AtomicSort*>(term), arguments.begin()));
     } else {
       processedTerm = TermList(Term::create(term, arguments.begin()));
     }
@@ -474,7 +603,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
      * defined symbol in it are replaced with the fresh one.
      */
 
-    Term::SpecialTermData* sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
 
     switch (term->specialFunctor()) {
       case SpecialFunctor::ITE: {
@@ -560,9 +689,9 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
         Formula* jointDef = new JunctionFormula(AND, FormulaList::cons(thenImplication, FormulaList::singleton(elseImplication)));
 
         // add the joint definitions
-        FormulaUnit* defUnit = new FormulaUnit(jointDef,NonspecificInference0(UnitInputType::AXIOM,InferenceRule::FOOL_ITE_DEFINITION));
+        FormulaUnit* defUnit = new FormulaUnit(jointDef,NonspecificInference0(_unit->goalAffinity(),InferenceRule::FOOL_ITE_DEFINITION));
         addDefinition(defUnit);
-        InferenceStore::instance()->recordIntroducedSymbol(defUnit,context == FORMULA_CONTEXT ? SymbolType::PRED : SymbolType::FUNC, freshSymbol);
+        InferenceStore::instance()->recordIntroducedSymbol(defUnit, context == FORMULA_CONTEXT ? env.signature->getPredicate(freshSymbol) : env.signature->getFunction(freshSymbol));
 
         if (context == FORMULA_CONTEXT) {
           formulaResult = freshPredicateApplication;
@@ -604,11 +733,94 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
         ASS(env.signature->isDefPred(blit->functor()));
         ASS(blit->termArg(0).isTerm());
 
-        auto bindingLhs = blit->termArg(0).term();
+        const Term* bindingLhs = blit->termArg(0).term();
         auto bindingRhs = blit->termArg(1);
 
         if (Theory::isTupleConstructor(bindingLhs)) {
-          NOT_IMPLEMENTED;
+          /**
+           * A tuple binding $let([c1,...,cn] := s, t) is reduced to a nest of
+           * ordinary, single-symbol $let-expressions, which are then processed
+           * by the code below (via the recursive call at the end of this block):
+           *
+           *  - if s is a tuple [s1,...,sn], to
+           *      $let(c1 := s1, ... $let(cn := sn, t) ... )
+           *  - otherwise, to
+           *      $let(g := s, $let(c1 := proj_1(g), ... $let(cn := proj_n(g), t) ... ))
+           *    where g is a fresh symbol of the tuple sort, and proj_i are the
+           *    projections, i.e. the destructors of the tuple term algebra.
+           *
+           * Turning simultaneous definitions into a nest of definitions is
+           * sound here because c1,...,cn cannot occur in s: they only become
+           * visible to the parser (in TPTP::endDefinition) once the whole
+           * definition group has been read, so an occurrence of their name in s
+           * refers to a symbol from an enclosing scope instead.
+           *
+           * Note that a Boolean component ci is a nullary predicate (wrapped as
+           * a formula-inside-term) and the corresponding right hand side is a
+           * $o-sorted term; process() turns the latter into a formula, so the
+           * single-symbol machinery below needs no special case for it.
+           */
+          unsigned tupleArity = bindingLhs->numTermArguments();
+
+          TermList letSort = sd->getSort();
+          TermList letBody = term->termArg(0); // deliberately unprocessed here
+
+          TermStack componentBindings; // the right hand sides for c1,...,cn
+          const Term* tupleName = nullptr;   // the fresh g, in the second case below
+
+          if (bindingRhs.isTerm() && Theory::isTupleConstructor(bindingRhs.term())) {
+            ASS_EQ(bindingRhs.term()->numTermArguments(), tupleArity);
+            componentBindings.loadFromIterator(termArgIter(bindingRhs.term()));
+          } else {
+            TermList tupleSort = SortHelper::getResultSort(bindingLhs);
+
+            // g is declared over exactly the type variables of the tuple sort
+            // (typically none), so that its arguments are always variables
+            TermStack tupleTypeArgs;
+            for (auto var : iterTraits(VariableIterator(tupleSort))) {
+              if (!tupleTypeArgs.find(var)) {
+                tupleTypeArgs.push(var);
+              }
+            }
+            TermList tupleResultSort = tupleSort;
+            SortHelper::normaliseSort(tupleTypeArgs, tupleResultSort);
+
+            unsigned tupleSymbol = env.signature->addFreshFunction(OperatorType::getConstantsType(tupleResultSort, tupleTypeArgs.size()), LET_PREFIX)->number();
+            TermList tupleTerm = TermList(Term::create(tupleSymbol, tupleTypeArgs));
+
+            // the projections take the tuple's type arguments and the tuple
+            TermStack projArgs = TermStack::fromIterator(typeArgIter(bindingLhs));
+            projArgs.push(tupleTerm);
+
+            for (unsigned i = 0; i < tupleArity; i++) {
+              componentBindings.push(TermList(
+                  Term::create(Theory::getTupleProjectionFunctor(tupleArity, i), projArgs)));
+            }
+
+            tupleName = tupleTerm.term();
+          }
+
+          // build the nest inside out, so that c1 ends up outermost
+          for (int i = tupleArity - 1; i >= 0; i--) {
+            TermList component = bindingLhs->termArg(i);
+            ASS(component.isTerm());
+            letBody = TermList(Term::createLet(
+                Formula::createDefinition(component.term(), componentBindings[i]), letBody, letSort));
+          }
+
+          // g must be bound outside of c1,...,cn, whose bindings mention it
+          if (tupleName) {
+            letBody = TermList(Term::createLet(
+                Formula::createDefinition(tupleName, bindingRhs), letBody, letSort));
+          }
+
+          if (env.options->showPreprocessing()) {
+            std::cout << "[PP] FOOL detuplify in:  " << term->toString() << endl;
+            std::cout << "[PP] FOOL detuplify out: " << letBody.toString() << endl;
+          }
+
+          process(letBody, context, termResult, formulaResult);
+          break;
         }
 
         // The let binder bindingLhs can contain free variables in potentially
@@ -693,7 +905,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 
         buildApplication(freshSymbol, bindingContext, args, freshFunctionApplication, freshPredicateApplication);
 
-        Term* freshApplication = bindingContext == FORMULA_CONTEXT ? freshPredicateApplication->literal() :
+        auto freshApplication = bindingContext == FORMULA_CONTEXT ? freshPredicateApplication->literal() :
                                                                      freshFunctionApplication.term();
 
         // build g(A1, ..., Am, B1, ..., Bj,X1, ..., Xn, Y1, ..., Yk) == s
@@ -714,7 +926,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 
         // add the introduced definition
         FormulaUnit* defUnit = new FormulaUnit(freshSymbolDefinition,
-            NonspecificInference0(UnitInputType::AXIOM,InferenceRule::FOOL_LET_DEFINITION));
+            NonspecificInference0(_unit->goalAffinity(),InferenceRule::FOOL_LET_DEFINITION));
         addDefinition(defUnit);
 
         TermList contents = *term->nthArgument(0); // deliberately unprocessed here
@@ -722,7 +934,7 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
         // replace occurrences of f(s1, ..., sj,t1, ..., tk) by
         // g(A1, ..., Am, s1, ..., sj,X1, ..., Xn, t1, ..., tk)
         if (renameSymbol) {
-          InferenceStore::instance()->recordIntroducedSymbol(defUnit,bindingContext == FORMULA_CONTEXT ? SymbolType::PRED : SymbolType::FUNC, freshSymbol);
+          InferenceStore::instance()->recordIntroducedSymbol(defUnit, bindingContext == FORMULA_CONTEXT ? env.signature->getPredicate(freshSymbol) : env.signature->getFunction(freshSymbol));
 
           if (env.options->showPreprocessing()) {
             std::cout << "[PP] FOOL replace in: " << contents.toString() << endl;
@@ -750,12 +962,12 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
         Connective connective = sd->getFormula()->connective();
 
         if (connective == TRUE) {
-          termResult = TermList(Term::foolTrue());
+          termResult = HOL::create::top();
           break;
         }
 
         if (connective == FALSE) {
-          termResult = TermList(Term::foolFalse());
+          termResult = HOL::create::bottom();
           break;
         }
 
@@ -797,10 +1009,10 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 
           // add the introduced definition
           FormulaUnit* defUnit = new FormulaUnit(freshSymbolDefinition,
-            NonspecificInference0(UnitInputType::AXIOM,InferenceRule::FOOL_FORMULA_DEFINITION));
+            NonspecificInference0(_unit->goalAffinity(),InferenceRule::FOOL_FORMULA_DEFINITION));
           addDefinition(defUnit);
 
-          InferenceStore::instance()->recordIntroducedSymbol(defUnit,SymbolType::FUNC, freshSymbol);
+          InferenceStore::instance()->recordIntroducedSymbol(defUnit, env.signature->getFunction(freshSymbol));
 
           termResult = freshSymbolApplication;
         }
@@ -874,9 +1086,9 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
             }
             impl = new QuantifiedFormula(FORALL, vsfifo.list(), impl);
           }
-          FormulaUnit* defUnit = new FormulaUnit(impl,NonspecificInference0(UnitInputType::AXIOM,InferenceRule::FOOL_MATCH_DEFINITION));
+          FormulaUnit* defUnit = new FormulaUnit(impl,NonspecificInference0(_unit->goalAffinity(),InferenceRule::FOOL_MATCH_DEFINITION));
           addDefinition(defUnit);
-          InferenceStore::instance()->recordIntroducedSymbol(defUnit,context == FORMULA_CONTEXT ? SymbolType::PRED : SymbolType::FUNC, freshSymbol);
+          InferenceStore::instance()->recordIntroducedSymbol(defUnit,context == FORMULA_CONTEXT ? env.signature->getPredicate(freshSymbol) : env.signature->getFunction(freshSymbol));
         }
 
         if (context == FORMULA_CONTEXT) {
@@ -931,9 +1143,9 @@ void FOOLElimination::process(Term* term, Context context, TermList& termResult,
 }
 
 /**
- * A shortcut of process(Term*, context) for TERM_CONTEXT.
+ * A shortcut of process(const Term*, context) for TERM_CONTEXT.
  */
-TermList FOOLElimination::process(Term* term) {
+TermList FOOLElimination::process(const Term* term) {
   TermList termList;
   Formula* dummy;
 
@@ -943,9 +1155,9 @@ TermList FOOLElimination::process(Term* term) {
 }
 
 /**
- * A shortcut of process(Term*, context) for FORMULA_CONTEXT.
+ * A shortcut of process(const Term*, context) for FORMULA_CONTEXT.
  */
-Formula* FOOLElimination::processAsFormula(Term* term) {
+Formula* FOOLElimination::processAsFormula(const Term* term) {
   Formula* formula = nullptr;
   TermList dummy;
 
@@ -1031,27 +1243,24 @@ void FOOLElimination::addDefinition(FormulaUnit* def) {
 
 Formula* FOOLElimination::toEquality(TermList booleanTerm) {
   TermList truth(Term::foolTrue());
-  Literal* equality = Literal::createEquality(true, booleanTerm, truth, AtomicSort::boolSort());
+  auto equality = Literal::createEquality(true, booleanTerm, truth, AtomicSort::boolSort());
   return new AtomicFormula(equality);
 }
 
 unsigned FOOLElimination::introduceFreshSymbol(Context context, const char* prefix,
                                                TermStack sorts, TermList resultSort, unsigned typeArgsArity) {
-  unsigned arity = (unsigned)sorts.size();
   OperatorType* type;
   if (context == FORMULA_CONTEXT) {
-    type = OperatorType::getPredicateType(arity, sorts.begin(), typeArgsArity);
+    type = OperatorType::getPredicateType(sorts, typeArgsArity);
   } else {
-    type = OperatorType::getFunctionType(arity, sorts.begin(), resultSort, typeArgsArity);
+    type = OperatorType::getFunctionType(sorts, resultSort, typeArgsArity);
   }
 
   unsigned symbol;
   if (context == FORMULA_CONTEXT) {
-    symbol = env.signature->addFreshPredicate(arity + typeArgsArity, prefix);
-    env.signature->getPredicate(symbol)->setType(type);
+    symbol = env.signature->addFreshPredicate(type, prefix)->number();
   } else {
-    symbol = env.signature->addFreshFunction(arity + typeArgsArity, prefix);
-    env.signature->getFunction(symbol)->setType(type);
+    symbol = env.signature->addFreshFunction(type, prefix)->number();
   }
 
   if (env.options->showPreprocessing()) {

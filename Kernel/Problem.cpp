@@ -24,6 +24,7 @@
 #include "Shell/FunctionDefinitionHandler.hpp"
 
 #include "Clause.hpp"
+#include "NumTraits.hpp"
 #include "Term.hpp"
 
 #include "Problem.hpp"
@@ -233,7 +234,7 @@ void Problem::addTrivialPredicate(unsigned pred, bool assignment)
   for (unsigned v = 0; v < env.signature->getPredicate(pred)->arity(); v++) {
     args.push(TermList::var(v));
   }
-  Literal* l = Literal::create(pred, args.size(), true, args.begin());
+  auto l = Literal::create(pred, args.size(), true, args.begin());
 
   auto res = new PredDef(l,new Formula(assignment));
 
@@ -254,7 +255,7 @@ void Problem::addPartiallyEliminatedPredicate(unsigned pred, Formula* remainingI
   ASS_EQ(f->connective(),IMP)
 
   Formula* cond;
-  Literal* new_atom_val;
+  const Literal* new_atom_val;
   bool neg = false;
   if (f->left()->connective()==LITERAL && f->left()->literal()->functor()==pred) {
     new_atom_val =f->left()->literal();
@@ -319,14 +320,14 @@ void Problem::addFlippedPredicate(unsigned pred)
  *
  * This information may be used during model output
  */
-void Problem::addEliminatedFunction(unsigned func, Literal* definition) {
+void Problem::addEliminatedFunction(unsigned func, const Literal* definition) {
   ASS(definition->isEquality());
-  TermList* args = definition->args();
+  auto args = definition->args();
   ASS(!args->isVar())
-  Term* l = args->term();
+  auto l = args->term();
   args = args->next();
   ASS(!args->isVar())
-  Term* r = args->term();
+  auto r = args->term();
 
   Interference* res;
   if (l->functor() == func) {
@@ -340,10 +341,10 @@ void Problem::addEliminatedFunction(unsigned func, Literal* definition) {
 }
 
 void Problem::addEliminatedBlockedClause(Clause* cl, unsigned blockedLiteralIndex) {
-  Literal* bll = (*cl)[blockedLiteralIndex];
+  auto bll = (*cl)[blockedLiteralIndex];
   Formula* cond= Formula::fromClause(cl,/* closed= */false);
 
-  bool needsFixpoint = iterTraits(cl->iterLits()).any([&](Literal* other) {
+  bool needsFixpoint = iterTraits(cl->iterLits()).any([&](const Literal* other) {
     return other->functor() == bll->functor() && other->polarity() != bll->polarity();
   });
 
@@ -388,7 +389,6 @@ void Problem::readDetailsFromProperty() const
         });
   _hasFOOL = _property->hasFOOL();
   _hasApp = _property->hasApp();
-  _hasAppliedVar = _property->hasAppliedVar();
   _hasLogicalProxy = _property->hasLogicalProxy();
   _hasPolymorphicSym = _property->hasPolymorphicSym();
   _quantifiesOverPolymorphicVar = _property->quantifiesOverPolymorphicVar();
@@ -416,7 +416,6 @@ void Problem::invalidateEverything()
   _hasAlascaArithmetic = MaybeBool::Unknown;
   _hasFOOL = MaybeBool::Unknown;
   _hasApp = MaybeBool::Unknown;
-  _hasAppliedVar = MaybeBool::Unknown;
 
   _mayHaveFormulas = true;
   _mayHaveEquality = true;
@@ -438,7 +437,6 @@ void Problem::invalidateByRemoval()
   _hasNumerals.mightBecameFalse();
   _hasAlascaArithmetic.mightBecameFalse();
   _hasFOOL.mightBecameFalse();
-  _hasAppliedVar.mightBecameFalse();
   _hasLogicalProxy.mightBecameFalse();
   _hasPolymorphicSym.mightBecameFalse();
   _quantifiesOverPolymorphicVar.mightBecameFalse();
@@ -512,12 +510,6 @@ bool Problem::hasApp() const
   return _hasApp.value();
 }
 
-bool Problem::hasAppliedVar() const
-{
-  if(!_hasAppliedVar.known()) { refreshProperty(); }
-  return _hasAppliedVar.value();
-}
-
 bool Problem::hasBoolVar() const
 {
   if(!_hasBoolVar.known()) { refreshProperty(); }
@@ -554,17 +546,3 @@ bool Problem::hasNonDefaultSorts() const
   if(!_hasNonDefaultSorts.known()) { refreshProperty(); }
   return _hasNonDefaultSorts.value();
 }
-
-#if VDEBUG
-///////////////////////
-// debugging
-//
-void Problem::assertValid()
-{
-  UnitList::Iterator uit(units());
-  while(uit.hasNext()) {
-    Unit* u = uit.next();
-    ASSERT_VALID(*u);
-  }
-}
-#endif

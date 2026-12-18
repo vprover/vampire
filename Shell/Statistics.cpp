@@ -135,10 +135,9 @@ void Statistics::print(std::ostream& out)
     };
     struct Group {
       Group(string name, bool infGroup = false) : name(name), infGroup(infGroup) {}
+      // the callers (ENTRY, IPENTRY) check the counts themselves, see the INPUT group for why
       void addEntry(string name, unsigned total, unsigned inproof = 0) {
         ASS(infGroup || inproof == 0);
-        ASS(total);
-        ASS_GE(total, inproof);
         entries.emplace(name, Int::toString(total), Int::toString(inproof));
       }
 
@@ -156,8 +155,16 @@ void Statistics::print(std::ostream& out)
   if (statpair[TOTAL_CNT]) { groups.top().addEntry(name, statpair[TOTAL_CNT], statpair[INPROOF_CNT]); }
 
     IPGROUP("INPUT");
-    for (unsigned i : range(toNumber(UnitInputType::AXIOM),toNumber(UnitInputType::MODEL_DEFINITION))) {
-      IPENTRY(capitalize(inputTypeName(static_cast<UnitInputType>(i))), inputTypeCnts[i]);
+    for (unsigned i : range(toNumber(MIN_AFFINITY),toNumber(MAX_AFFINITY)+1)) {
+      // Not IPENTRY: an affinity may have more units in the proof than in total. The total counts a unit
+      // with the affinity it had when created, the proof count with the one it has at the end, and goal
+      // guessing raises affinities in between (a guessed goal is an axiom in the total, a conjecture in
+      // the proof). The sums over all affinities still agree; "Input clauses" and "Input formulas" below
+      // check that.
+      const auto& cnts = inputAffinityCnts[i];
+      if (cnts[TOTAL_CNT] || cnts[INPROOF_CNT]) {
+        groups.top().addEntry(capitalize(goalAffinityName(static_cast<GoalAffinity>(i))), cnts[TOTAL_CNT], cnts[INPROOF_CNT]);
+      }
     }
 
     auto outputInfGroup = [&](string name, InferenceRule first, InferenceRule last) {
@@ -173,7 +180,7 @@ void Statistics::print(std::ostream& out)
     outputInfGroup("GENERATING INFERENCES", InferenceRule::GENERIC_GENERATING_INFERENCE, InferenceRule::GENERIC_GENERATING_INFERENCE_LAST);
     outputInfGroup("THEORY AXIOMS", InferenceRule::GENERIC_THEORY_AXIOM, InferenceRule::GENERIC_THEORY_AXIOM_LAST);
     outputInfGroup("AVATAR", InferenceRule::GENERIC_AVATAR_INFERENCE, InferenceRule::GENERIC_AVATAR_INFERENCE_LAST);
-    outputInfGroup("MISCELLANEOUS INFERENCES", InferenceRule::GENERIC_GENERATING_INFERENCE_LAST, InferenceRule::GENERIC_AVATAR_INFERENCE);
+    outputInfGroup("MISCELLANEOUS INFERENCES", InferenceRule::GENERIC_NONSPECIFIC_INFERENCE, InferenceRule::GENERIC_NONSPECIFIC_INFERENCE_LAST);
 
     IPGROUP("CLAUSES/FORMULAS");
     IPENTRY("Input clauses", inputClauses);
@@ -190,6 +197,10 @@ void Statistics::print(std::ostream& out)
     ENTRY("Selected by SInE selection", selectedBySine);
     ENTRY("SInE iterations", sineIterations);
     ENTRY("Blocked clauses", blockedClauses);
+    ENTRY("Eliminated predicates", eliminatedPredicates);
+    ENTRY("Predicate elimination resolvents", predicateEliminationResolvents);
+    ENTRY("Predicate elimination subsumed", predicateEliminationSubsumed);
+    ENTRY("Predicate elimination subsumption resolutions", predicateEliminationSRs);
     ENTRY("Split inequalities", splitInequalities);
 
     GROUP("SATURATION");
@@ -350,8 +361,8 @@ void Statistics::print(std::ostream& out)
       formulas[idx]++;
     }
     auto rule = u->inference().rule();
-    if (rule == InferenceRule::INPUT) {
-      inputTypeCnts[toNumber(u->inputType())][idx]++;
+    if (isInputRule(rule)) {
+      inputAffinityCnts[toNumber(u->goalAffinity())][idx]++;
       if (u->isClause()) {
         inputClauses[idx]++;
       } else {
@@ -384,6 +395,8 @@ const char* Statistics::phaseToString(ExecutionPhase p)
     return "Unused predicate definition removal";
   case ExecutionPhase::BLOCKED_CLAUSE_ELIMINATION:
     return "Blocked clause elimination";
+  case ExecutionPhase::PREDICATE_ELIMINATION:
+    return "Predicate elimination";
   case ExecutionPhase::TWEE:
     return "Twee Goal Transformation";
   case ExecutionPhase::ANSWER_LITERAL:

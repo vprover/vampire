@@ -25,6 +25,8 @@
 
 #include "Lib/Comparison.hpp"
 #include "Lib/DArray.hpp"
+
+#include "Kernel/SymbolUsage.hpp"
 #include "Kernel/Term.hpp"
 
 #include "Kernel/SubstHelper.hpp"
@@ -77,7 +79,7 @@ public:
   virtual ~Ordering() = default;
 
   /** Return the result of comparing @b l1 and @b l2 */
-  virtual Result compare(Literal* l1,Literal* l2) const = 0;
+  virtual Result compare(const Literal* l1,const Literal* l2) const = 0;
 
   /** Return the result of comparing terms (not term lists!)
    * @b t1 and @b t2 */
@@ -137,10 +139,10 @@ public:
   static bool unsetGlobalOrdering();
   static Ordering* tryGetGlobalOrdering();
 
-  Result getEqualityArgumentOrder(Literal* eq) const;
+  Result getEqualityArgumentOrder(const Literal* eq) const;
 protected:
 
-  Result compareEqualities(Literal* eq1, Literal* eq2) const;
+  Result compareEqualities(const Literal* eq1, const Literal* eq2) const;
 
 private:
   /**
@@ -170,7 +172,7 @@ class PrecedenceOrdering
 public:
   PrecedenceOrdering(PrecedenceOrdering&&) = default;
   PrecedenceOrdering& operator=(PrecedenceOrdering&&) = default;
-  Result compare(Literal* l1, Literal* l2) const override;
+  Result compare(const Literal* l1, const Literal* l2) const override;
   void show(std::ostream&) const override;
   virtual void showConcrete(std::ostream&) const = 0;
 
@@ -179,22 +181,40 @@ public:
 #ifdef VDEBUG
   bool usesQkboPrecedence() const { return _qkboPrecedence; }
 #endif
-  static DArray<int> funcPrecFromOpts(Problem& prb, const Options& opt);
-  static DArray<int> predPrecFromOpts(Problem& prb, const Options& opt);
+  static DArray<int> funcPrecFromOpts(Problem& prb, const Options& opt, const SymbolCounts& counts);
+  static DArray<int> predPrecFromOpts(Problem& prb, const Options& opt, const SymbolCounts& counts);
 
   Result comparePredicatePrecedences(unsigned fun1, unsigned fun2) const;
   int predicatePrecedence(unsigned pred) const;
 protected:
   // l1 and l2 are not equalities and have the same predicate
-  virtual Result comparePredicates(Literal* l1,Literal* l2) const = 0;
+  virtual Result comparePredicates(const Literal* l1,const Literal* l2) const = 0;
   PrecedenceOrdering(const DArray<int>& funcPrec, const DArray<int>& typeConPrec, 
                      const DArray<int>& predPrec, const DArray<int>& predLevels, 
                      bool reverseLCM, bool qkboPrecedence = false);
-  PrecedenceOrdering(Problem& prb, const Options& opt, const DArray<int>& predPrec, bool qkboPrecedence = false);
+  PrecedenceOrdering(Problem& prb, const Options& opt, const SymbolCounts& counts,
+                     const DArray<int>& predPrec, bool qkboPrecedence = false);
+  PrecedenceOrdering(Problem& prb, const Options& opt, SymbolCounts counts, bool qkboPrecedence);
   PrecedenceOrdering(Problem& prb, const Options& opt, bool qkboPrecedence = false);
 
+  /**
+   * Do any of the options in force want to know how often a symbol occurs? If so the
+   * counts are gathered once while this ordering is built, and symbolCounts() hands them
+   * out; if not, nothing pays for them and symbolCounts() must not be called.
+   */
+  static bool needsSymbolCounts(const Options& opt);
 
-  static DArray<int> typeConPrecFromOpts(Problem& prb, const Options& opt);
+  /** Occurrence counts, but only if some option asked for them -- go through symbolCounts(). */
+  SymbolCounts _symbolCounts;
+
+  const SymbolCounts& symbolCounts() const {
+    ASS_REP(_symbolCounts.isInitialised(),
+        "symbol occurrence counts were referenced, but no option asked for them: "
+        "needsSymbolCounts() has fallen out of sync with whoever reads them");
+    return _symbolCounts;
+  }
+
+  static DArray<int> typeConPrecFromOpts(Problem& prb, const Options& opt, const SymbolCounts& counts);
   static DArray<int> predLevelsFromOptsAndPrec(Problem& prb, const Options& opt, const DArray<int>& predicatePrecedences);
 
   Result comparePrecedences(const Term* t1, const Term* t2) const;

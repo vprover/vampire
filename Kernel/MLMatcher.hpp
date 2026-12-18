@@ -18,6 +18,7 @@
 
 #include "Forwards.hpp"
 #include "Clause.hpp"
+#include "Term.hpp"
 
 #include <unordered_map>
 
@@ -41,6 +42,29 @@ inline std::ostream& operator<<(std::ostream& os, MLMatchStats const& stats)
   return os;
 }
 
+typedef DHMap<unsigned,unsigned, IdentityHash, FnvHash> UUMap;
+
+/**
+ * Binder that stores bindings into a specified array. To be used
+ * with MatchingUtils template methods.
+ */
+struct ArrayStoringBinder final
+{
+  ArrayStoringBinder(TermList* arr, UUMap& v2pos)
+    : _arr(arr), _v2pos(v2pos) {}
+
+  bool bind(unsigned var, TermList term)
+  {
+    if (term.containsLooseDBIndex()) {
+      return false;
+    }
+    _arr[_v2pos.get(var)]=term;
+    return true;
+  }
+private:
+  TermList* _arr;
+  UUMap& _v2pos;  // Maps variable to array position
+};
 
 /**
  * MLMatcher implements a solver for the multi-literal match problem.
@@ -62,11 +86,11 @@ class MLMatcher
      * - If resolvedLit is not null, multiset must be false. (Hypothesis; not 100% sure if the matching algorithm breaks in that case)
      * - No duplicates in baseLits[]
      */
-    void init(Literal** baseLits,
+    void init(const Literal** baseLits,
               unsigned baseLen,
               Clause* instance,
               LiteralList const* const *alts,
-              Literal* resolvedLit,
+              const Literal* resolvedLit,
               bool multiset);
 
   public:
@@ -75,7 +99,7 @@ class MLMatcher
      */
     MLMatcher();
 
-    void init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const *alts, bool multiset = false)
+    void init(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const *alts, bool multiset = false)
     {
       init(baseLits, baseLen, instance, alts, nullptr, multiset);
     }
@@ -85,13 +109,13 @@ class MLMatcher
       init(base->literals(), base->length(), instance, alts, multiset);
     }
 
-    void init(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const *alts, Literal* resolvedLit)
+    void init(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const *alts, const Literal* resolvedLit)
     {
       // NOTE: we need multiset matching for subsumption, but for subsumption resolution it is not necessary
       init(baseLits, baseLen, instance, alts, resolvedLit, resolvedLit == nullptr);
     }
 
-    void init(Clause* base, Clause* instance, LiteralList const* const *alts, Literal* resolvedLit)
+    void init(Clause* base, Clause* instance, LiteralList const* const *alts, const Literal* resolvedLit)
     {
       init(base->literals(), base->length(), instance, alts, resolvedLit);
     }
@@ -141,10 +165,10 @@ class MLMatcher
 
   public:
     /// Helper function for compatibility to previous code. It uses a shared static instance of MLMatcher::Impl.
-    static bool canBeMatched(Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const *alts, Literal* resolvedLit, bool multiset);
+    static bool canBeMatched(const Literal** baseLits, unsigned baseLen, Clause* instance, LiteralList const* const *alts, const Literal* resolvedLit, bool multiset);
 
     /// Helper function for compatibility to previous code. It uses a shared static instance of MLMatcher::Impl.
-    static bool canBeMatched(Clause* base,                          Clause* instance, LiteralList const* const *alts, Literal* resolvedLit)
+    static bool canBeMatched(Clause* base,                          Clause* instance, LiteralList const* const *alts, const Literal* resolvedLit)
     {
       return canBeMatched(base->literals(), base->length(), instance, alts, resolvedLit, resolvedLit == nullptr);
     }

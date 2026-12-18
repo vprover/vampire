@@ -17,6 +17,7 @@
 #include "Forwards.hpp"
 
 #include "Lib/Environment.hpp"
+#include "Lib/SharedSet.hpp"
 #include "Kernel/Signature.hpp"
 #include "Kernel/SortHelper.hpp"
 #include "Kernel/Term.hpp"
@@ -45,17 +46,14 @@ TermSharing::TermSharing()
 TermSharing::~TermSharing()
 {
 #if CHECK_LEAKS
-  Set<Term*,TermSharing>::Iterator ts(_terms);
-  while (ts.hasNext()) {
-    ts.next()->destroy();
+  for (auto ts : _terms.iter()) {
+    ts->destroy();
   }
-  Set<Literal*,TermSharing>::Iterator ls(_literals);
-  while (ls.hasNext()) {
-    ls.next()->destroy();
+  for (auto ls : _literals.iter()) {
+    ls->destroy();
   }
-  Set<AtomicSort*,TermSharing>::Iterator ss(_sorts);
-  while (ss.hasNext()) {
-    ss.next()->destroy();
+  for (auto ss : _sorts.iter()) {
+    ss->destroy();
   }
 #endif
 }
@@ -63,8 +61,7 @@ TermSharing::~TermSharing()
 void TermSharing::setPoly()
 {
   // higher-order superposition can introduce polymorphism into a monomorphic problem
-  _poly = env.higherOrder() || env.getMainProblem()->hasPolymorphicSym() ||
-    (env.options->equalityProxy() != Options::EqualityProxy::OFF && !env.options->useMonoEqualityProxy());
+  _poly = env.higherOrder() || env.getMainProblem()->hasPolymorphicSym();
 }
 
 /**
@@ -80,40 +77,45 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
     unsigned vars = 0;
     bool hasInterpretedConstants=t->arity()==0 &&
       env.signature->getFunction(t->functor())->interpreted();
-    bool hasTermVar = false;
-    bool hasDeBruijnIndex = t->deBruijnIndex().isSome();
-    bool hasRedex = t->isRedex();
-    bool hasLambda = t->isLambdaTerm();
+    bool hasBetaRedex = t->isBetaRedex();
+    bool hasEtaRedex = t->isEtaRedex();
+    const bool isLambda = t->isLambdaTerm();
+    bool hasLambda = isLambda;
     Color color = COLOR_TRANSPARENT;
-    
-    unsigned typeArity = t->numTypeArguments();
+
+    if (t->deBruijnIndex().isSome()) {
+      t->setFreeDBIndices(SharedSet<unsigned>::getSingleton(t->deBruijnIndex().unwrap()));
+    } else if (isLambda) {
+      t->setFreeDBIndices(SharedSet<unsigned>::getFromIterator(t->lambdaBody().freeDBIndices()->iter()
+        .filter([](unsigned v) { return v!=0; }) // remove 0
+        .map([](unsigned v) { return v-1; }))); // decrement rest
+    } else if (t->isApplication()) {
+      t->setFreeDBIndices(t->termArg(0).freeDBIndices()->getUnion(t->termArg(1).freeDBIndices()));
+    }
+
     for (unsigned i = 0; i < t->arity(); i++) {
       TermList* tt = t->nthArgument(i);
       if (tt->isVar()) {
         ASS(tt->isOrdinaryVar());
-        if(i >= typeArity) {
-          hasTermVar = true;
-        }
         vars++;
         weight += 1;
       }
       else {
         ASS(tt->isTerm());
         ASS_REP(tt->term()->shared(), tt->term()->toString());
-        
-        Term* r = tt->term();
-  
+
+        auto r = tt->term();
+
         vars += r->numVarOccs();
         weight += r->weight();
-        hasTermVar |= r->hasTermVar();
-        hasDeBruijnIndex |= r->hasDeBruijnIndex();
-        hasRedex   |= r->hasRedex();
+        hasBetaRedex |= r->hasBetaRedex();
+        hasEtaRedex |= r->hasEtaRedex();
         hasLambda  |= r->hasLambda();
         if (env.colorUsed) {
           color = static_cast<Color>(color | r->color());
         }
         if(!hasInterpretedConstants && r->hasInterpretedConstants()) {
-          hasInterpretedConstants=true; 
+          hasInterpretedConstants=true;
         }
       }
     }
@@ -121,17 +123,18 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
     t->setId(_terms.size());
     t->setNumVarOccs(vars);
     t->setWeight(weight);
-    t->setHasTermVar(hasTermVar);
     if (env.colorUsed) {
       Color fcolor = env.signature->getFunction(t->functor())->color();
       color = static_cast<Color>(color | fcolor);
       t->setColor(color);
     }
 
-    t->setHasRedex(hasRedex);
-    t->setHasDeBruijnIndex(hasDeBruijnIndex);
+    t->setHasBetaRedex(hasBetaRedex);
+    t->setHasEtaRedex(hasEtaRedex);
     t->setHasLambda(hasLambda);
     t->setInterpretedConstantsPresence(hasInterpretedConstants);
+
+    ASS_REP(!env.higherOrder() || t->isApplication() || t->isLambdaTerm() || !t->numTermArguments(), "HO term " + t->toString() + " is not appified");
 
     //poly function works for mono as well, but is slow
     //it is fine to use for debug
@@ -139,7 +142,7 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
     if (!_wellSortednessCheckingDisabled && !_poly && !SortHelper::areImmediateSortsValidMono(t)) {
       USER_ERROR("Immediate (shared) subterms of  term/literal "+t->toString()+" have different types/not well-typed!");
     } else if (!_wellSortednessCheckingDisabled && _poly && !SortHelper::areImmediateSortsValidPoly(t)) {
-      USER_ERROR("Immediate (shared) subterms of  term/literal "+t->toString()+" have different types/not well-typed!");      
+      USER_ERROR("Immediate (shared) subterms of  term/literal "+t->toString()+" have different types/not well-typed!");
     }
 } // TermSharing::insert
 
@@ -163,8 +166,8 @@ void TermSharing::computeAndSetSharedSortData(AtomicSort* sort)
     }
     else {
       ASS_REP(tt->term()->shared(), tt->term()->toString());
-      
-      Term* r = tt->term();
+
+      auto r = tt->term();
 
       vars += r->numVarOccs();
       weight += r->weight();
@@ -177,11 +180,11 @@ void TermSharing::computeAndSetSharedSortData(AtomicSort* sort)
 
   ASS_REP(SortHelper::allTopLevelArgsAreSorts(sort), sort->toString());
   if (!SortHelper::allTopLevelArgsAreSorts(sort)){
-    USER_ERROR("Immediate subterms of sort "+sort->toString()+" are not all sorts as mandated in rank-1 polymorphism!");      
+    USER_ERROR("Immediate subterms of sort "+sort->toString()+" are not all sorts as mandated in rank-1 polymorphism!");
   }
 } // TermSharing::computeAndSetSharedSortData
 
-/** same as `TermSharing::computeAndSetSharedTermData(Term*)` but for literals 
+/** same as `TermSharing::computeAndSetSharedTermData(Term*)` but for literals
  *
  * Equalities between two variables cannot be inserted using this
  * function. @c computeAndSetSharedVarEqData() must be used instead.
@@ -214,7 +217,7 @@ void TermSharing::computeAndSetSharedLiteralData(Literal* t)
       }
       else {
         ASS_REP(tt->term()->shared(), tt->term()->toString());
-        Term* r = tt->term();
+        auto r = tt->term();
         vars += r->numVarOccs();
         weight += r->weight();
 
@@ -266,7 +269,7 @@ void TermSharing::computeAndSetSharedVarEqData(Literal* t, TermList sort)
   TermList* ts1 = t->args();
   TermList* ts2 = ts1->next();
   if (argNormGt(*ts1, *ts2)) {
-    std::swap(ts1->_content, ts2->_content);
+    t->argSwap();
   }
 
   //we need these values set during insertion into the sharing set
@@ -296,7 +299,7 @@ void TermSharing::computeAndSetSharedVarEqData(Literal* t, TermList sort)
  * If the sharing structure contains a literal opposite to @b l, return it.
  * Otherwise return 0.
  */
-Literal* TermSharing::tryGetOpposite(Literal* l)
+const Literal* TermSharing::tryGetOpposite(const Literal* l)
 {
   // the complementary literal is shared iff l is shared
   if (!l->shared())
@@ -324,8 +327,8 @@ bool TermSharing::argNormGt(TermList t1, TermList t2)
   if (!t1.isTerm())
     return t1.content()>t2.content();
 
-  Term* trm1=t1.term();
-  Term* trm2=t2.term();
+  auto trm1=t1.term();
+  auto trm2=t2.term();
 
   // if both shared, we can just use ids (can they ever be non-shared here?)
   ASS_REP(trm1->shared(), trm1->toString());
@@ -341,7 +344,7 @@ bool TermSharing::argNormGt(TermList t1, TermList t2)
  * @pre s and t must be non-variable terms
  * @since 28/12/2007 Manchester
  */
-bool TermSharing::equals(const Term* s, const Term* t)
+bool TermSharing::Equal::operator()(const Term* s, const Term* t) const
 {
   if (s->functor() != t->functor())
     return false;
@@ -356,4 +359,4 @@ bool TermSharing::equals(const Term* s, const Term* t)
     tt = tt->next();
   }
   return true;
-} // TermSharing::equals
+} // TermSharing::Equal::operator()

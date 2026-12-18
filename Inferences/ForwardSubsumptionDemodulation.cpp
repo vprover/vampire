@@ -24,6 +24,7 @@
 #include "Kernel/Term.hpp"
 #include "Lib/ScopeGuard.hpp"
 #include "Saturation/SaturationAlgorithm.hpp"
+#include "Shell/TPTPPrinter.hpp"
 #include <vector>
 
 using namespace Kernel;
@@ -86,12 +87,12 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
   unsigned int const cl_maxVar = cl->maxVar();
 
   for (unsigned sqli = 0; sqli < cl->length(); ++sqli) {
-    Literal* subsQueryLit = (*cl)[sqli];  // this literal is only used to query the subsumption index
+    auto subsQueryLit = (*cl)[sqli];  // this literal is only used to query the subsumption index
 
     /**
      * Step 1: find candidate clauses for subsumption
      */
-    auto rit = _index->getGeneralizations(subsQueryLit, false, false);
+    auto rit = _index->getGeneralizations(subsQueryLit, false);
     while (rit.hasNext()) {
       auto res = rit.next();
       Clause* mcl = res.data->clause;  // left premise of FSD
@@ -124,7 +125,7 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
       ASS_EQ(alts.size(), 0);
       unsigned baseLitsWithoutAlternatives = 0;
       for (unsigned mi = 0; mi < mcl->length(); ++mi) {
-        Literal* baseLit = (*mcl)[mi];
+        auto baseLit = (*mcl)[mi];
 
         LiteralMiniIndex::InstanceIterator instIt(cl_miniIndex, baseLit, false);
 
@@ -164,7 +165,7 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
 
         LiteralList* l = LiteralList::empty();
         while (instIt.hasNext()) {
-          Literal* matched = instIt.next();
+          auto matched = instIt.next();
           LiteralList::push(matched, l);
         }
         alts.push_back(l);
@@ -199,7 +200,7 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
           break;
         }
 
-        Literal* eqLit = matcher.getEqualityForDemodulation();
+        auto eqLit = matcher.getEqualityForDemodulation();
         if (!eqLit) {
           // eqLit == nullptr means that the whole of mcl can be instantiated to some subset of cl,
           // i.e., cl is subsumed by mcl.
@@ -208,7 +209,7 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
           // because it is a deletion rule; and Forward Subsumption should be performed before FSD.
 #if VDEBUG && FSD_VDEBUG_REDUNDANCY_ASSERTIONS
           if (_literalComparisonMode != Options::LiteralComparisonMode::REVERSE) {
-            OverlayBinder tmpBinder;
+            OverlayBinder<higherOrder> tmpBinder;
             matcher.getBindings(tmpBinder.base());
             ASS(SDHelper::substClauseIsSmallerOrEqual(mcl, tmpBinder, cl, _ord));
           }
@@ -233,7 +234,7 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
         static std::vector<bool> isMatched;
         matcher.getMatchedAltsBitmap(isMatched);
 
-        static OverlayBinder binder;
+        static OverlayBinder<higherOrder> binder;
         binder.clear();
         matcher.getBindings(binder.base());
 
@@ -304,8 +305,8 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
           // (if we're fine with moving the ordering implementation into headers,
           //  we can do this without code duplication and no performance penalty for the currently supported common case.)
 
-          TermList t0S = binder.applyWithUnboundVariableOffsetTo(t0, cl_maxVar+1, false);
-          TermList t1S = binder.applyWithUnboundVariableOffsetTo(t1, cl_maxVar+1, false);
+          TermList t0S = binder.applyWithUnboundVariableOffsetTo(t0, cl_maxVar+1);
+          TermList t1S = binder.applyWithUnboundVariableOffsetTo(t1, cl_maxVar+1);
           Ordering::Result eqArgOrderS = ordering.compare(t0S, t1S);
           if (eqArgOrder == Ordering::INCOMPARABLE && eqArgOrderS != Ordering::INCOMPARABLE) {
             RSTAT_CTR_INC("FSD, ordered after partial substitution");
@@ -315,7 +316,7 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
           // But note that we still need to compare the variable sets of the substituted terms below.
           Ordering::Result eqArgOrderS = eqArgOrder;
 #endif
-          OverlayBinder::UnboundVariableOffsetApplicator applicator(binder, cl_maxVar+1);
+          typename OverlayBinder<higherOrder>::UnboundVariableOffsetApplicator applicator(binder, cl_maxVar+1);
           switch (eqArgOrderS) {
             case Ordering::INCOMPARABLE:
               ASS(!_preorderedOnly);  // would've skipped earlier already
@@ -354,18 +355,18 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
           continue;
         }
 
-        static DHSet<TermList> attempted;  // Terms we already attempted to demodulate
+        static DHSet<TermList, TermListHash, TermListHash2> attempted;  // Terms we already attempted to demodulate
         attempted.reset();
 
         for (unsigned dli = 0; dli < cl->length(); ++dli) {
-          Literal* dlit = (*cl)[dli];  // literal to be demodulated
+          auto dlit = (*cl)[dli];  // literal to be demodulated
 
           // Only demodulate in literals that are not matched by the subsumption check
           if (isMatched[dli]) {
             continue;
           }
 
-          RewritableSubtermIterator<higherOrder> nvi(dlit);
+          RewritableSubtermIterator<higherOrder, /*insideLambdasToo=*/true> nvi(dlit);
           while (nvi.hasNext()) {
             TypedTermList lhsS = nvi.next();  // named 'lhsS' because it will be matched against 'lhs'
 
@@ -408,7 +409,7 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
                 // There can be no unbound variables at this point;
                 // otherwise we would have excluded the LHS already
                 // in the ordering pre-check above
-                auto mclVarIt = mcl->getVariableIterator();  // includes vars in rhs
+                auto mclVarIt = mcl->iterVars();  // includes vars in rhs
                 while (mclVarIt.hasNext()) {
                   unsigned int var = mclVarIt.next();
                   ASS(binder.isBound(var));
@@ -500,7 +501,6 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
                   } else {
                     // Here, we have subsumption resolution
                     ASS_EQ(binder.applyTo(eqLit), Literal::complementaryLiteral(dlit));  // ¬eqLitS == dlit
-                    ASS_EQ(_ord.compare(binder.applyTo(eqLit), dlit), Ordering::GREATER);  // L > ¬L
                     ASS(SDHelper::checkForSubsumptionResolution(cl, SDClauseMatches{mcl,cl_miniIndex}, dlit));
                     replacement = SDHelper::generateSubsumptionResolutionClause(cl, dlit, mcl, /*forward=*/true);
 #if VDEBUG && FSD_VDEBUG_REDUNDANCY_ASSERTIONS
@@ -526,12 +526,12 @@ bool ForwardSubsumptionDemodulation<higherOrder>::perform(Clause* cl, Clause*& r
 afterOptimizations:
                 // We could not show redundancy with dlit alone,
                 // so now we have to look at the other literals of cl
-                Literal* eqLitS = Literal::createEquality(true, lhsS, rhsS, lhsSSort);
+                auto eqLitS = Literal::createEquality(true, lhsS, rhsS, lhsSSort);
                 ASS_EQ(eqLitS, binder.applyTo(eqLit));
                 for (unsigned li2 = 0; li2 < cl->length(); li2++) {
                   // skip dlit (already checked with r_cmp_t above) and matched literals (i.e., CΘ)
                   if ((!dli_was_checked || dli != li2) && !isMatched[li2]) {
-                    Literal* lit2 = (*cl)[li2];
+                    auto lit2 = (*cl)[li2];
                     if (_ord.compare(eqLitS, lit2) == Ordering::LESS) {
                       // we found that eqLitS < lit2; and thus mcl < cl => after inference, cl is redundant
                       goto isRedundant;
@@ -561,7 +561,7 @@ isRedundant:
               /**
                * Step 4: found application of FSD; now create the conclusion
                */
-              Literal* newLit = EqHelper::replace(dlit, lhsS, rhsS);
+              auto newLit = EqHelper::replace(dlit, lhsS, rhsS);
 #if VDEBUG
               if (!isAlascaOrdering) 
                 ASS_EQ(_ord.compare(lhsS, rhsS), Ordering::GREATER);
@@ -580,7 +580,7 @@ isRedundant:
                 return true;
               }
 
-              RStack<Literal*> resLits;
+              RStack<const Literal*> resLits;
 
               for (unsigned i = 0; i < cl->length(); ++i) {
                 if (i == dli) {
@@ -600,11 +600,11 @@ isRedundant:
               std::cout << "\% eqLitS: " << binder.applyTo(eqLit)->toString() << "\n";
               std::cout << "\% dlit: " << dlit->toString() << "\n";
               std::cout << "\% numMatches+1: success at match #" << (numMatches+1) << "\n";
-              TPTPPrinter tptp;
+              std::cout << TPTPPrinter::symbolDeclarations(TPTPOutput::Language::TCF);
               // NOTE: do not output the splitLevels here, because those will be set for replacement only later
-              tptp.printWithRole("side_premise_mcl", "hypothesis", mcl,   false);
-              tptp.printWithRole("main_premise_cl ", "hypothesis", cl,    false);
-              tptp.printWithRole("conclusion      ", "conjecture", replacement, false);
+              std::cout << TPTPPrinter::namedUnit(mcl, "side_premise_mcl", TPTPOutput::Role::HYPOTHESIS, TPTPOutput::Language::TCF);
+              std::cout << TPTPPrinter::namedUnit(cl, "main_premise_cl ", TPTPOutput::Role::HYPOTHESIS, TPTPOutput::Language::TCF);
+              std::cout << TPTPPrinter::namedUnit(replacement, "conclusion      ", TPTPOutput::Role::CONJECTURE, TPTPOutput::Language::TCF);
               // TODO: Some problems (seems to be only the CSR category; it happens, e.g., in CSR104+4)
               //       use integer constants as sort $i but vampire parses them as $int when using tff.
               //       For these formulas we should use fof, then it works again.

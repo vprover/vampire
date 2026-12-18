@@ -28,16 +28,16 @@ using namespace Shell;
 struct ExtensionalityClause
 {
   ExtensionalityClause () {}
-  ExtensionalityClause (Clause* clause, Literal* literal, TermList sort)
+  ExtensionalityClause (Clause* clause, const Literal* literal, TermList sort)
     : clause(clause), literal(literal), sort(sort) {}
   Clause* clause;
-  Literal* literal;
+  const Literal* literal;
   TermList sort;
 };
 
 typedef List<ExtensionalityClause> ExtensionalityClauseList;
 typedef VirtualIterator<ExtensionalityClause> ExtensionalityClauseIterator;
-typedef DHMap<TermList, ExtensionalityClauseList*> ClausesBySort;
+typedef DHMap<TermList, ExtensionalityClauseList*, TermListHash, TermListHash2> ClausesBySort;
 /**
  * Container for tracking extensionality-like clauses, i.e. clauses with exactly
  * one positive equality between variables.
@@ -51,10 +51,9 @@ public:
     _allowPosEq(opt.extensionalityAllowPosEq())
   {
     _onlyKnown = (opt.extensionalityResolution() == Options::ExtensionalityResolution::KNOWN);
-    _onlyTagged = (opt.extensionalityResolution() == Options::ExtensionalityResolution::TAGGED);
   }
-  Literal* addIfExtensionality(Clause* c);
-  static Literal* getSingleVarEq(Clause* c);
+  const Literal* addIfExtensionality(Clause* c);
+  static const Literal* getSingleVarEq(Clause* c);
   ExtensionalityClauseIterator activeIterator(TermList sort);
   unsigned size() const { return _size; }
   void print(std::ostream& o);
@@ -67,7 +66,6 @@ private:
   unsigned _size;
   
   bool _onlyKnown;
-  bool _onlyTagged;
   unsigned _maxLen;
   bool _allowPosEq;
 };

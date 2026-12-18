@@ -96,19 +96,19 @@ std::string Formula::toString (Connective c)
  * @since 09/12/2003 Manchester
  * @since 11/12/2004 Manchester, true and false added
  */
-std::string Formula::toString () const
+std::string Formula::toString (bool mightNeedParens) const
 {
   std::string res;
 
   // render a connective if specified, and then a Formula (or ")" of formula is nullptr)
   typedef struct {
-    bool wrapInParenthesis;
+    bool subformula;
     Connective renderConnective; // NOCONN means ""
     const Formula* theFormula;   // nullptr means render ")" instead
   } Todo;
 
   Stack<Todo> stack;
-  stack.push({false,NOCONN,this});
+  stack.emplace(/*subformula=*/false,NOCONN,this);
 
   while (stack.isNonEmpty()) {
     Todo todo = stack.pop();
@@ -128,19 +128,19 @@ std::string Formula::toString () const
       continue;
     }
 
-    if (todo.wrapInParenthesis) {
+    Connective c = f->connective();
+    if (todo.theFormula->parenthesesRequired(mightNeedParens, todo.subformula)) {
       res += "(";
-      stack.push({false,NOCONN,nullptr}); // render the final closing bracket
+      stack.emplace(/*subformula=*/true,NOCONN,nullptr); // render the final closing bracket
     }
 
-    Connective c = f->connective();
     switch (c) {
     case NAME:
       res += static_cast<const NamedFormula*>(f)->name();
       continue;
     case LITERAL: {
       auto af = static_cast<const AtomicFormula *>(f);
-      res += af->literal()->toString(af->flipForPrinting);
+      res += af->literal()->toString(af->flipForPrinting, mightNeedParens || todo.subformula);
       continue;
     }
     case AND:
@@ -150,13 +150,13 @@ std::string Formula::toString () const
         // but that should not matter
 
         const FormulaList* fs = f->args();
-        ASS (FormulaList::length(fs) >= 2);
+        ASS_GE(FormulaList::length(fs), 2);
 
         while (FormulaList::isNonEmpty(fs)) {
           const Formula* arg = fs->head();
           fs = fs->tail();
           // the last argument, which will be printed first, is the only one not preceded by a rendering of con
-          stack.push({arg->parenthesesRequired(c),FormulaList::isNonEmpty(fs) ? c : NOCONN,arg});
+          stack.emplace(/*subformula=*/true,FormulaList::isNonEmpty(fs) ? c : NOCONN,arg);
         }
 
         continue;
@@ -167,17 +167,19 @@ std::string Formula::toString () const
     case XOR:
       // here we can afford to keep the order right
 
-      stack.push({f->right()->parenthesesRequired(c),c,f->right()});      // second argument with con
-      stack.push({f->left()->parenthesesRequired(c),NOCONN,f->left()}); // first argument without con
+      stack.emplace(/*subformula=*/true,c,f->right());     // second argument with con
+      stack.emplace(/*subformula=*/true,NOCONN,f->left()); // first argument without con
 
       continue;
 
     case NOT:
       {
-        res += toString(c);
+        // always separate with a space: "~$true", "~~p" or "~?[X] : p(X)" do not tokenise as intended,
+        // and "~(p & q)" is read by Prolog as functional notation, where the argument may not be an operator of high priority
+        res += toString(c) + " ";
 
         const Formula* arg = f->uarg();
-        stack.push({arg->parenthesesRequired(c),NOCONN,arg});
+        stack.emplace(/*subformula=*/true,NOCONN,arg);
 
         continue;
       }
@@ -190,10 +192,16 @@ std::string Formula::toString () const
         while (vs.hasNext()) {
           auto [var,sort] = vs.next();
           if (!first) {
-            res += ",";
+            res += ", ";
           }
           res += Term::variableToString(var);
-          if (sort != AtomicSort::defaultSort()) {
+          // a variable of a sort other than $i must always be annotated, and
+          // preprocessing is not expected to introduce such a sort into an
+          // initially untyped problem
+          // TODO figure out which one is the correct solution
+          // ASS(sort == AtomicSort::defaultSort() || env.initiallyHasNonDefaultSorts());
+          // if (env.initiallyHasNonDefaultSorts()) {
+          if (sort != AtomicSort::defaultSort() || env.higherOrder()) {
             res += " : " + sort.toString();
           }
           first = false;
@@ -201,13 +209,13 @@ std::string Formula::toString () const
         res += "] : ";
 
         const Formula* arg = f->qarg();
-        stack.push({arg->parenthesesRequired(c),NOCONN,arg});
+        stack.emplace(/*subformula=*/true,NOCONN,arg);
 
         continue;
       }
 
     case BOOL_TERM: {
-      std::string term = f->getBooleanTerm().toString();
+      std::string term = f->getBooleanTerm().toString(mightNeedParens || todo.subformula);
       res += env.options->showFOOL() ? "$formula{" + term + "}" : term;
 
       continue;
@@ -227,21 +235,22 @@ std::string Formula::toString () const
 } // Formula::toString
 
 /**
- * True if the formula needs parentheses around itself
- * when in scope of outer.
+ * True if the formula needs parentheses around itself.
  *
  * @since 21/09/2002 Manchester
  * @since 11/12/2004 Manchester, true and false added
  */
-bool Formula::parenthesesRequired (Connective outer) const
+bool Formula::parenthesesRequired(bool mightNeedOuterParens, bool subformula) const
 {
-  switch (connective())
-    {
-    case LITERAL:
+  switch (connective()) {
     case NOT:
     case FORALL:
     case EXISTS:
+      // only parenthesize when top-level and outer parens are needed
+      return !subformula && mightNeedOuterParens;
+    case LITERAL:
     case BOOL_TERM:
+      // literals and bool terms are parenthesized separately
     case TRUE:
     case FALSE:
     case NAME:
@@ -252,12 +261,12 @@ bool Formula::parenthesesRequired (Connective outer) const
     case IMP:
     case IFF:
     case XOR:
-      return true;
+      // parenthesize when subformula or outer parens are needed
+      return subformula || mightNeedOuterParens;
 
     case NOCONN:
       ASSERTION_VIOLATION;
-    }
-
+  }
   ASSERTION_VIOLATION;
 } // Formula::parenthesesRequired
 
@@ -270,11 +279,9 @@ bool Formula::parenthesesRequired (Connective outer) const
 VSList* Formula::boundVariables () const
 {
   VSList* res = VSList::empty();
-  SubformulaIterator sfit(const_cast<Formula*>(this));
-  while(sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(this))) {
     if(sf->connective() == FORALL || sf->connective() == EXISTS) {
-      VSList* qvars = sf->vars();
+      auto qvars = sf->vars();
       VSList* qvCopy = VSList::copy(qvars);
       res = VSList::concat(qvCopy, res);
     }
@@ -291,9 +298,7 @@ unsigned Formula::weight() const
 {
   unsigned result=0;
 
-  SubformulaIterator fs(const_cast<Formula*>(this));
-  while (fs.hasNext()) {
-    const Formula* f = fs.next();
+  for (const auto& f : iterTraits(SubformulaIterator(this))) {
     switch (f->connective()) {
     case LITERAL:
       result += f->literal()->weight();
@@ -331,9 +336,7 @@ Formula* JunctionFormula::generalJunction(Connective c, FormulaList* args)
  */
 Color Formula::getColor()
 {
-  SubformulaIterator si(this);
-  while(si.hasNext()) {
-    Formula* f=si.next();
+  for (const auto& f : iterTraits(SubformulaIterator(this))) {
     if(f->connective()!=LITERAL) {
       continue;
     }
@@ -351,9 +354,7 @@ Color Formula::getColor()
  */
 bool Formula::getSkip()
 {
-  SubformulaIterator si(this);
-  while(si.hasNext()) {
-    Formula* f=si.next();
+  for (const auto& f : iterTraits(SubformulaIterator(this))) {
     if(f->connective()!=LITERAL) {
       continue;
     }
@@ -405,13 +406,13 @@ Formula* Formula::createLet(Formula* binder, Formula* body)
  * Creates a formula of the form ∀ uVars. lhs := rhs, where := is an internal predicate,
  * @b lhs and @b rhs are terms, to track that rhs is the definition of lhs.
  */
-Formula* Formula::createDefinition(Term* lhs, TermList rhs, VList* uVars)
+Formula* Formula::createDefinition(const Term* lhs, TermList rhs, VList* uVars)
 {
   auto sort = lhs->isBoolean() ? AtomicSort::boolSort() : SortHelper::getResultSort(lhs);
   auto lit = Literal::create(env.signature->getDefPred(), /*polarity*/true, { sort, TermList(lhs), rhs });
   Formula* res = new AtomicFormula(lit);
   if (uVars) {
-    DHMap<unsigned,TermList> varSortMap;
+    DHMap<unsigned,TermList, FnvHash, IdentityHash> varSortMap;
     SortHelper::collectVariableSorts(res, varSortMap);
     VSList::FIFO vsfifo;
     VList::Iterator vit(uVars);
@@ -427,13 +428,13 @@ Formula* Formula::createDefinition(Term* lhs, TermList rhs, VList* uVars)
 Formula* Formula::quantify(Formula* f)
 {
 
-  DHMap<unsigned,TermList> tMap;
+  DHMap<unsigned,TermList, FnvHash, IdentityHash> tMap;
   SortHelper::collectVariableSorts(f,tMap,/*ignoreBound=*/true);
 
   //we have to quantify the formula
   VSList::FIFO quantifiedVarsWithSorts;
 
-  DHMap<unsigned,TermList>::Iterator tmit(tMap);
+  DHMap<unsigned,TermList, FnvHash, IdentityHash>::Iterator tmit(tMap);
   while(tmit.hasNext()) {
     unsigned v;
     TermList s;
@@ -447,6 +448,28 @@ Formula* Formula::quantify(Formula* f)
   }
   if(!quantifiedVarsWithSorts.empty()) {
     f = new QuantifiedFormula(FORALL, quantifiedVarsWithSorts.list(), f);
+  }
+  return f;
+}
+
+Formula* Formula::removeUniversalTypePrenex(Formula* f)
+{
+  while (f->connective() == FORALL) {
+    auto vars = f->vars();
+    // get rid of current universal type prenex
+    while (vars && vars->head().second == AtomicSort::superSort()) {
+      vars = vars->tail();
+    }
+    // if there was none, return original formula
+    if (vars == f->vars()) {
+      break;
+    }
+    // if there are vars remaining, we return a new formula
+    if (vars) {
+      return new QuantifiedFormula(FORALL, vars, f->qarg());
+    }
+    // otherwise we recurse
+    f = f->qarg();
   }
   return f;
 }
@@ -475,9 +498,9 @@ Formula* BoolTermFormula::create(TermList ts)
     return new BoolTermFormula(ts);
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
   if (term->isSpecial()) {
-    Term::SpecialTermData *sd = term->getSpecialData();
+    auto sd = term->getSpecialData();
     switch (sd->specialFunctor()) {
       case SpecialFunctor::FORMULA:
         return sd->getFormula();

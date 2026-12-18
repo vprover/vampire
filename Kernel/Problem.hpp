@@ -85,17 +85,17 @@ public:
   };
 
   struct FunDef : public Interference {
-    Term* _head;
-    Term* _body;
-    FunDef(Term* head, Term* body) : Interference(IntereferenceKind::FUN_DEF), _head(head), _body(body) {}
+    const Term* _head;
+    const Term* _body;
+    FunDef(const Term* head, const Term* body) : Interference(IntereferenceKind::FUN_DEF), _head(head), _body(body) {}
 
     void outputDefinition(std::ostream&) override;
   };
 
   struct PredDef : public Interference {
-    Literal* _head;
+    const Literal* _head;
     Formula* _body;
-    PredDef(Literal* head, Formula* body) : Interference(IntereferenceKind::PRED_DEF), _head(head), _body(body) {}
+    PredDef(const Literal* head, Formula* body) : Interference(IntereferenceKind::PRED_DEF), _head(head), _body(body) {}
 
     void outputDefinition(std::ostream&) override;
   };
@@ -111,10 +111,10 @@ public:
   struct CondFlip : public Interference {
     Formula* _cond;
     bool _neg;
-    Literal* _val;
+    const Literal* _val;
     bool _fixedPoint;
 
-    CondFlip(Formula* cond, bool neg, Literal* val, bool fixedPoint = false)
+    CondFlip(Formula* cond, bool neg, const Literal* val, bool fixedPoint = false)
       : Interference(IntereferenceKind::COND_FLIP), _cond(cond), _neg(neg), _val(val), _fixedPoint(fixedPoint) {}
 
     void outputDefinition(std::ostream&) override;
@@ -130,7 +130,7 @@ public:
   void addPartiallyEliminatedPredicate(unsigned pred, Formula* remainingImplication);
   void addEliminatedPredicate(unsigned pred, Formula* definition);
   void addFlippedPredicate(unsigned pred);
-  void addEliminatedFunction(unsigned func, Literal* definition);
+  void addEliminatedFunction(unsigned func, const Literal* definition);
   void addEliminatedBlockedClause(Clause* cl, unsigned blockedLiteralIndex);
 
   FunctionDefinitionHandler& getFunctionDefinitionHandler(){ return *_fnDefHandler; }
@@ -154,7 +154,6 @@ public:
   bool hasLogicalProxy() const;
   bool hasBoolVar() const;
   bool hasApp() const;
-  bool hasAppliedVar() const;
   bool hasPolymorphicSym() const;
   bool quantifiesOverPolymorphicVar() const;
   bool isHigherOrder() const;
@@ -183,6 +182,18 @@ public:
   {
     invalidateProperty();
     _hasFOOL = true;
+  }
+
+  /**
+   * Report that a symbol with type arguments was introduced into the problem.
+   *
+   * Note that invalidateByRemoval() alone would not do: it leaves an already
+   * known false alone, so the problem would keep claiming to be monomorphic.
+   */
+  void reportPolymorphicSymAdded()
+  {
+    invalidateProperty();
+    _hasPolymorphicSym = true;
   }
 
   void reportFormulasAdded()
@@ -225,11 +236,6 @@ public:
     _mayHaveXEqualsY = false;
   }
 
-#if VDEBUG
-  //debugging functions
-  void assertValid();
-#endif
-
 private:
 
   void initValues();
@@ -255,7 +261,6 @@ private:
   mutable MaybeBool _hasAlascaArithmetic;
   mutable MaybeBool _hasFOOL;
   mutable MaybeBool _hasApp;
-  mutable MaybeBool _hasAppliedVar;
   mutable MaybeBool _hasLogicalProxy;
   mutable MaybeBool _hasPolymorphicSym;
   mutable MaybeBool _quantifiesOverPolymorphicVar;
