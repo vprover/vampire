@@ -883,6 +883,9 @@ bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
   }
 //  VERB_OUT("secOp:"<<(lms[1]->op-1)->instr()<<" "<<(lms[1]->op-1)->arg());
 
+  static DHMap<std::pair<MatchInfo*,MatchInfo*>, bool, PairHash<FnvHash,FnvHash>, PairHash<PtrIdentityHash,PtrIdentityHash>> cache;
+  cache.reset();
+
   static DArray<int> matchIndex;
   matchIndex.ensure(clen);
   unsigned failLev=0;
@@ -911,13 +914,17 @@ bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
       unsigned rem=remaining.get(j,i);
       unsigned k=0;
       while(k<rem) {
-	MatchInfo* nq=ni->getMatch(k);		//next query literal
-	if(!compatible(bi,bq,ni,nq)) {
-	  rem--;
-	  swap(ni->getMatch(k),ni->getMatch(rem));
-	  continue;
-	}
-	k++;
+        MatchInfo* nq=ni->getMatch(k);		//next query literal
+        bool* compRes;
+        if (cache.getValuePtr({bq,nq}, compRes)) {
+          *compRes = compatible(bi,bq,ni,nq);
+        }
+        if(!*compRes) {
+          rem--;
+          swap(ni->getMatch(k),ni->getMatch(rem));
+          continue;
+        }
+        k++;
       }
       if(rem==0) {
 	if(failLev<j) { failLev=j; }
