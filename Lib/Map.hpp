@@ -61,11 +61,11 @@ public:
   public:
     Entry() {}
     Entry(const Entry&) = delete;
+    // A trivial destructor lets delete[] skip the array length and the loop.
+    ~Entry() requires std::is_trivially_destructible_v<Data> = default;
     ~Entry() {
-      if constexpr (!std::is_trivially_destructible_v<Data>) {
-        if (_generation & 1) {
-          _data.~Data();
-        }
+      if (_generation & 1) {
+        _data.~Data();
       }
     }
 
@@ -97,8 +97,9 @@ public:
   }
 
 private:
-  // Remember the first tombstone, but continue past it to check for duplicates.
-  template<class Matches>
+  // Only insertion needs to remember the first tombstone. Both searches
+  // must look past it for a matching key.
+  template<bool Insert, class Matches>
   Entry* probe(unsigned code, Matches matches) const
   {
     // Capacities are powers of two, so masking also wraps the probe index.
@@ -110,12 +111,13 @@ private:
         if (entry._code == code && matches(entry.key())) {
           return &entry;
         }
-      } else if (entry._generation == _generation + 1) {
-        if (!vacant) {
-          vacant = &entry;
+      } else if (entry._generation != _generation + 1) {
+        if constexpr (Insert) {
+          return vacant ? vacant : &entry;
         }
-      } else {
-        return vacant ? vacant : &entry;
+        return nullptr;
+      } else if (Insert && !vacant) {
+        vacant = &entry;
       }
     }
   }
@@ -126,8 +128,18 @@ private:
     if (!_size) {
       return nullptr;
     }
-    auto entry = probe(hashCode(key), [&](const Key& k) { return Equal{}(k, key); });
-    return entry->_generation == _generation ? entry : nullptr;
+    return probe<false>(hashCode(key), [&](const Key& k) { return Equal{}(k, key); });
+  }
+
+  // During rehash all keys are distinct and the new table has no tombstones.
+  Entry* emptySlot(unsigned code)
+  {
+    unsigned mask = _capacity - 1;
+    unsigned i = code & mask;
+    while (_entries[i]._generation == _generation) {
+      i = (i + 1) & mask;
+    }
+    return &_entries[i];
   }
 
   void rehash(unsigned capacity)
@@ -148,7 +160,7 @@ private:
     for (unsigned i = 0; i < _capacity; ++i) {
       auto& old = _entries[i];
       if (old._generation == _generation) {
-        auto slot = fresh.probe(old._code, [](const Key&) { return false; });
+        auto slot = fresh.emptySlot(old._code);
         std::construct_at(&slot->_data, std::move_if_noexcept(old._data));
         slot->_code = old._code;
         slot->_generation = fresh._generation;
@@ -163,16 +175,21 @@ private:
   template<class Matches, class CreateKey, class CreateVal>
   std::pair<Entry*, bool> ensure(unsigned code, Matches matches, CreateKey key, CreateVal val)
   {
+    Entry* slot;
     if (!_capacity) {
-      rehash(8);
-    }
-    auto slot = probe(code, matches);
-    if (slot->_generation == _generation) {
-      return {slot, false};
-    }
-    if (slot->_generation != _generation + 1 && _used >= _capacity - _capacity / 4) {
-      rehash(_size < _capacity / 2 ? _capacity : _capacity * 2);
-      slot = probe(code, [](const Key&) { return false; });
+      constexpr unsigned initialCapacity = 8;
+      _entries.reset(new Entry[initialCapacity]);
+      _capacity = initialCapacity;
+      slot = &_entries[code & (_capacity - 1)];
+    } else {
+      slot = probe<true>(code, matches);
+      if (slot->_generation == _generation) {
+        return {slot, false};
+      }
+      if (slot->_generation != _generation + 1 && _used >= _capacity - _capacity / 4) {
+        rehash(_size < _capacity / 2 ? _capacity : _capacity * 2);
+        slot = emptySlot(code);
+      }
     }
     ::new (&slot->_data) Data{key(), Val(val())};
     _used += slot->_generation != _generation + 1;

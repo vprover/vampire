@@ -238,6 +238,30 @@ TEST_FUN(wrappedClusterSurvivesEraseAndReuse)
   }
 }
 
+TEST_FUN(lookupPastTombstonesAndCompaction)
+{
+  using M = Map<unsigned, unsigned, IdentityHash>;
+  static_assert(std::is_trivially_destructible_v<M::Entry>);
+  M map;
+  map.reset();
+  for (unsigned key : {7u, 15u, 1u, 2u, 3u, 4u}) {
+    ALWAYS(map.insert(key, key));
+  }
+  for (unsigned key : {7u, 1u, 2u, 3u}) {
+    ALWAYS(map.erase(key));
+  }
+  ASS_EQ(map.get(15), 15u);
+  ASS(!map.find(23));
+  NEVER(map.insert(15, 0));
+  // An unused bucket triggers compaction with two live entries and four tombstones.
+  ALWAYS(map.insert(5, 5));
+  ASS_EQ(map.size(), 3u);
+  ASS_EQ(map.get(15), 15u);
+  ASS_EQ(map.get(4), 4u);
+  ASS_EQ(map.get(5), 5u);
+  ASS(!map.find(7));
+}
+
 TEST_FUN(ownedValuesAndMoveAssignment)
 {
   Map<int, std::unique_ptr<int>> map;
