@@ -47,20 +47,20 @@ private:
    *
    * The order of literals in @c lits must be preserved.
    */
-  void normalize(unsigned cnt, Literal** lits);
+  void normalize(unsigned cnt, const Literal** lits);
 
   /**
    * Return SATLiteral corresponding to @c lit.
    */
-  SATLiteral groundLiteral(Literal* lit);
+  SATLiteral groundLiteral(const Literal* lit);
 
   /**
    * Return SATLiteral corresponding to @c lit.
    */
-  SATLiteral groundNormalized(Literal*);
+  SATLiteral groundNormalized(const Literal*);
 
   /** Map from positive literals to SAT variable numbers */
-  DHMap<Literal*, unsigned, FnvHash, PtrIdentityHash> _asgn;
+  DHMap<const Literal*, unsigned, FnvHash, PtrIdentityHash> _asgn;
 
   /** Reference to a SATSolver instance for which the grounded clauses
    * are being prepared. Used to request new variables from the Solver.

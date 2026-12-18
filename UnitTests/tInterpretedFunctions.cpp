@@ -39,7 +39,7 @@ struct EqualityCheck {
   { return equalityCheck(lhs, rhs); }
 };
 
-bool equalityCheck(Literal& l, Literal& r) 
+bool equalityCheck(const Literal& l, const Literal& r)
 { return TestUtils::eqModAC(&l,&r); }
 
 bool equalityCheck(bool l, bool r) 
@@ -89,7 +89,7 @@ struct TestOrdering {
 struct Failure { };
 static Failure evaluationFail;
 
-Option<LitSimplResult> evaluate(Literal* lit) 
+Option<LitSimplResult> evaluate(const Literal* lit)
 {
   auto ord = KBO::testKBO();
   Ordering::trySetGlobalOrdering(SmartPtr<Ordering>(&ord, true));
@@ -139,9 +139,9 @@ Option<LitSimplResult> evaluate(Literal* lit)
 }
 
 void check_eval(Lit orig_, Failure) {
-  Literal& orig = *orig_;
+  auto& orig = *orig_;
 
-  Literal* src = Literal::create(&orig, orig.polarity());
+  auto src = Literal::create(&orig, orig.polarity());
   auto res = evaluate(src);
   // auto expected = LitSimplResult::literal(src);
   auto expected = Option<LitSimplResult>();
@@ -155,11 +155,11 @@ void prettyPrint(std::ostream& out, LitSimplResult const& self)
 
 
 void check_eval(Lit orig_, bool expected) {
-  Literal& orig = *orig_;
+  auto& orig = *orig_;
 
 
-  auto sideConditions = Stack<Literal*>();
-  Literal* src = Literal::create(&orig, orig.polarity());
+  auto sideConditions = LiteralStack();
+  auto src = Literal::create(&orig, orig.polarity());
 
   auto result = evaluate(src);
   CHECK_EQ(result.isSome(), true, "evaluation not successful", orig)
@@ -168,11 +168,11 @@ void check_eval(Lit orig_, bool expected) {
 }
 
 void check_eval(Lit orig_, Lit expected_) {
-  Literal& orig = *orig_;
-  Literal& expected = *expected_;
+  auto& orig = *orig_;
+  auto& expected = *expected_;
 
-  auto sideConditions = Stack<Literal*>();
-  Literal* src = Literal::create(&orig, orig.polarity());
+  auto sideConditions = LiteralStack();
+  auto src = Literal::create(&orig, orig.polarity());
 
   auto result = evaluate(src);
 
@@ -229,7 +229,7 @@ void checkForcedNormalization()
 
   // Arithmetic rearrangement alone must reach a stable normal form in force mode.
   auto check = [&](std::initializer_list<Lit> literals) {
-    Literal* normal = nullptr;
+    const Literal* normal = nullptr;
     for (auto literal : literals) {
       auto result = rule.asISE().simplify(clause({literal}));
       ASS(result);

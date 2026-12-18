@@ -155,7 +155,7 @@ void SATSubsumptionAndResolution::loadProblem(Clause* sidePremise,
   ASS(mainPremise)
 #if VDEBUG
   // Check that two literals are not the same in sidePremise and mainPremise
-  static DHSet<Literal*, FnvHash, PtrIdentityHash> lits;
+  static DHSet<const Literal*, FnvHash, PtrIdentityHash> lits;
   lits.reset();
   for (unsigned i = 0; i < sidePremise->length(); i++)
     if (!lits.insert((*sidePremise)[i]))
@@ -320,8 +320,8 @@ void SATSubsumptionAndResolution::addBinding(BindingsManager::Binder* binder,
     _bindingsManager.commit_bindings(*binder, satVar);
 } // SATSubsumptionAndResolution::addBinding
 
-bool SATSubsumptionAndResolution::checkAndAddMatch(Literal* l_i,
-                                                   Literal* m_j,
+bool SATSubsumptionAndResolution::checkAndAddMatch(const Literal* l_i,
+                                                   const Literal* m_j,
                                                    unsigned i,
                                                    unsigned j,
                                                    bool polarity)
@@ -360,7 +360,7 @@ bool SATSubsumptionAndResolution::fillMatchesS()
   ASS_EQ(_matchSet._m, _m)
   ASS_EQ(_matchSet._n, _n)
 
-  Literal* l_i, * m_j;
+  const Literal* l_i, * m_j;
 
   // number of matches found is equal to the number of variables in the SAT solver
   for (unsigned i = 0; i < _m; ++i) {
@@ -406,10 +406,10 @@ void SATSubsumptionAndResolution::fillMatchesSR(unsigned litToRemove)
   bool clauseHasNegativeMatch = false;
 
   // the first literal in L that only has a negative match (no positive)
-  Literal* firstOnlyNegativeMatch = nullptr;
+  const Literal* firstOnlyNegativeMatch = nullptr;
 
   for (unsigned i = 0; i < _m; ++i) {
-    Literal* l_i = _sidePremise->literals()[i];
+    auto l_i = _sidePremise->literals()[i];
 
     // does lᵢ have a positive match in M?
     bool literalHasPositiveMatch = false;
@@ -417,7 +417,7 @@ void SATSubsumptionAndResolution::fillMatchesSR(unsigned litToRemove)
     bool literalHasNegativeMatch = false;
 
     for (unsigned j = 0; j < _n; ++j) {
-      Literal* m_j = _mainPremise->literals()[j];
+      auto m_j = _mainPremise->literals()[j];
       if (l_i->functor() != m_j->functor())
         continue;
       if (l_i->arity() == 0) {
@@ -757,15 +757,15 @@ bool SATSubsumptionAndResolution::cnfForSubsumptionResolution()
 
 // TODO maybe this could be merged with the one in SubsumptionDemodulationHelper
 Clause* SATSubsumptionAndResolution::getSubsumptionResolutionConclusion(Clause* mainPremise,
-  Literal* m_j,
+  const Literal* m_j,
   Clause* sidePremise,
   bool forward)
 {
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   int mlen = mainPremise->length();
   for (int i = 0; i < mlen; i++) {
-    Literal* curr = (*mainPremise)[i];
+    auto curr = (*mainPremise)[i];
     if (curr == m_j)
       continue;
     resLits->push(curr);
@@ -989,8 +989,8 @@ Substitution SATSubsumption::SATSubsumptionAndResolution::getBindingsForSubsumpt
       continue;
 
     Match match = _matchSet.getMatchForVar(var);
-    Literal *l = (*_sidePremise)[match.i];
-    Literal *k = (*_mainPremise)[match.j];
+    auto l = (*_sidePremise)[match.i];
+    auto k = (*_mainPremise)[match.j];
     // matchArgs doesn't like nullary for some reason
     if(!l->arity())
       continue;

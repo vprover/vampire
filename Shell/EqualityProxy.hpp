@@ -74,12 +74,12 @@ private:
   void addCongruenceAxioms(UnitList*& units);
   bool getArgumentEqualityLiterals(unsigned cnt, LiteralStack& lits, Stack<TermList>& vars1,
       Stack<TermList>& vars2, OperatorType* symbolType, bool skipSortsWithoutEquality);
-  Literal* apply(Literal* lit);
-  Literal* makeProxyLiteral(bool polarity, TermList arg0, TermList arg1, TermList sort);
+  const Literal* apply(const Literal* lit);
+  const Literal* makeProxyLiteral(bool polarity, TermList arg0, TermList arg1, TermList sort);
 
   bool haveProxyPredicate(TermList sort) const;
   unsigned getProxyPredicate(TermList sort);
-  Unit* premiseFor(Literal* proxyLit) const;
+  Unit* premiseFor(const Literal* proxyLit) const;
   Clause* createEqProxyAxiom(const LiteralStack& literalIt);
 
   /** the equality proxy option value, passed in the constructor */

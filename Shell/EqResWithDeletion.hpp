@@ -39,19 +39,19 @@ public:
   TermList apply(unsigned var);
   Clause* apply(Clause* cl);
 private:
-  bool scan(Literal* lit);
+  bool scan(const Literal* lit);
 
 
 
   /** The substitution induced by resolved inequalities
    * (It is reset with each clause). */
   DHMap<unsigned, TermList, IdentityHash, FnvHash> _subst;
-  Literal* _ansLit = nullptr;
+  const Literal* _ansLit = nullptr;
 };
 
 struct EqResWithDeletionExtra : public InferenceExtra {
-  std::unordered_set<Literal *> resolved;
-  EqResWithDeletionExtra(std::unordered_set<Literal *> resolved) : resolved(resolved) {}
+  std::unordered_set<const Literal *> resolved;
+  EqResWithDeletionExtra(std::unordered_set<const Literal *> resolved) : resolved(resolved) {}
   void output(std::ostream &out) const override;
 };
 

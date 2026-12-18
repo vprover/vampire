@@ -34,7 +34,7 @@ public:
     using Base = TermOrLiteralCodeTree<Data>::Matcher;
     using Base::ft;
 
-    void init(const CodeTree& tree, Literal* lit, bool complementary) {
+    void init(const CodeTree& tree, const Literal* lit, bool complementary) {
       Base::init(tree, FlatTerm::create(TermList(lit)));
       if (complementary) {
         ft->changeLiteralPolarity();

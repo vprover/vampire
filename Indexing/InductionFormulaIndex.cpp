@@ -47,7 +47,7 @@ Key InductionFormulaIndex::represent(const InductionContext& context)
  * @param bound1 only used with integer induction to distinguish bounds from other literals
  * @param bound2 only used with integer induction to distinguish bounds from other literals
  */
-bool InductionFormulaIndex::findOrInsert(const InductionContext& context, Entry*& e, Literal* bound1, Literal* bound2)
+bool InductionFormulaIndex::findOrInsert(const InductionContext& context, Entry*& e, const Literal* bound1, const Literal* bound2)
 {
   ASS(context._cls.isNonEmpty());
   auto k = represent(context);

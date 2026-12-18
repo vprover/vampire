@@ -1057,9 +1057,7 @@ bool Naming::canBeInDefinition(Formula* f, Where where) {
 
   bool unQuant = false;
   bool exQuant = false;
-  SubformulaIterator sfit(f);
-  while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(f))) {
     if (sf->connective() == FORALL) {
       unQuant = true;
     }
@@ -1078,7 +1076,7 @@ bool Naming::canBeInDefinition(Formula* f, Where where) {
   return true;
 }
 
-std::pair<Literal*, const Signature::Symbol*> Naming::getDefinitionLiteral(Formula* f, VList* freeVars) {
+std::pair<const Literal*, const Signature::Symbol*> Naming::getDefinitionLiteral(Formula* f, VList* freeVars) {
   unsigned arity = VList::length(freeVars);
 
   static TermStack termVarSorts;

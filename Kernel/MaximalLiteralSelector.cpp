@@ -31,14 +31,14 @@ void MaximalLiteralSelector::doSelection(Clause* c, unsigned eligible)
   bool anyNegative=false;
 
   for(int li=((int)eligible)-1; li>=0; li--) {
-    Literal* lit=(*c)[li];
+    auto lit=(*c)[li];
     if(isNegativeForSelection(lit)) {
       anyNegative=true;
       break;
     }
   }
   for(int li=((int)eligible)-1; li>=0; li--) {
-    Literal* lit=(*c)[li];
+    auto lit=(*c)[li];
     if(!anyNegative || isNegativeForSelection(lit)) {
       LiteralList::push(lit,sel);
     }
@@ -46,11 +46,11 @@ void MaximalLiteralSelector::doSelection(Clause* c, unsigned eligible)
 
   _ord.removeNonMaximal(sel);
 
-  Literal* singleSel=0;
+  const Literal* singleSel=0;
 
   LiteralList::Iterator sit(sel);
   while(sit.hasNext()) {
-    Literal* sl=sit.next();
+    auto sl=sit.next();
     if(isNegativeForSelection(sl)) {
       singleSel=sl;
       break;

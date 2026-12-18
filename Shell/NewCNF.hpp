@@ -53,7 +53,7 @@ namespace Kernel {
 
 namespace Shell {
 
-typedef std::pair<unsigned, Term*> Binding; // used for skolem bindings of the form <existential variable z, corresponding Skolem term f_z(U,V,...) >
+typedef std::pair<unsigned, const Term*> Binding; // used for skolem bindings of the form <existential variable z, corresponding Skolem term f_z(U,V,...) >
 typedef List<Binding> BindingList;
 
 /**
@@ -115,7 +115,7 @@ private:
 
   // generalized literal
   typedef std::pair<Formula*, SIGN> GenLit;
-  typedef std::pair<Literal*, List<GenLit>*> LPair;
+  typedef std::pair<const Literal*, List<GenLit>*> LPair;
 
   inline static Formula* &formula(GenLit &gl) {
     return gl.first;
@@ -216,7 +216,7 @@ private:
    * without it popping the first occurrence of a formula will invalidate the
    * entire generalised clause, and other occurrences will never be seen.
    */
-  DHMap<Literal*, SIGN, FnvHash, PtrIdentityHash> _literalsCache;
+  DHMap<const Literal*, SIGN, FnvHash, PtrIdentityHash> _literalsCache;
   DHMap<Formula*, SIGN, FnvHash, PtrIdentityHash> _formulasCache;
   inline void pushLiteral(SPGenClause gc, GenLit gl) {
     if (formula(gl)->connective() == LITERAL) {
@@ -228,9 +228,9 @@ private:
        * with the positive sign. Hence, proper literals with negative sign are
        * replaces with their complements.
        */
-      Literal* l = formula(gl)->literal();
+      auto l = formula(gl)->literal();
       if (l->shared() && ((SIGN)l->polarity() != POSITIVE)) {
-        Literal* cl = Literal::complementaryLiteral(l);
+        auto cl = Literal::complementaryLiteral(l);
         gl = GenLit(new AtomicFormula(cl), OPPOSITE(sign(gl)));
       }
     } else if (formula(gl)->connective() == NOT) {
@@ -240,7 +240,7 @@ private:
     Formula* f = formula(gl);
 
     if (f->connective() == LITERAL && f->literal()->shared()) {
-      Literal* l = f->literal();
+      auto l = f->literal();
       if (l->shared() && !_literalsCache.insert(l, sign(gl))) {
         if (sign(gl) != _literalsCache.get(l)) {
           gc->valid = false;
@@ -368,7 +368,7 @@ private:
         negateOccurrenceSign = true;
       }
       if (f->connective() == LITERAL) {
-        Literal* l = f->literal();
+        auto l = f->literal();
         if (l->shared() && ((SIGN)l->polarity() != POSITIVE)) {
           f = new AtomicFormula(Literal::complementaryLiteral(l));
           negateOccurrenceSign = !negateOccurrenceSign;
@@ -573,7 +573,7 @@ private:
   // sort with the Skolemizations of type variables.
   TermList getInstantiatedVarSort(unsigned var) const;
 
-  Term* createSkolemTerm(unsigned var, VarSet* free);
+  const Term* createSkolemTerm(unsigned var, VarSet* free);
 
   bool _forInduction;
 
@@ -595,7 +595,7 @@ private:
 
   void skolemise(QuantifiedFormula* g, BindingList* &bindings, BindingList*& foolBindings);
 
-  Literal* createNamingLiteral(Formula* g, VList* free);
+  const Literal* createNamingLiteral(Formula* g, VList* free);
   void nameSubformula(Formula* g, Occurrences &occurrences);
 
   void enqueue(Formula* formula, Occurrences occurrences = Occurrences()) {
@@ -634,16 +634,16 @@ private:
   void process(QuantifiedFormula* g, Occurrences &occurrences);
 
   void processBoolterm(TermList ts, Occurrences &occurrences);
-  void process(Literal* l, Occurrences &occurrences);
+  void process(const Literal* l, Occurrences &occurrences);
   void processConstant(bool constant, Occurrences &occurrences);
   void processBoolVar(SIGN sign, unsigned var, Occurrences &occurrences);
   void processITE(Formula* condition, Formula* thenBranch, Formula* elseBranch, Occurrences &occurrences);
-  void processMatch(Term::SpecialTermData* sd, Term* term, Occurrences &occurrences);
-  void processLet(Term* term, Occurrences &occurrences);
-  TermList eliminateLet(Term* term);
+  void processMatch(const Term::SpecialTermData* sd, const Term* term, Occurrences &occurrences);
+  void processLet(const Term* term, Occurrences &occurrences);
+  TermList eliminateLet(const Term* term);
 
-  TermList nameLetBinding(Term* lhs, TermList rhs, TermList body, VSList* boundVars);
-  TermList inlineLetBinding(Term* lhs, TermList rhs, TermList body);
+  TermList nameLetBinding(const Term* lhs, TermList rhs, TermList body, VSList* boundVars);
+  TermList inlineLetBinding(const Term* lhs, TermList rhs, TermList body);
 
   TermList findITEs(TermList ts, Stack<unsigned> &variables, Stack<Formula*> &conditions,
                     Stack<TermList> &thenBranches, Stack<TermList> &elseBranches,

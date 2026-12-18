@@ -38,7 +38,7 @@ public:
     return res;
   }
   static FormulaList* flatten (FormulaList*,Connective con);
-  static Literal* flatten (Literal*);
+  static const Literal* flatten (const Literal*);
   static TermList flatten (TermList);
 
   static Formula* getFlattennedNegation(Formula* f);

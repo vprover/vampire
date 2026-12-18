@@ -27,12 +27,12 @@ public:
   TermList reduce(TermList head, TermList arg);
   TermList transformSubterm(TermList t) override;
 
-  void onTermEntry(Term* t) override {
+  void onTermEntry(const Term* t) override {
     if (t->isLambdaTerm())
       _replace++;
   }
 
-  void onTermExit(Term* t) override {
+  void onTermExit(const Term* t) override {
     if (t->isLambdaTerm())
       _replace--;
   }

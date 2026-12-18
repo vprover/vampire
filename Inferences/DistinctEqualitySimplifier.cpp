@@ -34,7 +34,7 @@ Clause* DistinctEqualitySimplifier::simplify(Clause* cl)
   lits.reset();
   unsigned clen = cl->length();
   for(unsigned i=0; i<clen; i++) {
-    Literal* lit = (*cl)[i];
+    auto lit = (*cl)[i];
     unsigned grp;
     if(!lit->isEquality() || !mustBeDistinct(*lit->nthArgument(0),*lit->nthArgument(1), grp)) {
       lits.push(lit);
@@ -103,7 +103,7 @@ bool DistinctEqualitySimplifier::canSimplify(Clause* cl)
 {
   unsigned clen = cl->length();
   for(unsigned i=0; i<clen; i++) {
-    Literal* lit = (*cl)[i];
+    auto lit = (*cl)[i];
     if(lit->isEquality() && mustBeDistinct(*lit->nthArgument(0),*lit->nthArgument(1))) {
       return true;
     }

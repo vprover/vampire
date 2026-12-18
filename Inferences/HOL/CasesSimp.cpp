@@ -29,7 +29,7 @@ namespace Inferences {
 
 using namespace std;
 
-Clause* performCaseSimp(Clause* premise, Literal* lit, TermList t, bool replaceWithTroo)
+Clause* performCaseSimp(Clause* premise, const Literal* lit, TermList t, bool replaceWithTroo)
 {
   ASS(t.isTerm());
 
@@ -39,7 +39,7 @@ Clause* performCaseSimp(Clause* premise, Literal* lit, TermList t, bool replaceW
   auto newLit = Literal::createEquality(true, t,
     replaceWithTroo ? fols : troo, AtomicSort::boolSort());
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   // Copy the literals from the premise except for `lit`,
   // that has the occurrence of `t` replaced with troo or fols
@@ -59,16 +59,16 @@ Option<ClauseIterator> CasesSimp::simplifyMany(Clause* premise)
   // TODO if this is a simplification, we shouldn't perform it on all subterms, just on the first we find.
   auto it = iterTraits(premise->iterLits())
     // TODO aren't all literals equalities in the HOL setting?
-    .filter([](Literal* lit){ return lit->isEquality(); })
-    .flatMap([](Literal* lit) {
+    .filter([](const Literal* lit){ return lit->isEquality(); })
+    .flatMap([](const Literal* lit) {
       return pvi(pushPairIntoRightIterator(lit, getUniquePersistentIterator<TermListHash, TermListHash2>(BooleanSubtermIterator(lit))));
     })
     // filter out top-level terms
-    .filter([](pair<Literal*, TermList> arg) {
+    .filter([](pair<const Literal*, TermList> arg) {
       auto [lhs, rhs] = arg.first->eqArgs();
       return lhs != arg.second && rhs != arg.second;
     })
-    .flatMap([premise](pair<Literal*, TermList> arg) {
+    .flatMap([premise](pair<const Literal*, TermList> arg) {
       return pvi(iterItems(
         performCaseSimp(premise, arg.first, arg.second, true),
         performCaseSimp(premise, arg.first, arg.second, false)

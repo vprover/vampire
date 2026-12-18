@@ -515,8 +515,8 @@ public:
   static bool isConversionOperation(Interpretation i);
   static bool isLinearOperation(Interpretation i);
   static bool isNonLinearOperation(Interpretation i);
-  bool isPartiallyInterpretedFunction(Term* t);
-  bool partiallyDefinedFunctionUndefinedForArgs(Term* t);
+  bool isPartiallyInterpretedFunction(const Term* t);
+  bool partiallyDefinedFunctionUndefinedForArgs(const Term* t);
 
   static bool isPolymorphic(Interpretation i);
 
@@ -528,11 +528,11 @@ public:
   /** Returns true if the argument is an interpreted constant
    */
   bool isInterpretedConstant(unsigned func);
-  bool isInterpretedConstant(Term* t);
+  bool isInterpretedConstant(const Term* t);
   bool isInterpretedConstant(TermList t);
   /** Returns true if the argument is an interpreted number
    */
-  bool isInterpretedNumber(Term* t);
+  bool isInterpretedNumber(const Term* t);
   bool isInterpretedNumber(TermList t);
 
   /** Returns false if pred is equality.  Returns true if the argument is any
@@ -540,25 +540,25 @@ public:
    */
   bool isInterpretedPredicate(unsigned pred);
     
-  bool isInterpretedEquality(Literal* lit);
-  bool isInterpretedPredicate(Literal* lit, Interpretation itp);
+  bool isInterpretedEquality(const Literal* lit);
+  bool isInterpretedPredicate(const Literal* lit, Interpretation itp);
   bool isInterpretedPredicate(unsigned pred, Interpretation itp);
-  bool isInterpretedPredicate(Literal* lit);
+  bool isInterpretedPredicate(const Literal* lit);
 
   bool isInterpretedFunction(unsigned func);
-  bool isInterpretedFunction(Term* t);
+  bool isInterpretedFunction(const Term* t);
   bool isInterpretedFunction(TermList t);
   bool isInterpretedFunction(unsigned func, Interpretation itp);
-  bool isInterpretedFunction(Term* t, Interpretation itp);
+  bool isInterpretedFunction(const Term* t, Interpretation itp);
   bool isInterpretedFunction(TermList t, Interpretation itp);
 
   bool isZero(TermList t);
 
   Interpretation interpretFunction(unsigned func);
-  Interpretation interpretFunction(Term* t);
+  Interpretation interpretFunction(const Term* t);
   Interpretation interpretFunction(TermList t);
   Interpretation interpretPredicate(unsigned pred);
-  Interpretation interpretPredicate(Literal* t);
+  Interpretation interpretPredicate(const Literal* t);
 
 public:
 
@@ -602,16 +602,16 @@ public:
   bool tryInterpretConstant(const Term* t, RealConstantType& res);
   bool tryInterpretConstant(unsigned functor, RealConstantType& res);
 
-  Term* representConstant(const IntegerConstantType& num);
-  Term* representConstant(const RationalConstantType& num);
-  Term* representConstant(const RealConstantType& num);
+  const Term* representConstant(const IntegerConstantType& num);
+  const Term* representConstant(const RationalConstantType& num);
+  const Term* representConstant(const RealConstantType& num);
 
 private:
   Theory() = default;
   static OperatorType* getConversionOperationType(Interpretation i);
 
 public:
-  static bool isTupleConstructor(Term* t);
+  static bool isTupleConstructor(const Term* t);
   static unsigned getTupleConstructor(unsigned arity);
   static unsigned getTupleProjectionFunctor(unsigned arity, unsigned proj);
   static bool findTupleProjection(unsigned projFunctor, bool isPredicate, unsigned &proj);
