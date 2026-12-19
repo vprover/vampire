@@ -18,7 +18,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Indexing/LiteralSubstitutionTree.hpp"
 
 #include "Kernel/Term.hpp"
@@ -93,7 +93,7 @@ private:
 
   unsigned computeHash(const Literal* const * lits, unsigned length);
 
-  DHMap<unsigned, ClauseList*, FnvHash, IdentityHash> _entries;
+  Map<unsigned, ClauseList*, FnvHash> _entries;
 };
 
 };

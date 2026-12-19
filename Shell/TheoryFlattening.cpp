@@ -116,7 +116,7 @@ Clause* TheoryFlattening::apply(Clause*& cl,LiteralStack& target)
     else{ result.push(lit); }
   }
   
-  DHMap<const Term*,unsigned, FnvHash, PtrIdentityHash> abstracted;
+  Map<const Term*,unsigned, FnvHash> abstracted;
 
   // process lits
   while(!lits.isEmpty()){
@@ -158,7 +158,7 @@ Clause* TheoryFlattening::apply(Clause*& cl,LiteralStack& target)
  * @author Giles
  */
 const Literal* TheoryFlattening::replaceTopTerms(const Literal* lit, LiteralStack& newLits,unsigned& maxVar,
-                                                 DHMap<const Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted)
+                                                 Map<const Term*,unsigned, FnvHash>& abstracted)
 {
   //cout << "replaceTopTerms " << lit->toString() << endl;
 
@@ -245,7 +245,7 @@ const Literal* TheoryFlattening::replaceTopTerms(const Literal* lit, LiteralStac
  */
 const Term* TheoryFlattening::replaceTopTermsInTerm(const Term* term, LiteralStack& newLits,
                                                     unsigned& maxVar,bool interpreted,
-                                                    DHMap<const Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted)
+                                                    Map<const Term*,unsigned, FnvHash>& abstracted)
 {
   //cout << "replaceTopTermsInTerm " << term->toString() << endl;
 

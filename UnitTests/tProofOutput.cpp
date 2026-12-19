@@ -389,7 +389,7 @@ TEST_FUN(typed_quantifiers_share_type_variable_order_across_languages)
 TEST_FUN(thf_quantifiers_parenthesize_arrow_sorts)
 {
   // Bind X0 of function type $i > $i; the THF binding must print X0 : ($i > $i).
-  DHMap<unsigned, TermList, FnvHash, IdentityHash> sorts;
+  Map<unsigned, TermList, FnvHash> sorts;
   sorts.insert(0, AtomicSort::arrowSort(AtomicSort::defaultSort(), AtomicSort::defaultSort()));
   std::ostringstream out;
   out << QuantifiedVariables(pvi(range(0u, 1u)), sorts, Language::THF);

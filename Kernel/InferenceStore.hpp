@@ -21,8 +21,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
-#include "Lib/DHMultiset.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Stack.hpp"
 
 #include "Kernel/Inference.hpp"
@@ -87,19 +86,17 @@ private:
 
   AbstractProofPrinter* createProofPrinter(std::ostream& out);
 
-  DHMultiset<unsigned, FnvHash, IdentityHash> _nextClIds;
-
-  DHMap<unsigned, const Literal*, FnvHash, IdentityHash> _splittingNameLiterals;
+  Map<unsigned, const Literal*, FnvHash> _splittingNameLiterals;
 
   typedef Stack<const Signature::Symbol*> SymbolStack;
   // unit id -> stack of introduced symbols (in order of introduction)
-  DHMap<unsigned,SymbolStack, FnvHash, IdentityHash> _introducedSymbols;
+  Map<unsigned,SymbolStack, FnvHash> _introducedSymbols;
   // symbol id -> existential variable name (number) that was replaced by the symbol
-  DHMap<const Signature::Symbol*, unsigned, FnvHash, PtrIdentityHash> _introducedSymbolReplacedVars;
+  Map<const Signature::Symbol*, unsigned, FnvHash> _introducedSymbolReplacedVars;
   // symbol id -> the term that is introduced when introducing the skolem symbol
-  DHMap<const Signature::Symbol*, const Term*, FnvHash, PtrIdentityHash> _introducedSkolemSymTerms;
+  Map<const Signature::Symbol*, const Term*, FnvHash> _introducedSkolemSymTerms;
 
-  DHMap<unsigned,std::string, FnvHash, IdentityHash> _introducedSplitNames;
+  Map<unsigned,std::string, FnvHash> _introducedSplitNames;
 };
 
 };

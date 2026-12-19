@@ -61,7 +61,7 @@ Option<ClauseIterator> CasesSimp::simplifyMany(Clause* premise)
     // TODO aren't all literals equalities in the HOL setting?
     .filter([](const Literal* lit){ return lit->isEquality(); })
     .flatMap([](const Literal* lit) {
-      return pvi(pushPairIntoRightIterator(lit, getUniquePersistentIterator<TermListHash, TermListHash2>(BooleanSubtermIterator(lit))));
+      return pvi(pushPairIntoRightIterator(lit, getUniquePersistentIterator<TermListHash>(BooleanSubtermIterator(lit))));
     })
     // filter out top-level terms
     .filter([](pair<const Literal*, TermList> arg) {

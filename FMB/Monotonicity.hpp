@@ -20,7 +20,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/ScopedPtr.hpp"
 
 #include "Kernel/Term.hpp"
@@ -49,9 +49,9 @@ public:
   DArray<signed char>* check();
 
   static void addSortPredicates(bool withMon, ClauseList*& clauses, const DArray<bool>& del_f,
-    DHMap<unsigned,DArray<signed char>*, FnvHash, IdentityHash>& monotonic_vampire_sorts, Stack<unsigned>& sort_predicates);
+    Map<unsigned,DArray<signed char>*, FnvHash>& monotonic_vampire_sorts, Stack<unsigned>& sort_predicates);
   static void addSortFunctions(bool withMon, ClauseList*& clauses,
-    DHMap<unsigned,DArray<signed char>*, FnvHash, IdentityHash>& monotonic_vampire_sorts, Stack<unsigned>& sort_functions);
+    Map<unsigned,DArray<signed char>*, FnvHash>& monotonic_vampire_sorts, Stack<unsigned>& sort_functions);
 
 private:
   void monotone(Clause* c, const Literal* l);
@@ -69,8 +69,8 @@ private:
   // the constructor computes the result
   bool _result;
 
-  DHMap<unsigned,SATLiteral, FnvHash, IdentityHash> _pF;
-  DHMap<unsigned,SATLiteral, FnvHash, IdentityHash> _pT;
+  Map<unsigned,SATLiteral, FnvHash> _pF;
+  Map<unsigned,SATLiteral, FnvHash> _pT;
 
   ScopedPtr<SATSolver> _solver;
 };

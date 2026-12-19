@@ -30,7 +30,7 @@ namespace Shell
 template<class T>
 bool checkVars(const TermStack& ts, T s)
 {
-  DHSet<TermList, TermListHash, TermListHash2> vars;
+  Set<TermList, TermListHash> vars;
   for (const auto& t : ts) {
     VariableIterator vit(t);
     while (vit.hasNext()) {
@@ -192,7 +192,7 @@ private:
   template<class Applicator>
   TermStack getInstances(Applicator applicator) const
   {
-    DHMap<unsigned,TermList, FnvHash, IdentityHash>::Iterator vit(_varSorts);
+    auto vit = _varSorts.iter();
     TermStack res;
     while (vit.hasNext()) {
       auto v = vit.nextKey();
@@ -201,7 +201,7 @@ private:
     return res;
   }
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varSorts;
+  Map<unsigned,TermList, FnvHash> _varSorts;
 
   PartialRedundancyEntry* createEntry(const TermStack& ts, Splitter* splitter, OrderingConstraints&& ordCons, LiteralSet&& lits, SplitSet* splits) const
   {
@@ -230,7 +230,7 @@ private:
     });
 #endif
 
-    e->lits.insertFromIterator(lits.iter().map([&r](const Literal* lit) {
+    e->lits.loadFromIterator(lits.iter().map([&r](const Literal* lit) {
       return r.apply(lit);
     }));
 
@@ -348,7 +348,7 @@ void PartialRedundancyHandler::destroyClauseData(Clause* cl)
 PartialRedundancyHandler::ConstraintIndex** PartialRedundancyHandler::getDataPtr(Clause* cl, bool doAllocate)
 {
   if (!doAllocate) {
-    return clauseData.findPtr(cl->number());
+    return clauseData.getPtr(cl->number());
   }
   ConstraintIndex** ptr;
   clauseData.getValuePtr(cl->number(), ptr, nullptr);
@@ -358,7 +358,7 @@ PartialRedundancyHandler::ConstraintIndex** PartialRedundancyHandler::getDataPtr
   return ptr;
 }
 
-DHMap<unsigned,typename PartialRedundancyHandler::ConstraintIndex*, FnvHash, IdentityHash> PartialRedundancyHandler::clauseData;
+Map<unsigned,typename PartialRedundancyHandler::ConstraintIndex*, FnvHash> PartialRedundancyHandler::clauseData;
 
 // PartialRedundancyHandlerImpl
 
@@ -563,7 +563,7 @@ LiteralSet PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::getRemain
 {
   LiteralSet res;
   if constexpr (litC) {
-    res.insertFromIterator(cl->iterLits().filter([lit](const Literal* other) {
+    res.loadFromIterator(cl->iterLits().filter([lit](const Literal* other) {
       return other != lit && lit->containsAllVariablesOf(other);
     }).map([subs,result](const Literal* other) {
       return subs->applyTo(other, result);

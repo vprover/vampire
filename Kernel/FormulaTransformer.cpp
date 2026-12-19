@@ -12,7 +12,7 @@
  * Implements class FormulaTransformer.
  */
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/ScopedLet.hpp"
 
 #include "Clause.hpp"
@@ -22,7 +22,6 @@
 #include "SortHelper.hpp"
 #include "TermTransformer.hpp"
 #include "Lib/DArray.hpp"
-#include "Lib/DHMap.hpp"
 
 #include "FormulaTransformer.hpp"
 

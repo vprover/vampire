@@ -1958,7 +1958,7 @@ Options::Options ()
       {.short_name = "nwc",
        .description = "coefficient that will multiply the weight of non-goal clauses (see nongoal_weight_affinity_threshold for what counts as goal)",
        .tag = OptionTag::SATURATION}) // default 10.0 is hard-wired to the constructor
-  , _nonGoalWeightAffinityThreshold("nongoal_weight_affinity_threshold",this,GoalAffinityThreshold::CONJECTURE,{"axiom","assumption","conjecture"},
+  , _nonGoalWeightAffinityThreshold("nongoal_weight_affinity_threshold",this,GoalAffinityThreshold::ASSUMPTION,{"axiom","assumption","conjecture"},
       {.short_name = "nwat",
        .description = "The goal affinity threshold by which nongoal_weight_coefficient decides what counts as goal."
     " Every clause has a goal affinity, one of distant axiom < axiom < assumption < conjecture:"
@@ -1969,7 +1969,6 @@ Options::Options ()
     " So 'conjecture' makes only the (negated) conjecture and its descendants goal, 'assumption' adds"
     " what derives from hypotheses, and 'axiom' leaves only distant axioms (those read from TPTP include files)"
     " and their descendants on the non-goal side.",
-    // NOTE that "assumption" is stronger on TPTP than "conjecture" and thus is a candidate for a new default
        .tag = OptionTag::SATURATION})
   , _selection("selection",this,10,
       {.short_name = "s",
@@ -3213,7 +3212,7 @@ bool Options::TimeLimitOptionValue::setValue(const std::string& value)
  * An optname starting with $ is not meant to be a real option, but a fake one.
  * Fakes get stored in the map fakes and can be referenced later, during the sampling process.
  */
-void Options::strategySamplingAssign(std::string optname, std::string value, DHMap<std::string,std::string, FnvHash, LengthHash>& fakes)
+void Options::strategySamplingAssign(std::string optname, std::string value, Map<std::string,std::string, FnvHash>& fakes)
 {
   // dollar sign signifies fake options
   if (optname[0] == '$') {
@@ -3239,10 +3238,10 @@ void Options::strategySamplingAssign(std::string optname, std::string value, DHM
  * An optname starting with $ is not meant to be a real option, but a fake one.
  * Fakes get read from the given map fakes.
  */
-std::string Options::strategySamplingLookup(std::string optname, DHMap<std::string,std::string, FnvHash, LengthHash>& fakes)
+std::string Options::strategySamplingLookup(std::string optname, Map<std::string,std::string, FnvHash>& fakes)
 {
   if (optname[0] == '$' || optname[0] == '@') {
-    std::string* foundVal = fakes.findPtr(optname);
+    std::string* foundVal = fakes.getPtr(optname);
     if (!foundVal) {
       USER_ERROR("Sampling file processing error -- unassigned fake option: " + optname);
     }
@@ -3258,7 +3257,7 @@ std::string Options::strategySamplingLookup(std::string optname, DHMap<std::stri
   return "";
 }
 
-void Options::sampleStrategy(const std::string& strategySamplerFilename, DHMap<std::string,std::string, FnvHash, LengthHash> fakes)
+void Options::sampleStrategy(const std::string& strategySamplerFilename, Map<std::string,std::string, FnvHash> fakes)
 {
   std::ifstream input(strategySamplerFilename.c_str());
 

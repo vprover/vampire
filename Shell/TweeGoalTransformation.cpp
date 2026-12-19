@@ -62,7 +62,7 @@ class Definizator : public BottomUpTermTransformer {
     UnitList* premises;
 
     // for each relevant term, cache the introduced symbol and the corresponding definition
-    DHMap<const Term*,std::pair<unsigned,Clause*>, FnvHash, PtrIdentityHash> _cache;
+    Map<const Term*,std::pair<unsigned,Clause*>, FnvHash> _cache;
 
     Definizator(bool groundOnly) : newUnits(UnitList::empty()), _groundOnly(groundOnly) {}
   private:
@@ -77,7 +77,7 @@ class Definizator : public BottomUpTermTransformer {
     // a helper function to collect terms variables and their sorts
     // all stored in the above private fields to be looked up by transformSubterm
     void scanVars(const Term* t) {
-      static DHSet<unsigned, FnvHash, IdentityHash> varSeen;
+      static Set<unsigned, FnvHash> varSeen;
       varSeen.reset();
       _typeArity = 0;
       _typeVars.reset();

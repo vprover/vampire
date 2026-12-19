@@ -49,39 +49,29 @@ TEST_FUN(scalarHashVectors)
   ASS_EQ(FnvHash::hash(word), 0x22c4a474u);
   ASS_EQ(IdentityHash::hash(word), 0x89abcdefu);
   ASS_EQ(IdentityHash::hash(-7), 0xfffffff9u);
-  ASS_EQ(LengthHash::hash(std::string("hello")), 5u);
-  ASS_EQ(PtrIdentityHash::hash(static_cast<int*>(nullptr)), 0u);
   ASS_EQ(UnitHash::hash(nullptr), FnvHash::hash(0u));
-  ASS_EQ(UnitNumberHash::hash(nullptr), 0u);
 }
 
-// The primary (FnvHash) vectors hash byte-sized integers, so they hold on
-// little-endian machines; the secondary vectors do not depend on byte order.
+// The byte-sized FnvHash vectors below assume little-endian byte order.
 TEST_FUN(compositeHashVectors)
 {
   auto pr = std::make_pair(uint8_t(3), std::string("hello"));
   using PrimaryPairHash = PairHash<FnvHash, FnvHash>;
-  using SecondaryPairHash = PairHash<IdentityHash, LengthHash>;
   if constexpr (littleEndian) {
     ASS_EQ(PrimaryPairHash::hash(pr), 0xf1abd872u);
   }
-  ASS_EQ(SecondaryPairHash::hash(pr), 0x9e377a7du);
 
   auto tp = std::make_tuple(uint8_t(3), uint8_t(7), std::string("hello"));
   using PrimaryTupleHash = TupleHash<FnvHash, FnvHash, FnvHash>;
-  using SecondaryTupleHash = TupleHash<IdentityHash, IdentityHash, LengthHash>;
   if constexpr (littleEndian) {
     ASS_EQ(PrimaryTupleHash::hash(tp), 0x8b43c324u);
   }
-  ASS_EQ(SecondaryTupleHash::hash(tp), 0x3c6ef5f2u);
 
   auto four = std::make_tuple(uint8_t(3), uint8_t(7), uint8_t(11), std::string("hello"));
   using PrimaryFourHash = TupleHash<FnvHash, FnvHash, FnvHash, FnvHash>;
-  using SecondaryFourHash = TupleHash<IdentityHash, IdentityHash, IdentityHash, LengthHash>;
   if constexpr (littleEndian) {
     ASS_EQ(PrimaryFourHash::hash(four), 0x6cb995d2u);
   }
-  ASS_EQ(SecondaryFourHash::hash(four), 0xdaa67278u);
   ASS_EQ(TupleHash<>::hash(std::make_tuple()), 0x9e3779bau);
   if constexpr (littleEndian) {
     ASS_EQ(TupleHash<FnvHash>::hash(std::make_tuple(uint8_t(3))), 0xe7b937edu);
@@ -92,11 +82,9 @@ TEST_FUN(compositeHashVectors)
   outer.top().push(3);
   auto nested = std::make_pair(outer, std::make_pair(uint8_t(7), uint8_t(11)));
   using PrimaryNestedHash = PairHash<StackHash<StackHash<FnvHash>>, PairHash<FnvHash, FnvHash>>;
-  using SecondaryNestedHash = PairHash<LengthHash, PairHash<IdentityHash, IdentityHash>>;
   if constexpr (littleEndian) {
     ASS_EQ(PrimaryNestedHash::hash(nested), 0xd80c3a75u);
   }
-  ASS_EQ(SecondaryNestedHash::hash(nested), 0x3c6ef57au);
   if constexpr (littleEndian) {
     ASS_EQ(StackHash<FnvHash>::hash(outer.top()), 0x6c43d792u);
     ASS_EQ(StackHash<FnvHash>::hash(outer.top(), 17), 0x85f0b5fbu);
@@ -107,15 +95,12 @@ TEST_FUN(coproductHashUsesAlternativeIndex)
 {
   using Value = Coproduct<uint8_t, std::string>;
   using Primary = CoproductHash<FnvHash, FnvHash>;
-  using Secondary = CoproductHash<IdentityHash, LengthHash>;
   Value first(uint8_t(3));
   Value second(std::string("hello"));
   if constexpr (littleEndian) {
     ASS_EQ(Primary::hash(first), 0x85f0b1a6u);
   }
   ASS_EQ(Primary::hash(second), 0xedd6a6a5u);
-  ASS_EQ(Secondary::hash(first), 0x9e3779bcu);
-  ASS_EQ(Secondary::hash(second), 0x9e3779ffu);
 
   // Repeated types may use different functors: dispatch must use the tag.
   using Repeated = Coproduct<uint8_t, uint8_t>;
@@ -157,23 +142,30 @@ TEST_FUN(numericAndPolynomialHashes)
   checkPolynomial(RealConstantType(RationalConstantType(7, 3)), 2);
 }
 
-TEST_FUN(uniqueIteratorsWithExplicitHashes)
+TEST_FUN(uniqueIterators)
 {
   Stack<unsigned> values;
   values.pushMany(3u, 1u, 3u, 2u, 1u);
   auto checkPersistent = [](auto iter) {
+    ALWAYS(iter.hasNext());
     ASS_EQ(iter.next(), 2u);
+    ALWAYS(iter.hasNext());
     ASS_EQ(iter.next(), 1u);
+    ALWAYS(iter.hasNext());
     ASS_EQ(iter.next(), 3u);
     ASS(!iter.hasNext());
   };
-  checkPersistent(getUniquePersistentIterator<FnvHash, IdentityHash>(values.iterFifo()));
+  checkPersistent(getUniquePersistentIterator<FnvHash>(values.iterFifo()));
   auto inner = values.iterFifo();
-  checkPersistent(getUniquePersistentIteratorFromPtr<FnvHash, IdentityHash>(&inner));
+  checkPersistent(getUniquePersistentIteratorFromPtr<FnvHash>(&inner));
 
-  auto unique = iterTraits(values.iterFifo()).unique<FnvHash>();
-  ASS_EQ(unique.next(), 3u);
-  ASS_EQ(unique.next(), 1u);
-  ASS_EQ(unique.next(), 2u);
-  ASS(!unique.hasNext());
+  auto checkUnique = [](auto iter) {
+    for (unsigned expected : {3u, 1u, 2u}) {
+      ALWAYS(iter.hasNext());
+      ASS_EQ(iter.next(), expected);
+    }
+    ASS(!iter.hasNext());
+  };
+  checkUnique(iterTraits(values.iterFifo()).unique<FnvHash>());
+  checkUnique(iterTraits(values.iterFifo()).unique());
 }

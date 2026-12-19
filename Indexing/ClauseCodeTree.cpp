@@ -883,7 +883,7 @@ bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
   }
 //  VERB_OUT("secOp:"<<(lms[1]->op-1)->instr()<<" "<<(lms[1]->op-1)->arg());
 
-  static DHMap<std::pair<MatchInfo*,MatchInfo*>, bool, PairHash<FnvHash,FnvHash>, PairHash<PtrIdentityHash,PtrIdentityHash>> cache;
+  static Map<std::pair<MatchInfo*,MatchInfo*>, bool, PairHash<FnvHash,FnvHash>> cache;
   cache.reset();
 
   static DArray<int> matchIndex;

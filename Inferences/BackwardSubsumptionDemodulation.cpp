@@ -11,7 +11,7 @@
 
 #include "Debug/RuntimeStatistics.hpp"
 
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Lib/ScopeGuard.hpp"
@@ -130,7 +130,7 @@ void BackwardSubsumptionDemodulation<higherOrder>::performWithQueryLit(Clause* s
 
 #if VDEBUG
   // make sure DuplicateLiteralRemovalISE has been run on this
-  DHSet<const Literal*, FnvHash, PtrIdentityHash> lits;
+  Set<const Literal*, FnvHash> lits;
   for (unsigned i = 0; i < sideCl->length(); ++i) {
     ALWAYS(lits.insert((*sideCl)[i]));
   }
@@ -426,7 +426,7 @@ bool BackwardSubsumptionDemodulation<higherOrder>::rewriteCandidate(Clause* side
 
 
 
-  static DHSet<TermList, TermListHash, TermListHash2> attempted;  // Terms we already attempted to demodulate
+  static Set<TermList, TermListHash> attempted;  // Terms we already attempted to demodulate
   attempted.reset();
 
   for (unsigned dli = 0; dli < mainCl->length(); ++dli) {

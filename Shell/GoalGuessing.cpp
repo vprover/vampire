@@ -75,7 +75,7 @@ void GoalGuessing::countPerUnitUsage(UnitList* units)
   while(uit.hasNext()) {
     collectFunctors(uit.next());
 
-    DHSet<unsigned, FnvHash, IdentityHash>::Iterator fit(_functorsInUnit);
+    Set<unsigned, FnvHash>::Iterator fit(_functorsInUnit);
     while(fit.hasNext()) {
       _perUnitUsageCount[fit.next()]++;
     }

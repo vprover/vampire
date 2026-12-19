@@ -457,7 +457,7 @@ bool TermList::containsAllVariablesOf(TermList t) const
 
 bool Term::containsAllVariablesOf(const Term* t) const
 {
-  static DHSet<TermList, TermListHash, TermListHash2> vars;
+  static Set<TermList, TermListHash> vars;
   vars.reset();
 
   static VariableIterator vit;

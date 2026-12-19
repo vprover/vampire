@@ -20,7 +20,7 @@
 #include "Forwards.hpp"
 
 #include "Lib/DArray.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/List.hpp"
 
@@ -114,11 +114,11 @@ private:
    * (which, in particular, has the variables for arguments
    * as they were in the conecture).
    */
-  DHMap<unsigned, std::pair<Unit*,const Literal*>, FnvHash, IdentityHash> _originUnitsAndInjectedLiterals;
+  Map<unsigned, std::pair<Unit*,const Literal*>, FnvHash> _originUnitsAndInjectedLiterals;
 
-  DHMap<unsigned, Clause*, FnvHash, IdentityHash> _resolverClauses;
+  Map<unsigned, Clause*, FnvHash> _resolverClauses;
 
-  DHMap<unsigned,std::pair<unsigned,Unit*>, FnvHash, IdentityHash> _skolemsOrigin;
+  Map<unsigned,std::pair<unsigned,Unit*>, FnvHash> _skolemsOrigin;
 };
 
 class PlainALManager : public AnswerLiteralManager
@@ -167,7 +167,7 @@ struct SkolemTracker { // used for tracking skolem terms in the structural induc
 class SynthesisALManager : public AnswerLiteralManager
 {
 private:
-  typedef DHMap<unsigned /*recFnId*/, DHMap<unsigned /*var*/, SkolemTracker, FnvHash, IdentityHash>, FnvHash, IdentityHash> RecursionMappings;
+  typedef Map<unsigned /*recFnId*/, Map<unsigned /*var*/, SkolemTracker, FnvHash>, FnvHash> RecursionMappings;
 public:
   bool tryGetAnswer(Clause* refutation, Stack<Clause*>& answer) override;
   void onNewClause(Clause* cl) override;
@@ -238,19 +238,19 @@ private:
       DArray<TermList> _cases;
       std::vector<const Term*>* _caseHeads;
       // Mappings of skolems to terms they should be replaced with then construcing the functions for each case.
-      DHMap<unsigned, DHMap<const Term*, TermList, FnvHash, PtrIdentityHash>, FnvHash, IdentityHash> _skolemToTermListForCase;
+      Map<unsigned, Map<const Term*, TermList, FnvHash>, FnvHash> _skolemToTermListForCase;
       // A union of replacements for all cases (for convenience).
-      DHMap<const Term*, TermList, FnvHash, PtrIdentityHash> _skolemToTermList;
+      Map<const Term*, TermList, FnvHash> _skolemToTermList;
     };
 
     void bindSkolemToTermList(const Term* t, TermList&& tl);
     TermList transformTermList(TermList tl, TermList sort);
     void addCondPair(unsigned fn, unsigned pred) { _condFnToPred.insert(fn, pred); }
-    void associateRecMappings(RecursionMappings* m, DHMap<unsigned, std::vector<const Term*>, FnvHash, IdentityHash>* f) { _recursionMappings = m; _functionHeads = f;}
+    void associateRecMappings(RecursionMappings* m, Map<unsigned, std::vector<const Term*>, FnvHash>* f) { _recursionMappings = m; _functionHeads = f;}
     unsigned numInputSkolems() { return _numInputSkolems; }
     void outputRecursiveFunctions();
 
-    DHMap<unsigned, std::vector<const Term*>, FnvHash, IdentityHash>* _functionHeads;
+    Map<unsigned, std::vector<const Term*>, FnvHash>* _functionHeads;
     const RecursionMappings* _recursionMappings;
 
    protected:
@@ -259,21 +259,21 @@ private:
    private:
     unsigned _numInputSkolems = 0;
     // Mapping of input skolems to input variables.
-    DHMap<const Term*, TermList, FnvHash, PtrIdentityHash> _skolemToTermList;
+    Map<const Term*, TermList, FnvHash> _skolemToTermList;
     // Map from functions to predicates they represent in answer literal conditions
-    DHMap<unsigned, unsigned, FnvHash, IdentityHash> _condFnToPred;
+    Map<unsigned, unsigned, FnvHash> _condFnToPred;
     // Recursive functions indexed by their function symbol number.
-    DHMap<unsigned, Function*, FnvHash, IdentityHash> _functions; 
+    Map<unsigned, Function*, FnvHash> _functions;
 
     // Term replacement based on a simple mapping with no additional logic.
     class SimpleSkolemReplacement : public TermTransformer {
      public:
-      SimpleSkolemReplacement(DHMap<const Term*, TermList, FnvHash, PtrIdentityHash>* m) : _skolemToTermList(m) {}
-      void setMap(DHMap<const Term*, TermList, FnvHash, PtrIdentityHash>* m) { _skolemToTermList = m; }
+      SimpleSkolemReplacement(Map<const Term*, TermList, FnvHash>* m) : _skolemToTermList(m) {}
+      void setMap(Map<const Term*, TermList, FnvHash>* m) { _skolemToTermList = m; }
      protected:
       TermList transformSubterm(TermList trm) override {
         if (trm.isTerm()) {
-          TermList* res = _skolemToTermList->findPtr(trm.term());
+          TermList* res = _skolemToTermList->getPtr(trm.term());
           if (res) {
             return *res;
           }
@@ -281,14 +281,14 @@ private:
         return trm;
       }
      private:
-      DHMap<const Term*, TermList, FnvHash, PtrIdentityHash>* _skolemToTermList;
+      Map<const Term*, TermList, FnvHash>* _skolemToTermList;
     };
 
   };
 
-  bool computableOrVarHelper(const Term* t, DHMap<unsigned, unsigned, FnvHash, IdentityHash>* recAncestors) const;
+  bool computableOrVarHelper(const Term* t, Map<unsigned, unsigned, FnvHash>* recAncestors) const;
 
-  void getNeededUnits(Clause* refutation, ClauseStack& premiseClauses, Stack<Unit*>& conjectures, DHSet<unsigned, FnvHash, IdentityHash>& allProofUnitNums);
+  void getNeededUnits(Clause* refutation, ClauseStack& premiseClauses, Stack<Unit*>& conjectures, Set<unsigned, FnvHash>& allProofUnitNums);
 
   Formula* getConditionFromClause(Clause* cl);
 
@@ -311,15 +311,15 @@ private:
   // All SkolemTrackers created during the proof search indexed first by the rec-function symbol number and then by the variable number.
   RecursionMappings _recursionMappings;
   // All SkolemTrackers created during the proof search indexed by the skolem function symbol number.
-  DHMap<unsigned, SkolemTracker*, FnvHash, IdentityHash> _skolemTrackers;
+  Map<unsigned, SkolemTracker*, FnvHash> _skolemTrackers;
   // Function heads corresponding to all rec-symbols created in Induction, indexed by the rec-function symbol number.
-  DHMap<unsigned, std::vector<const Term*>, FnvHash, IdentityHash> _functionHeads;
+  Map<unsigned, std::vector<const Term*>, FnvHash> _functionHeads;
 
   // Sets of <functor, isPredicate> pairs representing symbols that are:
   // 1. Marked as uncomputable in the input file
-  DHSet<std::pair<unsigned, bool>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> _annotatedUncomputable;
+  Set<std::pair<unsigned, bool>, PairHash<FnvHash,FnvHash>> _annotatedUncomputable;
   // 2. symbols introduced during proving, yet computable
-  DHSet<std::pair<unsigned, bool>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> _introducedComputable;
+  Set<std::pair<unsigned, bool>, PairHash<FnvHash,FnvHash>> _introducedComputable;
 };
 
 }

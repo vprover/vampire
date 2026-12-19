@@ -22,7 +22,7 @@
 #include "Kernel/Clause.hpp"
 
 #include "Lib/Environment.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Forwards.hpp"
 
@@ -163,7 +163,7 @@ namespace FMB {
     ClauseIterator _cit;
     Stack<Clause*> _processed;
 
-    DHMap<const Term*,const Term*, FnvHash, PtrIdentityHash> _introduced;
+    Map<const Term*,const Term*, FnvHash> _introduced;
   };
 
 } // namespace FMB

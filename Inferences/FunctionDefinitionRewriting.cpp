@@ -100,7 +100,7 @@ Kernel::ClauseIterator FunctionDefinitionRewriting::generateClauses(Clause *prem
   return pvi(premise->iterLits()
     .flatMap([](const Literal* lit) {
       NonVariableNonTypeIterator nvi(lit);
-      return pvi(pushPairIntoRightIterator(lit, getUniquePersistentIteratorFromPtr<FnvHash, PtrIdentityHash>(&nvi)));
+      return pvi(pushPairIntoRightIterator(lit, getUniquePersistentIteratorFromPtr<FnvHash>(&nvi)));
     })
     .flatMap([this](std::pair<const Literal*, const Term*> arg){
       return pvi(pushPairIntoRightIterator(arg,
@@ -122,7 +122,7 @@ FunctionDefinitionDemodulation::FunctionDefinitionDemodulation(SaturationAlgorit
 
 bool FunctionDefinitionDemodulation::perform(Clause* cl, Clause*& replacement, ClauseIterator& premises)
 {
-  static DHSet<const Term*, FnvHash, PtrIdentityHash> attempted;
+  static Set<const Term*, FnvHash> attempted;
   attempted.reset();
 
   unsigned cLen = cl->length();

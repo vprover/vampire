@@ -14,8 +14,8 @@
 
 #include <functional>
 
-#include "Lib/DHMap.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Map.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Lib/SharedSet.hpp"
@@ -363,11 +363,11 @@ std::ostream& InferenceStore::TPTPProofPrinter::printGeneralSplittingComponent(s
 std::ostream& InferenceStore::TPTPProofPrinter::printSplittingDefinition(
     std::ostream& out, Clause* component, const Literal* nameLiteral)
 {
-  DHMap<unsigned, TermList, FnvHash, IdentityHash> sorts;
+  Map<unsigned, TermList, FnvHash> sorts;
   SortHelper::collectVariableSorts(component, sorts);
 
   Stack<unsigned> nameVariables, componentVariables;
-  DHSet<unsigned, FnvHash, IdentityHash> seen;
+  Set<unsigned, FnvHash> seen;
   VariableIterator names(nameLiteral);
   while (names.hasNext()) {
     unsigned variable = names.next().var();

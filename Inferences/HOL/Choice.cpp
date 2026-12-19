@@ -24,7 +24,7 @@
 #include "Lib/Environment.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Lib/VirtualIterator.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 
 #include "Choice.hpp"
 
@@ -159,7 +159,7 @@ ClauseIterator Choice::generateClauses(Clause* premise)
 {
   return pvi(premise->getSelectedLiteralIterator()
     .flatMap([](const Literal* lit) {
-      return getUniquePersistentIterator<FnvHash, PtrIdentityHash>(NonVariableNonTypeIterator(lit));
+      return getUniquePersistentIterator<FnvHash>(NonVariableNonTypeIterator(lit));
     })
     .filter(IsChoiceTerm())
     .flatMap(ResultFn())

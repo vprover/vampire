@@ -126,7 +126,7 @@ void NewCNF::clausify(FormulaUnit* unit,Stack<Clause*>& output, Substitution* su
   _freeVars.reset();
 
   { // destroy the cached substitution entries
-    DHMap<BindingList*,Substitution*, FnvHash, PtrIdentityHash>::DelIterator dIt(_substitutionsByBindings);
+    Map<BindingList*,Substitution*, FnvHash>::DelIterator dIt(_substitutionsByBindings);
     while (dIt.hasNext()) {
       delete dIt.next();
       dIt.del();
@@ -547,7 +547,7 @@ void NewCNF::processBoolVar(SIGN sign, unsigned var, Occurrences &occurrences)
   // Cache binding list lookups: many occurrences share the same BindingList*,
   // so we scan each distinct list at most once for `var`.
   // A cached value of nullptr means "var not found in this list".
-  DHMap<BindingList*, const Term*, FnvHash, PtrIdentityHash> lookupCache;
+  Map<BindingList*, const Term*, FnvHash> lookupCache;
 
   while (occurrences.isNonEmpty()) {
     Occurrence occ = pop(occurrences);
@@ -557,7 +557,7 @@ void NewCNF::processBoolVar(SIGN sign, unsigned var, Occurrences &occurrences)
     // MS: can a non-fool binding ever map a bool var?
     const Term* skolem = nullptr;
     for (auto* lst : { occ.gc->bindings, occ.gc->foolBindings }) {
-      const Term** cached = lookupCache.findPtr(lst);
+      const Term** cached = lookupCache.getPtr(lst);
       if (cached) {
         skolem = *cached;
       } else {
@@ -766,13 +766,13 @@ void NewCNF::processLet(const Term* term, Occurrences &occurrences)
 TermList NewCNF::nameLetBinding(const Term* bindingLhs, TermList bindingRhs, TermList body, VSList* bindingBoundVars)
 {
   // Build a set of bound variable indices for fast membership checks
-  DHSet<unsigned, FnvHash, IdentityHash> boundVarSet;
+  Set<unsigned, FnvHash> boundVarSet;
   VSList::Iterator boundIt(bindingBoundVars);
   while (boundIt.hasNext()) {
     boundVarSet.insert(boundIt.next().first);
   }
 
-  DHSet<unsigned, FnvHash, IdentityHash> bindingFreeVars;
+  Set<unsigned, FnvHash> bindingFreeVars;
   for (const auto& var : iterTraits(FormulaVarIterator(bindingRhs))) {
     if (!boundVarSet.contains(var)) {
       bindingFreeVars.insert(var);
@@ -1122,7 +1122,7 @@ void NewCNF::process(QuantifiedFormula* g, Occurrences &occurrences)
 
   // empty the skolem caches
   _skolemsByBindings.reset();
-  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>::DelIterator dIt(_skolemsByFreeVars);
+  Map<VarSet*,BindingList*, FnvHash>::DelIterator dIt(_skolemsByFreeVars);
   while (dIt.hasNext()) {
     VarSet* vars;
     BindingList* bindings;
@@ -1132,7 +1132,7 @@ void NewCNF::process(QuantifiedFormula* g, Occurrences &occurrences)
   }
 
   _foolSkolemsByBindings.reset();
-  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>::DelIterator fdit(_foolSkolemsByFreeVars);
+  Map<VarSet*,BindingList*, FnvHash>::DelIterator fdit(_foolSkolemsByFreeVars);
   while (fdit.hasNext()) {
     VarSet* vars;
     BindingList* bindings;
@@ -1353,7 +1353,7 @@ void NewCNF::toClauses(SPGenClause gc, Stack<Clause*>& output)
   // the current variable pass through unchanged, keeping the same pointer,
   // so subsequent iterations get O(1) membership checks instead of
   // repeated formula traversals.
-  DHMap<List<GenLit>*, VarSet*, FnvHash, PtrIdentityHash> clauseFreeVarCache;
+  Map<List<GenLit>*, VarSet*, FnvHash> clauseFreeVarCache;
 
   unsigned iteCounter = 0;
   while (variables.isNonEmpty()) {

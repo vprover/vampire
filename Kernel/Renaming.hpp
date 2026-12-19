@@ -16,7 +16,7 @@
 #ifndef __Renaming__
 #define __Renaming__
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/VirtualIterator.hpp"
 #include "Kernel/TypedTermList.hpp"
 
@@ -106,7 +106,7 @@ private:
     Renaming* _parent;
   };
 
-  typedef DHMap<unsigned, unsigned, IdentityHash, FnvHash> VariableMap;
+  typedef Map<unsigned, unsigned, IdentityHash> VariableMap;
   VariableMap _data;
   unsigned _nextVar;
   bool _identity;

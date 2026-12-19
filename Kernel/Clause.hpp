@@ -53,7 +53,7 @@ private:
   void operator delete(void* ptr) = delete;
 
   template<class VarIt>
-  void collectVars2(DHSet<unsigned, FnvHash, IdentityHash>& acc);
+  void collectVars2(Set<unsigned, FnvHash>& acc);
 public:
   /** Storage kind */
   enum Store {
@@ -364,7 +364,7 @@ public:
   unsigned splitWeight() const;
   unsigned getNumeralWeight() const;
 
-  void collectVars(DHSet<unsigned, FnvHash, IdentityHash>& acc);
+  void collectVars(Set<unsigned, FnvHash>& acc);
 
 
   unsigned varCnt();
@@ -410,7 +410,7 @@ protected:
   size_t _auxTimestamp = 0;
 
   /** a map that translates Literal* to its index in the clause */
-  InverseLookup<const Literal, FnvHash, PtrIdentityHash>* _literalPositions = nullptr;
+  InverseLookup<const Literal, FnvHash>* _literalPositions = nullptr;
 
   static size_t _auxCurrTimestamp;
 #if VDEBUG
