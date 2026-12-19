@@ -182,6 +182,30 @@ public:
       return FSA6.alloc();
     if(size <= 8 * sizeof(void *))
       return FSA8.alloc();
+    if(size <= 10 * sizeof(void *))
+      return FSA10.alloc();
+    if(size <= 12 * sizeof(void *))
+      return FSA12.alloc();
+    if(size <= 16 * sizeof(void *))
+      return FSA16.alloc();
+    if(size <= 20 * sizeof(void *))
+      return FSA20.alloc();
+    if(size <= 24 * sizeof(void *))
+      return FSA24.alloc();
+    if(size <= 32 * sizeof(void *))
+      return FSA32.alloc();
+    if(size <= 40 * sizeof(void *))
+      return FSA40.alloc();
+    if(size <= 48 * sizeof(void *))
+      return FSA48.alloc();
+    if(size <= 64 * sizeof(void *))
+      return FSA64.alloc();
+    if(size <= 80 * sizeof(void *))
+      return FSA80.alloc();
+    if(size <= 96 * sizeof(void *))
+      return FSA96.alloc();
+    if(size <= 128 * sizeof(void *))
+      return FSA128.alloc();
 
     // fall back to the system allocator for larger allocations
     return ::operator new(size, (std::align_val_t)align);
@@ -207,6 +231,30 @@ public:
       return FSA6.free(pointer);
     if(size <= 8 * sizeof(void *))
       return FSA8.free(pointer);
+    if(size <= 10 * sizeof(void *))
+      return FSA10.free(pointer);
+    if(size <= 12 * sizeof(void *))
+      return FSA12.free(pointer);
+    if(size <= 16 * sizeof(void *))
+      return FSA16.free(pointer);
+    if(size <= 20 * sizeof(void *))
+      return FSA20.free(pointer);
+    if(size <= 24 * sizeof(void *))
+      return FSA24.free(pointer);
+    if(size <= 32 * sizeof(void *))
+      return FSA32.free(pointer);
+    if(size <= 40 * sizeof(void *))
+      return FSA40.free(pointer);
+    if(size <= 48 * sizeof(void *))
+      return FSA48.free(pointer);
+    if(size <= 64 * sizeof(void *))
+      return FSA64.free(pointer);
+    if(size <= 80 * sizeof(void *))
+      return FSA80.free(pointer);
+    if(size <= 96 * sizeof(void *))
+      return FSA96.free(pointer);
+    if(size <= 128 * sizeof(void *))
+      return FSA128.free(pointer);
 
     ::operator delete(pointer, (std::align_val_t)align);
   }
@@ -214,12 +262,26 @@ public:
 private:
   // sizes tuned somewhat based on real allocation data, but I don't claim they couldn't be better!
   // when tuning, bear in mind that the larger the gap between sizes, the more memory is wasted
+  // the classes above 64 bytes catch clauses, flat terms and hash tables, which are allocated
+  // and freed all the time; going beyond 1 KB made no difference
   FixedSizeAllocator<1 * sizeof(void *)> FSA1;
   FixedSizeAllocator<2 * sizeof(void *)> FSA2;
   FixedSizeAllocator<3 * sizeof(void *)> FSA3;
   FixedSizeAllocator<4 * sizeof(void *)> FSA4;
   FixedSizeAllocator<6 * sizeof(void *)> FSA6;
   FixedSizeAllocator<8 * sizeof(void *)> FSA8;
+  FixedSizeAllocator<10 * sizeof(void *)> FSA10;
+  FixedSizeAllocator<12 * sizeof(void *)> FSA12;
+  FixedSizeAllocator<16 * sizeof(void *)> FSA16;
+  FixedSizeAllocator<20 * sizeof(void *)> FSA20;
+  FixedSizeAllocator<24 * sizeof(void *)> FSA24;
+  FixedSizeAllocator<32 * sizeof(void *)> FSA32;
+  FixedSizeAllocator<40 * sizeof(void *)> FSA40;
+  FixedSizeAllocator<48 * sizeof(void *)> FSA48;
+  FixedSizeAllocator<64 * sizeof(void *)> FSA64;
+  FixedSizeAllocator<80 * sizeof(void *)> FSA80;
+  FixedSizeAllocator<96 * sizeof(void *)> FSA96;
+  FixedSizeAllocator<128 * sizeof(void *)> FSA128;
 };
 
 /*
