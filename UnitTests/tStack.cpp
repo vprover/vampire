@@ -9,6 +9,8 @@
  */
 
 #include "Lib/Stack.hpp"
+#include "Lib/Exception.hpp"
+#include "Lib/Recycled.hpp"
 
 #include "Test/UnitTesting.hpp"
 
@@ -64,4 +66,39 @@ TEST_FUN(stackDelIterator)
       ALWAYS(dit4.next()%2==1);
     }
   }
+}
+
+TEST_FUN(scratchKeepsOuterStacksAcrossGrowth)
+{
+  auto nest = [](auto& self, unsigned depth) -> void {
+    Scratch<Stack<unsigned>> stack;
+    ASS(stack->isEmpty());
+    stack->push(depth);
+    if (depth) {
+      self(self, depth - 1);
+    }
+    ASS_EQ(stack->size(), 1u);
+    ASS_EQ(stack->top(), depth);
+  };
+  nest(nest, 32);
+  nest(nest, 32);
+}
+
+TEST_FUN(scratchReusesSlotAfterFailedReset)
+{
+  struct Reset {
+    void operator()(unsigned& count) const {
+      if (count++ == 0) {
+        throw Exception("first reset failed");
+      }
+    }
+  };
+  using Slot = Scratch<unsigned, Reset>;
+  try {
+    Slot first;
+    ASSERTION_VIOLATION;
+  } catch (const Exception&) {
+  }
+  Slot second;
+  ASS_EQ(*second, 2u);
 }

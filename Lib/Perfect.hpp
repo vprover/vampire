@@ -13,12 +13,12 @@
 
 #include "Lib/Comparison.hpp"
 #include <functional>
+#include <memory>
 #include "Lib/Reflection.hpp"
 #include "Lib/Sort.hpp"
 
 namespace Lib {
 
-#define DEBUG(...) // DBG(__VA_ARGS__)
 struct PerfectPtrComparison ;
 struct PerfectIdComparison ;
 
@@ -38,28 +38,36 @@ struct PerfectIdComparison ;
 template<class T, class DfltComparison = PerfectIdComparison>
 class Perfect 
 {
-  using IdMap = Map<const T*, Perfect, DerefPtrHash<StlHash>, DerefPtrEqual>;
+  // Rehashing moves the owner, but handles keep pointing at the same object.
+  struct Stored {
+    unsigned id;
+    std::unique_ptr<const T> value;
+  };
+  using IdMap = Map<const T*, Stored, DerefPtrHash<StlHash>, DerefPtrEqual>;
 
   unsigned _id;
   const T* _ptr;
   static IdMap _ids;
-
-  Perfect(unsigned id, const T* ptr) : _id(id), _ptr(ptr) {}
 
 public:
   /** 
    * If an equal object to elem exists, a pointer to that object is returned.
    * Otherwise elem is moved to the heap, and a pointer to that heap location is returned.
    */
-  explicit Perfect(T elem) 
-    : Perfect(_ids.tryGet(&elem).toOwned()
-        .unwrapOrElse([&](){
-            auto entry = Perfect(_ids.size(),  new T(std::move(elem)));
-            _ids.insert(entry._ptr, entry);
-            DEBUG(*elemPtr, " -> ", T::className(),"#",entry._id);
-            return entry;
-          })) 
-    { }
+  explicit Perfect(T elem)
+  {
+    auto stored = _ids.getPtr(&elem);
+    if (!stored) {
+      auto value = std::make_unique<T>(std::move(elem));
+      // Moving T may itself have interned an equal value.
+      unsigned id = _ids.size();
+      stored = &_ids.getOrInit(value.get(), [&] {
+        return Stored{id, std::move(value)};
+      });
+    }
+    _id = stored->id;
+    _ptr = stored->value.get();
+  }
 
   /** copy constructor. Constant time. Defaulted so that Perfect is trivially copyable. */
   Perfect(Perfect const& t) = default;
@@ -168,5 +176,4 @@ template<class T, class Cmp> struct std::less<Lib::Perfect<T, Cmp>>
 };
 
 
-#undef DEBUG
 #endif // __UNIQUE_SHARED_HPP__

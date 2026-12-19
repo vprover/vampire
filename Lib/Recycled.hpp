@@ -226,17 +226,22 @@ bool Recycled<T, Reset, Keep>::memAlive = true;
 template<class T, class Reset = DefaultReset>
 class Scratch
 {
-  static inline Stack<T*> _all;
+  static inline Stack<std::unique_ptr<T>> _all;
   static inline unsigned _depth = 0;
   T* _self;
 public:
   Scratch()
   {
     if (_depth == _all.size()) {
-      _all.push(new T());
+      _all.push(std::make_unique<T>());
     }
-    _self = _all[_depth++];
-    Reset()(*_self);
+    _self = _all[_depth++].get();
+    try {
+      Reset()(*_self);
+    } catch (...) {
+      --_depth;
+      throw;
+    }
   }
   ~Scratch() { _depth--; }
   Scratch(Scratch const&) = delete;

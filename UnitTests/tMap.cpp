@@ -179,6 +179,23 @@ TEST_FUN(memoAndUniqueForwardEquality)
   ASS(!unique.hasNext());
 }
 
+TEST_FUN(perfectKeepsHandlesAcrossGrowth)
+{
+  using Handle = Perfect<std::string>;
+  static_assert(std::is_trivially_copyable_v<Handle>);
+  Handle first("first");
+  const auto* address = &*first;
+  const auto id = PerfectIdComparison::hash(first);
+  for (unsigned i = 0; i < 256; ++i) {
+    Handle value(std::to_string(i));
+    ASS_EQ(*value, std::to_string(i));
+  }
+  Handle again("first");
+  ASS_EQ(PerfectIdComparison::hash(again), id);
+  ASS(&*again == address);
+  ASS_EQ(*first, "first");
+}
+
 TEST_FUN(perfectSharesEqualValues)
 {
   Perfect<std::string> first(std::string("map-equality"));
