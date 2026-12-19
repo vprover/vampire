@@ -29,7 +29,7 @@ void DemodulationSubtermIndex<higherOrder>::handleClause(Clause* c, bool adding)
 {
   TIME_TRACE("backward demodulation index maintenance");
 
-  static DHSet<const Term*, FnvHash, PtrIdentityHash> inserted;
+  static Set<const Term*, FnvHash> inserted;
 
   unsigned cLen=c->length();
   for (unsigned i=0; i<cLen; i++) {

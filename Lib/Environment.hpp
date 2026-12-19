@@ -46,7 +46,7 @@ public:
 
   unsigned char maxSineLevel;
 
-  DHMap<unsigned, unsigned, FnvHash, IdentityHash>* predicateSineLevels;
+  Map<unsigned, unsigned, FnvHash>* predicateSineLevels;
 
   ProofExtra proofExtra;
 

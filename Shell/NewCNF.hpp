@@ -21,7 +21,7 @@
 #include "Lib/DArray.hpp"
 #include "Lib/Deque.hpp"
 #include "Lib/SmartPtr.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Kernel/Substitution.hpp"
 #include "Kernel/Formula.hpp" //TODO AYB remove, it is not required in master
 
@@ -216,8 +216,8 @@ private:
    * without it popping the first occurrence of a formula will invalidate the
    * entire generalised clause, and other occurrences will never be seen.
    */
-  DHMap<const Literal*, SIGN, FnvHash, PtrIdentityHash> _literalsCache;
-  DHMap<Formula*, SIGN, FnvHash, PtrIdentityHash> _formulasCache;
+  Map<const Literal*, SIGN, FnvHash> _literalsCache;
+  Map<Formula*, SIGN, FnvHash> _formulasCache;
   inline void pushLiteral(SPGenClause gc, GenLit gl) {
     if (formula(gl)->connective() == LITERAL) {
       /**
@@ -440,7 +440,7 @@ private:
       unsigned position = 0;
       while (igl.hasNext()) {
         GenLit gl = igl.next();
-        Occurrences* occurrences = _occurrences.findPtr(formula(gl));
+        Occurrences* occurrences = _occurrences.getPtr(formula(gl));
         if (occurrences) {
           occurrences->add(Occurrence(gc, position));
         }
@@ -547,7 +547,7 @@ private:
 
       if (f->connective() == LITERAL && f->literal()->shared()) continue;
 
-      Occurrences* fOccurrences = _occurrences.findPtr(f);
+      Occurrences* fOccurrences = _occurrences.getPtr(f);
       if (fOccurrences) {
         fOccurrences->decrement();
       } else if (f == popped && position != occ.position) {
@@ -558,10 +558,10 @@ private:
     return occ;
   }
 
-  DHMap<Formula*, Occurrences, FnvHash, PtrIdentityHash> _occurrences;
+  Map<Formula*, Occurrences, FnvHash> _occurrences;
 
   /** map var --> sort */
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varSorts;
+  Map<unsigned,TermList, FnvHash> _varSorts;
   bool _collectedVarSorts;
   unsigned _maxVar;
 
@@ -578,20 +578,20 @@ private:
   bool _forInduction;
 
   // caching of free variables for subformulas
-  DHMap<Formula*,VarSet*, FnvHash, PtrIdentityHash> _freeVars;
+  Map<Formula*,VarSet*, FnvHash> _freeVars;
   VarSet* freeVars(Formula* g);
 
   // two level caching scheme for quantifier bindings
   // reset after skolemizing a particular subformula
-  DHMap<BindingList*,BindingList*, FnvHash, PtrIdentityHash> _skolemsByBindings;
-  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>      _skolemsByFreeVars;
+  Map<BindingList*,BindingList*, FnvHash> _skolemsByBindings;
+  Map<VarSet*,BindingList*, FnvHash>      _skolemsByFreeVars;
 
-  DHMap<BindingList*,BindingList*, FnvHash, PtrIdentityHash> _foolSkolemsByBindings;
-  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>      _foolSkolemsByFreeVars;
+  Map<BindingList*,BindingList*, FnvHash> _foolSkolemsByBindings;
+  Map<VarSet*,BindingList*, FnvHash>      _foolSkolemsByFreeVars;
 
   // caching binding substitutions for the final phase of GenClause -> Clause transformation
   // this saves time, because bindings are potentially shared
-  DHMap<BindingList*,Substitution*, FnvHash, PtrIdentityHash> _substitutionsByBindings;
+  Map<BindingList*,Substitution*, FnvHash> _substitutionsByBindings;
 
   void skolemise(QuantifiedFormula* g, BindingList* &bindings, BindingList*& foolBindings);
 

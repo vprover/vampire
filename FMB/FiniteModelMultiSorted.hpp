@@ -18,7 +18,7 @@
 #ifndef __FiniteModelMultiSorted__
 #define __FiniteModelMultiSorted__
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Kernel/Unit.hpp"
 #include "Kernel/Term.hpp"
@@ -95,9 +95,9 @@ public:
   std::string toString();
 
 private:
-  unsigned evaluateTerm(TermList, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst);
-  bool evaluateLiteral(const Literal*, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst);
-  bool evaluateFormula(Formula*, DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst);
+  unsigned evaluateTerm(TermList, const Map<unsigned,unsigned, FnvHash>& subst);
+  bool evaluateLiteral(const Literal*, const Map<unsigned,unsigned, FnvHash>& subst);
+  bool evaluateFormula(Formula*, Map<unsigned,unsigned, FnvHash>& subst);
 
   // if term evaluation encounters a missing record, it assumes the corresponding symbol has been implicitly eliminated
   // (e.g., eliminated unused function definition f(X) = g(X,c) might have eliminated c, if it did not occur anywhere else)
@@ -119,8 +119,8 @@ private:
   bool evaluateOld(Formula* formula,unsigned depth=0);
 
   // the pairs of <constant number, sort>
-  DHMap<std::pair<unsigned,unsigned>,const Term*, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> _domainConstants;
-  DHMap<const Term*,std::pair<unsigned,unsigned>, FnvHash, PtrIdentityHash> _domainConstantsRev;
+  Map<std::pair<unsigned,unsigned>,const Term*, PairHash<FnvHash,FnvHash>> _domainConstants;
+  Map<const Term*,std::pair<unsigned,unsigned>, FnvHash> _domainConstantsRev;
 public:
 
 

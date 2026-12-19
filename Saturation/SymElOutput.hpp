@@ -17,7 +17,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 namespace Saturation {
 
@@ -61,7 +61,7 @@ private:
    * It is used so that we output symbol eliminating clauses
    * after they are simplified and shown to be non-redundant.
    */
-  DHMap<unsigned,Clause*, FnvHash, IdentityHash> _symElRewrites;
+  Map<unsigned,Clause*, FnvHash> _symElRewrites;
 
   /**
    * Contains record of colors that were aliminated in
@@ -69,7 +69,7 @@ private:
    *
    * Is reset in the call to the @b onAllProcessed method.
    */
-  DHMap<unsigned,Color, FnvHash, IdentityHash> _symElColors;
+  Map<unsigned,Color, FnvHash> _symElColors;
 
 
   SaturationAlgorithm* _sa;

@@ -88,7 +88,7 @@ public:
   QuantifiedVariables(const Unit* unit, Language targetLanguage);
   /** For proof components; the caller must supply unique variables. */
   QuantifiedVariables(VirtualIterator<unsigned> variables,
-      const DHMap<unsigned, TermList, FnvHash, IdentityHash>& sorts,
+      const Map<unsigned, TermList, FnvHash>& sorts,
       Language targetLanguage);
 
   bool isEmpty() const { return _variables.isEmpty(); }
@@ -102,7 +102,7 @@ private:
   };
 
   void collect(VirtualIterator<unsigned> variables,
-      const DHMap<unsigned, TermList, FnvHash, IdentityHash>& sorts,
+      const Map<unsigned, TermList, FnvHash>& sorts,
       Language targetLanguage);
 
   bool _typed;

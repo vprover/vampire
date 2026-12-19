@@ -14,6 +14,8 @@
 
 #include "OperatorType.hpp"
 
+#include <memory>
+
 #include "Term.hpp"
 #include "TermIterators.hpp"
 
@@ -39,7 +41,9 @@ OperatorType::OperatorKey* OperatorType::setupKeyUniformRange(unsigned arity, Te
 OperatorType::OperatorTypes& OperatorType::operatorTypes() {
   struct DeletingOperatorTypes : public OperatorType::OperatorTypes {
     ~DeletingOperatorTypes() {
-      deleteAll();
+      for (auto type : iter()) {
+        delete type;
+      }
     }
   };
 
@@ -56,22 +60,14 @@ OperatorType::OperatorTypes& OperatorType::operatorTypes() {
  */
 OperatorType* OperatorType::getTypeFromKey(OperatorKey* key, unsigned taArity)
 {
-  /*
-  cout << "getTypeFromKey(" << key->length() << "): ";
-  for (unsigned i = 0; i < key->length(); i++) {
-    cout << (((*key)[i] == PREDICATE_FLAG) ? "FFFF" : env.sorts->sortName((*key)[i])) << ",";
-  }
-  */
-
-  OperatorType* resultType = new OperatorType(key, taArity);
-
-  if (operatorTypes().find(resultType, resultType)) {
-    key->deallocate();
-
-    //cout << " Found " + resultType->toString() << endl;
-    
+  // The set owns the canonical type. A duplicate owns its own key and
+  // must release it along with the temporary type.
+  auto candidate = std::unique_ptr<OperatorType>(new OperatorType(key, taArity));
+  auto resultType = operatorTypes().findOrInsert(candidate.get());
+  if (resultType != candidate.get()) {
     return resultType;
   }
+  candidate.release();
 
   /**
    * This check is to make sure that @b taArity is properly set, leaving no variables in
@@ -87,10 +83,6 @@ OperatorType* OperatorType::getTypeFromKey(OperatorKey* key, unsigned taArity)
     }
   }
 #endif
-
-  operatorTypes().insert(resultType);
-
-  //cout << " Created new " + resultType->toString() << endl;
 
   return resultType;
 }

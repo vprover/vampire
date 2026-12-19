@@ -961,7 +961,7 @@ protected:
   static void output(std::ostream& out, Unit* unit)
   {
     using Sort = TermList;
-    DHMap<unsigned, Sort, FnvHash, IdentityHash> vars;
+    Map<unsigned, Sort, FnvHash> vars;
     SortHelper::collectVariableSorts(unit, vars);
     decltype(vars)::Iterator iter(vars);
     if (vars.size() != 0) {

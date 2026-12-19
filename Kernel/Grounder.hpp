@@ -17,7 +17,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 namespace Kernel {
 
@@ -60,7 +60,7 @@ private:
   SATLiteral groundNormalized(const Literal*);
 
   /** Map from positive literals to SAT variable numbers */
-  DHMap<const Literal*, unsigned, FnvHash, PtrIdentityHash> _asgn;
+  Map<const Literal*, unsigned, FnvHash> _asgn;
 
   /** Reference to a SATSolver instance for which the grounded clauses
    * are being prepared. Used to request new variables from the Solver.

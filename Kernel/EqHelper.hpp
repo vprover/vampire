@@ -54,7 +54,7 @@ public:
   }
 private:
 
-  template<class SubtermIterator, class Hash1, class Hash2>
+  template<class SubtermIterator, class Hash>
   static VirtualIterator<typename SubtermIterator::ElementType> getRewritableSubtermIterator(const Literal* lit, const Ordering& ord);
 };
 

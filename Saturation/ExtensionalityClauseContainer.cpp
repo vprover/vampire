@@ -62,7 +62,7 @@ const Literal* ExtensionalityClauseContainer::addIfExtensionality(Clause* c) {
     //   * Exactly one X=Y
     //   * No inequality of same sort as X=Y
     //   * No equality except X=Y (optional).
-    static DHSet<TermList, TermListHash, TermListHash2> negEqSorts;
+    static Set<TermList, TermListHash> negEqSorts;
     negEqSorts.reset();
   
     for (auto l : c->iterLits()) {
@@ -167,7 +167,7 @@ void ExtensionalityClauseContainer::print (std::ostream& out) {
   ClausesBySort::Iterator cbs(_clausesBySort);
 
   while(cbs.hasNext()){
-    ExtensionalityClauseList* l = cbs.next();
+    ExtensionalityClauseList* l = cbs.next().value();
     ExtensionalityClauseList::Iterator it(l);
     while(it.hasNext()) {
       ExtensionalityClause c = it.next();

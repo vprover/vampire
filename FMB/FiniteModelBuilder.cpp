@@ -34,7 +34,7 @@
 #include "Lib/List.hpp"
 #include "Lib/Stack.hpp"
 #include "Lib/System.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/ArrayMap.hpp"
 
 #include "Shell/Property.hpp"
@@ -333,8 +333,8 @@ void FiniteModelBuilder::init()
 
   env.statistics->phase = ExecutionPhase::FMB_PREPROCESSING;
 
-  DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> vampire_sort_constraints_nonstrict;
-  DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> vampire_sort_constraints_strict;
+  Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>> vampire_sort_constraints_nonstrict;
+  Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>> vampire_sort_constraints_strict;
   if(env.options->fmbDetectSortBounds()){
     TIME_TRACE("fmb sort bound detection");
     FunctionRelationshipInference inf;
@@ -375,7 +375,7 @@ void FiniteModelBuilder::init()
   );
 
   // Store distinct constants by type
-  DArray<DHMap<unsigned,DHSet<unsigned, FnvHash, IdentityHash>*, FnvHash, IdentityHash>*> _distinctConstants;
+  DArray<Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>*> _distinctConstants;
   _distinctConstants.ensure(env.signature->typeCons());
   for(unsigned i=0;i<env.signature->typeCons();i++){ _distinctConstants[i]=0; }
 
@@ -402,23 +402,23 @@ void FiniteModelBuilder::init()
           unsigned srt = srtT.term()->functor();
           auto map = _distinctConstants[srt];
           if(map==0){
-            map = new DHMap<unsigned,DHSet<unsigned, FnvHash, IdentityHash>*, FnvHash, IdentityHash>();
+            map = new Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>();
             _distinctConstants[srt]=map;
           }
           unsigned lnum = left->term()->functor();
           unsigned rnum = right->term()->functor();
           {
-            DHSet<unsigned, FnvHash, IdentityHash>* set;
+            Set<unsigned, FnvHash>* set;
             if(!map->find(lnum,set)){
-              set = new DHSet<unsigned, FnvHash, IdentityHash>();
+              set = new Set<unsigned, FnvHash>();
               map->insert(lnum,set);
             }
             set->insert(rnum);
           }
           {
-            DHSet<unsigned, FnvHash, IdentityHash>* set;
+            Set<unsigned, FnvHash>* set;
             if(!map->find(rnum,set)){
-              set = new DHSet<unsigned, FnvHash, IdentityHash>();
+              set = new Set<unsigned, FnvHash>();
               map->insert(rnum,set);
             }
             set->insert(lnum);
@@ -506,7 +506,7 @@ void FiniteModelBuilder::init()
 #if VTRACE_FMB
     if(del_p[p]) {
       cout << "Mark " << env.signature->predicateName(p) << " as deleted" << endl;
-      cout << "  since (bool)_prb.getEliminatedPredicates().findPtr(p) = " << (bool)_prb.getEliminatedPredicates().findPtr(p) << endl;
+      cout << "  since (bool)_prb.getEliminatedPredicates().getPtr(p) = " << (bool)_prb.getEliminatedPredicates().getPtr(p) << endl;
       cout << "  since the clauses use it " << counts.predicates[p] << " times" << endl;
     }
 #endif
@@ -532,7 +532,7 @@ void FiniteModelBuilder::init()
     // now we have a mapping between vampire sorts and distinct sorts we can translate
     // the sort constraints, if any
     {
-      DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>>::Iterator it(vampire_sort_constraints_nonstrict);
+      Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>>::Iterator it(vampire_sort_constraints_nonstrict);
       while(it.hasNext()){
         std::pair<unsigned,unsigned> vconstraint = it.next();
         ASS(_sortedSignature->vampireToDistinctParent.find(vconstraint.first));
@@ -545,7 +545,7 @@ void FiniteModelBuilder::init()
       }
     }
     {
-      DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>>::Iterator it(vampire_sort_constraints_strict);
+      Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>>::Iterator it(vampire_sort_constraints_strict);
       while(it.hasNext()){
         std::pair<unsigned,unsigned> vconstraint = it.next();
         ASS(_sortedSignature->vampireToDistinctParent.find(vconstraint.first));

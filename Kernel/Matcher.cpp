@@ -12,7 +12,7 @@
  * Implements class Matcher.
  */
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Matcher.hpp"
 #include "TermIterators.hpp"
@@ -55,8 +55,8 @@ bool MatchingUtils::haveReversedVariantArgs(const Term* l1, const Term* l2)
   ASS_EQ(l1->arity(), 2);
   ASS_EQ(l2->arity(), 2);
 
-  static DHMap<unsigned,unsigned,IdentityHash,FnvHash> leftToRight;
-  static DHMap<unsigned,unsigned,IdentityHash,FnvHash> rightToLeft;
+  static Map<unsigned,unsigned,IdentityHash> leftToRight;
+  static Map<unsigned,unsigned,IdentityHash> rightToLeft;
   leftToRight.reset();
   rightToLeft.reset();
 
@@ -110,8 +110,8 @@ bool MatchingUtils::haveVariantArgs(const Term* l1, const Term* l2)
     return true;
   }
 
-  static DHMap<unsigned,unsigned,IdentityHash,FnvHash> leftToRight;
-  static DHMap<unsigned,unsigned,IdentityHash,FnvHash> rightToLeft;
+  static Map<unsigned,unsigned,IdentityHash> leftToRight;
+  static Map<unsigned,unsigned,IdentityHash> rightToLeft;
   leftToRight.reset();
   rightToLeft.reset();
 

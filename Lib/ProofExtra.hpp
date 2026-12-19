@@ -18,7 +18,7 @@
 #ifndef __Lib_ProofExtra__
 #define __Lib_ProofExtra__
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 namespace Lib {
 
@@ -43,7 +43,7 @@ inline std::ostream &operator<<(std::ostream &out, const InferenceExtra &extra) 
 
 // container for extras
 class ProofExtra {
-  DHMap<const Kernel::Unit *, std::unique_ptr<InferenceExtra>, UnitHash, UnitNumberHash> extras;
+  Map<const Kernel::Unit *, std::unique_ptr<InferenceExtra>, UnitHash> extras;
 
 public:
   // associate `extra` with `unit`, taking ownership of `extra`
@@ -58,7 +58,7 @@ public:
 
   // associated InferenceExtra if present, nullptr otherwise
   const InferenceExtra *find(const Kernel::Unit *unit) {
-    auto *found = extras.findPtr(unit);
+    auto *found = extras.getPtr(unit);
     if(!found)
       return nullptr;
     return found->get();

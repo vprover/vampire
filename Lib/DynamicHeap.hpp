@@ -23,7 +23,7 @@
 
 #include "Comparison.hpp"
 #include "DArray.hpp"
-#include "DHMap.hpp"
+#include "Map.hpp"
 
 namespace Lib {
 

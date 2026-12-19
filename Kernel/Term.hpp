@@ -382,11 +382,6 @@ struct TermListHash {
   static unsigned hash(TermList t) { return FnvHash::hash(t.content()); }
 };
 
-// cheap secondary hash: the content word itself
-struct TermListHash2 {
-  static unsigned hash(TermList t) { return t.content(); }
-};
-
 //special functor values
 enum class SpecialFunctor {
   ITE,
@@ -1259,24 +1254,14 @@ bool positionIn(TermList& subterm,const Term* term, std::string& position);
  * Hash used to make hashing over shared terms deterministic.
  */
 struct SharedTermHash {
-  static unsigned hash(const Term* t) { return t->getId(); }
+  static unsigned hash(const Term* t) { return FnvHash::hash(t->getId()); }
 };
 
-/**
- * Hashes to make hashing over shared terms wrapped in a TermList (typically sorts)
- * deterministic. TermListHash and TermListHash2 go through TermList::content(),
- * i.e. the address of the term, so a container using them gets enumerated in an order which differs between
- * runs. Both are needed: DHMap takes the bucket from Hash1 and the probing step from Hash2.
- */
+// Use the shared term ID so that iteration order is independent of addresses.
 struct SharedTermListHash {
   static unsigned hash(TermList t)
   { ASS(t.isTerm() && t.term()->shared()); return FnvHash::hash(t.term()->getId()); }
 };
-struct SharedTermListHash2 {
-  static unsigned hash(TermList t)
-  { ASS(t.isTerm() && t.term()->shared()); return IdentityHash::hash(t.term()->getId()); }
-};
-
 /** helper lambda that turns a number into a variable */
 static const auto unsignedToVarFn = [](unsigned var)
   { return TermList::var(var); };

@@ -21,7 +21,7 @@
 #include "Indexing/TermSharing.hpp"
 
 #include "Lib/Environment.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Int.hpp"
 #include "Lib/Metaiterators.hpp"
 

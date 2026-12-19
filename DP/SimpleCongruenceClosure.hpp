@@ -19,7 +19,7 @@
 
 #include "Lib/DArray.hpp"
 #include "Lib/Deque.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Stack.hpp"
 
 #include "Kernel/Term.hpp"
@@ -239,7 +239,7 @@ private:
   };
 
   struct ConstOrderingComparator;  
-  typedef DHMap<unsigned,TermList, FnvHash, IdentityHash> NFMap;
+  typedef Map<unsigned,TermList, FnvHash> NFMap;
   void computeConstsNormalForm(unsigned c, NFMap& normalForms);
   
 #if VDEBUG
@@ -263,16 +263,16 @@ private:
   /**
    * Map from signature symbols to the local constant numbers.
    */
-  DHMap<std::pair<unsigned,SignatureKind>,unsigned, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> _sigConsts;
+  Map<std::pair<unsigned,SignatureKind>,unsigned, PairHash<FnvHash,FnvHash>> _sigConsts;
 
-  typedef DHMap<CPair,unsigned, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> PairMap;
+  typedef Map<CPair,unsigned, PairHash<FnvHash,FnvHash>> PairMap;
   /** Names of constant pairs (modulo the congruence!)*/
   PairMap _pairNames;
 
   /** Constants corresponding to terms */
-  DHMap<TermList,unsigned, TermListHash, TermListHash2> _termNames;
+  Map<TermList,unsigned, TermListHash> _termNames;
   /** Constants corresponding to literals */
-  DHMap<const Literal*,unsigned, FnvHash, PtrIdentityHash> _litNames;
+  Map<const Literal*,unsigned, FnvHash> _litNames;
 
   /**
    * Equality that caused unsatisfiability; if CEq::isInvalid(), there isn't such.

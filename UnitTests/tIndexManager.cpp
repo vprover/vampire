@@ -24,7 +24,7 @@ struct TestIndex : public Index
       ALWAYS(cls.remove(c->number()));
     }
   }
-  DHSet<unsigned, FnvHash, IdentityHash> cls;
+  Set<unsigned, FnvHash> cls;
 };
 
 GEN_INDEX_IMPL(TestIndex)

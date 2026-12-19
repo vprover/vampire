@@ -74,7 +74,7 @@ Clause* GlobalSubsumption::perform(Clause* cl, Stack<Unit*>& prems)
   assumps.reset();
 
   // lookup to retrieve the FO lits later back
-  static DHMap<SATLiteral,const Literal*, SATLiteralHash, SATLiteralHash2> lookup;
+  static Map<SATLiteral,const Literal*, SATLiteralHash> lookup;
   lookup.reset();
 
   // first abstract cl's FO literals using grounder,

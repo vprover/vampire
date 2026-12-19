@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "ClauseContainer.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 namespace Saturation {
 class PredicateSplitPassiveClauseContainer
@@ -103,7 +103,7 @@ private:
    * The hashamp is populated lazily be recursing to parents as needed in the computeTheoryFeatures method above.
    * See Bernhard Gleiss, Martin Suda: Layered Clause Selection for Theory Reasoning - (Short Paper). IJCAR (1) 2020: 402-409
   */
-  mutable DHMap<unsigned, std::pair<float,float>, FnvHash, IdentityHash> _teoryFeatureCache;
+  mutable Map<unsigned, std::pair<float,float>, FnvHash> _teoryFeatureCache;
 };
 
 class HoFeaturesMultiSplitPassiveClauseContainer : public PredicateSplitPassiveClauseContainer

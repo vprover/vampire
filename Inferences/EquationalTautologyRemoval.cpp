@@ -14,7 +14,7 @@
 
 #include "EquationalTautologyRemoval.hpp"
 
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Shell/Statistics.hpp"
 #include "Kernel/Clause.hpp"
@@ -35,7 +35,7 @@ Clause* EquationalTautologyRemoval::simplify(Clause* cl)
   bool has_pos_eq = false;
   bool has_complement = false;
 
-  static DHSet<int, FnvHash, IdentityHash> preds;
+  static Set<int, FnvHash> preds;
   preds.reset();
 
   for (unsigned i = 0; i < cl->length(); i++) {

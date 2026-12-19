@@ -149,10 +149,10 @@ void FunctionDefinitionHandler::initAndPreprocessLate(Problem& prb,const Options
     }
   }
 
-  DHMap<pair<unsigned,SymbolType>,RecursionTemplate, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>>::DelIterator tIt(_templates);
+  Map<pair<unsigned,SymbolType>,RecursionTemplate, PairHash<FnvHash,FnvHash>>::DelIterator tIt(_templates);
   while (tIt.hasNext()) {
     auto k = tIt.nextKey();
-    auto ptr = _templates.findPtr(k);
+    auto ptr = _templates.getPtr(k);
     if (!ptr->finalize()) {
       tIt.del();
       continue;
@@ -260,7 +260,7 @@ bool RecursionTemplate::finalize()
   for (const auto& b : _branches) {
     // we need this sophisticated renaming due to
     // already fixed sort variables coming from _type
-    static DHMap<unsigned,unsigned, FnvHash, IdentityHash> renaming;
+    static Map<unsigned,unsigned, FnvHash> renaming;
     renaming.reset();
     auto renameTerm = [&](TermList t, TermList sort) {
       if (t.isVar()) {

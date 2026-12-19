@@ -40,7 +40,7 @@
 
 #include "Debug/Assertion.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Stack.hpp"
 #include "Lib/Int.hpp"
 #include "Lib/Portability.hpp"
@@ -349,7 +349,7 @@ public:
      * and if $nm is set to NZ, samples from a shifted geometric distribution with p=0.07 and a shift=2. (So 2 gets selected with a probability p,
      * 3 with a probability p(1-p), ... and 2+i with a probability p(1-p)^i).
      */
-    void sampleStrategy(const std::string& samplerFileName, DHMap<std::string,std::string, FnvHash, LengthHash> fakes = DHMap<std::string,std::string, FnvHash, LengthHash>());
+    void sampleStrategy(const std::string& samplerFileName, Map<std::string,std::string, FnvHash> fakes = Map<std::string,std::string, FnvHash>());
 
     /**
      * Return the problem name
@@ -921,8 +921,8 @@ public:
     // The details are explained in comments below
 private:
     // helper function of sampleStrategy
-    void strategySamplingAssign(std::string optname, std::string value, DHMap<std::string,std::string, FnvHash, LengthHash>& fakes);
-    std::string strategySamplingLookup(std::string optname, DHMap<std::string,std::string, FnvHash, LengthHash>& fakes);
+    void strategySamplingAssign(std::string optname, std::string value, Map<std::string,std::string, FnvHash>& fakes);
+    std::string strategySamplingLookup(std::string optname, Map<std::string,std::string, FnvHash>& fakes);
 
     /**
      * These store the names of the choices for an option.
@@ -1629,8 +1629,8 @@ private:
         }
 
     private:
-        DHMap<std::string,AbstractOptionValue*, FnvHash, LengthHash> _longMap;
-        DHMap<std::string,AbstractOptionValue*, FnvHash, LengthHash> _shortMap;
+        Map<std::string,AbstractOptionValue*, FnvHash> _longMap;
+        Map<std::string,AbstractOptionValue*, FnvHash> _shortMap;
     } _lookup;
 
     AbstractOptionValue *getOptionValueByName(const char *name) const;

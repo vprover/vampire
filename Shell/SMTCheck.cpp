@@ -40,7 +40,7 @@
 
 using namespace Kernel;
 using Indexing::Splitter;
-using SortMap = DHMap<unsigned, TermList, FnvHash, IdentityHash>;
+using SortMap = Map<unsigned, TermList, FnvHash>;
 
 // get first N parents of a unit
 template <unsigned N, typename T>
@@ -367,7 +367,7 @@ static std::ostream &operator<<(std::ostream &out, Args args)
     out << " ";
     if (current->isVar()) {
       unsigned var = current->var();
-      if (args.conclSorts.findPtr(var))
+      if (args.conclSorts.getPtr(var))
         out << "v" << var;
       else
         out << SortName<Inhabit>(static_cast<const AtomicSort *>(args.otherSorts.get(var).term()));

@@ -21,8 +21,8 @@
 #include "Kernel/Term.hpp"
 #include "Lib/Backtrackable.hpp"
 #include "Lib/DArray.hpp"
-#include "Lib/DHSet.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Set.hpp"
+#include "Lib/Map.hpp"
 
 #include "Renaming.hpp"
 #include "SortHelper.hpp"
@@ -155,8 +155,8 @@ TermSpec const& RobSubstitution::derefBound(TermSpec const& t_) const
   }
 }
 
-template<class T, class H1, class H2>
-void RobSubstitution::bind(DHMap<VarSpec, T, H1, H2>& map, const VarSpec& v, T b)
+template<class T, class Hash>
+void RobSubstitution::bind(Map<VarSpec, T, Hash>& map, const VarSpec& v, T b)
 {
   if(bdIsRecording()) {
     ASS(map.find(v).isNone());
@@ -237,7 +237,7 @@ void RobSubstitution::bindVar(const VarSpec& var, const VarSpec& to)
 bool RobSubstitution::occurs(VarSpec const& toFind, TermSpec const& ts) 
 {
 
-   Recycled<DHSet<TermSpec, TermSpecHash, TermSpecHash2>> encountered;
+   Recycled<Set<TermSpec, TermSpecHash>> encountered;
    Recycled<Stack<TermSpec>> todo;
    todo->push(std::move(ts));
 
@@ -281,7 +281,7 @@ bool RobSubstitution::unify(TermSpec s, TermSpec t)
 
   // Save encountered unification pairs to avoid
   // recomputing their unification
-  static DHSet<pair<TermSpec, TermSpec>, PairHash<TermSpecHash,TermSpecHash>, PairHash<TermSpecHash2,TermSpecHash2>> encountered_;
+  static Set<pair<TermSpec, TermSpec>, PairHash<TermSpecHash,TermSpecHash>> encountered_;
   auto encountered = &encountered_;
   encountered->reset();
   

@@ -70,7 +70,7 @@ Clause::Clause(const Literal* const* lits, unsigned length, Inference inf)
 
 #if VDEBUG
   // check that the variable sorts are consistent
-  DHMap<unsigned, TermList, FnvHash, IdentityHash> temp;
+  Map<unsigned, TermList, FnvHash> temp;
   SortHelper::collectVariableSorts(this, temp);
 #endif
 
@@ -285,7 +285,7 @@ bool Clause::isHorn()
  */
 VirtualIterator<unsigned> Clause::getVariableIterator() const
 {
-  return pvi( getUniquePersistentIterator<FnvHash, IdentityHash>(iterVars()) );
+  return pvi( getUniquePersistentIterator<FnvHash>(iterVars()) );
 }
 
 /**
@@ -375,7 +375,7 @@ std::string Clause::toString() const
 {
   std::string quantifier = "";
   if(env.options->proofExtra() != Options::ProofExtra::OFF){
-    DHMap<unsigned,TermList, FnvHash, IdentityHash> varSortMap;
+    Map<unsigned,TermList, FnvHash> varSortMap;
     SortHelper::collectVariableSorts(this,varSortMap);
     auto vars = Stack<unsigned>::fromIterator(varSortMap.domain());
     vars.sort();
@@ -695,13 +695,13 @@ unsigned Clause::computeWeightForClauseSelection(unsigned w, unsigned splitWeigh
   return w * (countsAsGoal ? opt.nongoalWeightCoefficientDenominator() : opt.nongoalWeightCoefficientNumerator());
 }
 
-void Clause::collectVars(DHSet<unsigned, FnvHash, IdentityHash>& acc)
+void Clause::collectVars(Set<unsigned, FnvHash>& acc)
 {
   collectVars2<VariableIterator>(acc);
 }
 
 template<class VarIt>
-void Clause::collectVars2(DHSet<unsigned, FnvHash, IdentityHash>& acc)
+void Clause::collectVars2(Set<unsigned, FnvHash>& acc)
 {
   for (auto lit : iterLits()) {
     VarIt vit(lit);
@@ -715,7 +715,7 @@ void Clause::collectVars2(DHSet<unsigned, FnvHash, IdentityHash>& acc)
 
 unsigned Clause::varCnt()
 {
-  static DHSet<unsigned, FnvHash, IdentityHash> vars;
+  static Set<unsigned, FnvHash> vars;
   vars.reset();
   collectVars(vars);
   return vars.size();
@@ -784,7 +784,7 @@ unsigned Clause::getLiteralPosition(const Literal* lit)
 #endif
   default:
     if (!_literalPositions) {
-      _literalPositions=new InverseLookup<const Literal, FnvHash, PtrIdentityHash>(literals(),length());
+      _literalPositions=new InverseLookup<const Literal, FnvHash>(literals(),length());
     }
     return static_cast<unsigned>(_literalPositions->get(lit));
   }

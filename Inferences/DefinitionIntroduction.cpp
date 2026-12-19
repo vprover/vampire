@@ -36,7 +36,7 @@ static const Term *lgg(const Term *left, const Term *right) {
   // remaining parts of the term that should be created
   std::vector<IncompleteFunction> skeleton;
   // map from left-right pairs of subterms to their variables
-  DHMap<std::pair<TermList, TermList>, unsigned, PairHash<TermListHash,TermListHash>, PairHash<TermListHash2,TermListHash2>> substitution;
+  Map<std::pair<TermList, TermList>, unsigned, PairHash<TermListHash,TermListHash>> substitution;
 
   // fresh variable where necessary
   unsigned fresh = 0;
@@ -108,7 +108,7 @@ void DefinitionIntroduction<higherOrder>::introduceDefinitionFor(const Term *t) 
     return;
 
   // compute domain and range sorts
-  DHMap<unsigned, TermList, FnvHash, IdentityHash> domain_sorts;
+  Map<unsigned, TermList, FnvHash> domain_sorts;
   TermList range_sort = SortHelper::getResultSort(t);
   SortHelper::collectVariableSorts(t, domain_sorts);
 
