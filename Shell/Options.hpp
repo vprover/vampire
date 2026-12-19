@@ -1339,6 +1339,7 @@ public:
   unsigned distinctGroupExpansionLimit() const { return _distinctGroupExpansionLimit.actualValue; }
   void setUnusedPredicateDefinitionRemoval(bool newVal) { _unusedPredicateDefinitionRemoval.actualValue = newVal; }
   SatSolver satSolver() const { return _satSolver.actualValue; }
+  bool satSolverTrailReuse() const { return _satSolverTrailReuse.actualValue; }
   //void setSatSolver(SatSolver newVal) { _satSolver = newVal; }
   SaturationAlgorithm saturationAlgorithm() const { return _saturationAlgorithm.actualValue; }
   void setSaturationAlgorithm(SaturationAlgorithm newVal) { _saturationAlgorithm.actualValue = newVal; }
@@ -1860,6 +1861,7 @@ private:
   IntOptionValue _activationLimit;
 
   ChoiceOptionValue<SatSolver> _satSolver;
+  BoolOptionValue _satSolverTrailReuse;
   ChoiceOptionValue<SaturationAlgorithm> _saturationAlgorithm;
   BoolOptionValue _showAll;
   BoolOptionValue _showActive;

@@ -117,6 +117,7 @@ MinisatInterfacing<MinisatSolver>::MinisatInterfacing(const Options& opts)
   _solver.random_seed = seed;
   _solver.shuffle_clauses = opts.randomTraversals();
   _solver.shuffle_watches = opts.randomTraversals();
+  _solver.keep_trail = opts.satSolverTrailReuse();
 }
 
 /**
@@ -170,9 +171,9 @@ bool MinisatInterfacing<MinisatSolver>::isZeroImplied(unsigned var)
 {
   ASS_G(var,0); ASS_LE(var,(unsigned)_solver.nVars());
   
-  /* between calls to _solver.solve*
-   value is undefined for all accept zero implied variables */
-  return _solver.value(vampireVar2Minisat(var)) != l_Undef;
+  /* between calls to _solver.solve*, only zero implied variables are assigned,
+   unless the solver keeps its assignment (keep_trail) */
+  return _solver.zeroImplied(vampireVar2Minisat(var));
 }
 
 template<typename MinisatSolver>

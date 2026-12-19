@@ -64,6 +64,7 @@ public:
     bool    addClause (Lit p, Lit q, Lit r, Lit s);             // Add a quaternary clause to the solver. 
     bool    addClause_(      vec<Lit>& ps);                     // Add a clause to the solver without making superfluous internal copy. Will
                                                                 // change the passed vector 'ps'.
+    bool    zeroImplied (Var x) const;                          // Is 'x' assigned at decision level 0?
 
     // Solving:
     //
@@ -144,6 +145,8 @@ public:
     bool      shuffle_watches;    // MS: randomize traversal of the watched literals
     bool      shuffle_clauses;    // MS: add clause shuffling, for both intput clauses and learnt ones
                                   // (NB: shuffling input clauses on client size does not work, as internal processing sorts first)
+    bool      keep_trail;         // Keep the assignment after a satisfiable solve without assumptions, and
+                                  // backtrack only as far as clauses added before the next solve require.
     int       ccmin_mode;         // Controls conflict clause minimization (0=none, 1=basic, 2=deep).
     int       phase_saving;       // Controls the level of phase saving (0=none, 1=limited, 2=full).
     bool      rnd_pol;            // Use random polarities for branching heuristics.
@@ -255,6 +258,7 @@ protected:
     Lit      pickBranchLit    ();                                                      // Return the next decision variable.
     void     newDecisionLevel ();                                                      // Begins a new decision level.
     void     uncheckedEnqueue (Lit p, CRef from = CRef_Undef);                         // Enqueue a literal. Assumes value of literal is undefined.
+    bool     addClauseKeepingTrail(vec<Lit>& ps);                                    // addClause_ above decision level 0 (keep_trail).
     bool     enqueue          (Lit p, CRef from = CRef_Undef);                         // Test if fact 'p' contradicts current state, enqueue otherwise.
     CRef     propagate        ();                                                      // Perform unit propagation. Returns possibly conflicting clause.
     void     cancelUntil      (int level);                                             // Backtrack until a certain level.
@@ -357,6 +361,7 @@ inline void Solver::checkGarbage(double gf){
 
 // NOTE: enqueue does not set the ok flag! (only public methods do)
 inline bool     Solver::enqueue         (Lit p, CRef from)      { return value(p) != l_Undef ? value(p) != l_False : (uncheckedEnqueue(p, from), true); }
+inline bool     Solver::zeroImplied     (Var x) const           { return value(x) != l_Undef && level(x) == 0; }
 inline bool     Solver::addClause       (const vec<Lit>& ps)    { ps.copyTo(add_tmp); return addClause_(add_tmp); }
 inline bool     Solver::addEmptyClause  ()                      { add_tmp.clear(); return addClause_(add_tmp); }
 inline bool     Solver::addClause       (Lit p)                 { add_tmp.clear(); add_tmp.push(p); return addClause_(add_tmp); }
