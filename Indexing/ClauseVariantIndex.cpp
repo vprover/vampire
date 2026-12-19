@@ -141,6 +141,7 @@ void HashingClauseVariantIndex::insert(Clause* cl)
   //cout << "insert " << cl->toString() << endl;
 
   unsigned h = computeHash(cl->literals(),cl->length());
+  _shapes.insert(shape(cl->literals(),cl->length()));
 
   //cout << "hashed to " << h << endl;
 
@@ -152,9 +153,22 @@ void HashingClauseVariantIndex::insert(Clause* cl)
   // cout << _entries.size() << "buckets after " << ++insertions << " insertions" << endl;
 }
 
+unsigned HashingClauseVariantIndex::shape(const Literal* const * lits, unsigned length)
+{
+  unsigned h = length;
+  for (unsigned i = 0; i < length; i++) {
+    h += HashUtils::combine(lits[i]->header(), lits[i]->weight());
+  }
+  return h;
+}
+
 ClauseIterator HashingClauseVariantIndex::retrieveVariants(const Literal* const * lits, unsigned length)
 {
   TIME_TRACE("hvci retrieve");
+
+  if (!_shapes.contains(shape(lits,length))) {
+    return ClauseIterator::getEmpty();
+  }
 
   unsigned h = computeHash(lits,length);
 
