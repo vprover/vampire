@@ -1,5 +1,5 @@
-% The model -fmbmp layered prints for fmb/no-clauses.p, a problem preprocessing leaves without
-% a single clause, read back.
+% The model FMB prints for fmb/no-clauses.p (the same under -fmbmp explicit and layered), a
+% problem preprocessing leaves without a single clause, read back.
 %
 % Preprocessing leaves no clauses at all: p is defined but never used, so its definition goes
 % (unused predicate definition removal), and t and n each occur in one polarity only, so
