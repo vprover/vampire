@@ -32,7 +32,9 @@ public:
   static FlatTerm* create(TermStack ts);
   void destroy();
 
-  static FlatTerm* copy(const FlatTerm* ft);
+  static FlatTerm* lazyCopy(const FlatTerm* ft) {
+    return FlatTerm::create(ft->_data[0].term);
+  }
 
   struct Entry {
     TermList term; // the term itself at this position
