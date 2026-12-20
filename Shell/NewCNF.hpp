@@ -21,7 +21,7 @@
 #include "Lib/DArray.hpp"
 #include "Lib/Deque.hpp"
 #include "Lib/SmartPtr.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Kernel/Substitution.hpp"
 #include "Kernel/Formula.hpp" //TODO AYB remove, it is not required in master
 
@@ -48,11 +48,12 @@ namespace Kernel {
   class Literal;
 };
 
+#include <cmath>
 #include <list>
 
 namespace Shell {
 
-typedef std::pair<unsigned, Term*> Binding; // used for skolem bindings of the form <existential variable z, corresponding Skolem term f_z(U,V,...) >
+typedef std::pair<unsigned, const Term*> Binding; // used for skolem bindings of the form <existential variable z, corresponding Skolem term f_z(U,V,...) >
 typedef List<Binding> BindingList;
 
 /**
@@ -114,7 +115,7 @@ private:
 
   // generalized literal
   typedef std::pair<Formula*, SIGN> GenLit;
-  typedef std::pair<Literal*, List<GenLit>*> LPair;
+  typedef std::pair<const Literal*, List<GenLit>*> LPair;
 
   inline static Formula* &formula(GenLit &gl) {
     return gl.first;
@@ -215,8 +216,8 @@ private:
    * without it popping the first occurrence of a formula will invalidate the
    * entire generalised clause, and other occurrences will never be seen.
    */
-  DHMap<Literal*, SIGN, FnvHash, PtrIdentityHash> _literalsCache;
-  DHMap<Formula*, SIGN, FnvHash, PtrIdentityHash> _formulasCache;
+  Map<const Literal*, SIGN, FnvHash> _literalsCache;
+  Map<Formula*, SIGN, FnvHash> _formulasCache;
   inline void pushLiteral(SPGenClause gc, GenLit gl) {
     if (formula(gl)->connective() == LITERAL) {
       /**
@@ -227,9 +228,9 @@ private:
        * with the positive sign. Hence, proper literals with negative sign are
        * replaces with their complements.
        */
-      Literal* l = formula(gl)->literal();
+      auto l = formula(gl)->literal();
       if (l->shared() && ((SIGN)l->polarity() != POSITIVE)) {
-        Literal* cl = Literal::complementaryLiteral(l);
+        auto cl = Literal::complementaryLiteral(l);
         gl = GenLit(new AtomicFormula(cl), OPPOSITE(sign(gl)));
       }
     } else if (formula(gl)->connective() == NOT) {
@@ -239,7 +240,7 @@ private:
     Formula* f = formula(gl);
 
     if (f->connective() == LITERAL && f->literal()->shared()) {
-      Literal* l = f->literal();
+      auto l = f->literal();
       if (l->shared() && !_literalsCache.insert(l, sign(gl))) {
         if (sign(gl) != _literalsCache.get(l)) {
           gc->valid = false;
@@ -367,7 +368,7 @@ private:
         negateOccurrenceSign = true;
       }
       if (f->connective() == LITERAL) {
-        Literal* l = f->literal();
+        auto l = f->literal();
         if (l->shared() && ((SIGN)l->polarity() != POSITIVE)) {
           f = new AtomicFormula(Literal::complementaryLiteral(l));
           negateOccurrenceSign = !negateOccurrenceSign;
@@ -439,7 +440,7 @@ private:
       unsigned position = 0;
       while (igl.hasNext()) {
         GenLit gl = igl.next();
-        Occurrences* occurrences = _occurrences.findPtr(formula(gl));
+        Occurrences* occurrences = _occurrences.getPtr(formula(gl));
         if (occurrences) {
           occurrences->add(Occurrence(gc, position));
         }
@@ -546,7 +547,7 @@ private:
 
       if (f->connective() == LITERAL && f->literal()->shared()) continue;
 
-      Occurrences* fOccurrences = _occurrences.findPtr(f);
+      Occurrences* fOccurrences = _occurrences.getPtr(f);
       if (fOccurrences) {
         fOccurrences->decrement();
       } else if (f == popped && position != occ.position) {
@@ -557,10 +558,10 @@ private:
     return occ;
   }
 
-  DHMap<Formula*, Occurrences, FnvHash, PtrIdentityHash> _occurrences;
+  Map<Formula*, Occurrences, FnvHash> _occurrences;
 
   /** map var --> sort */
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varSorts;
+  Map<unsigned,TermList, FnvHash> _varSorts;
   bool _collectedVarSorts;
   unsigned _maxVar;
 
@@ -572,29 +573,29 @@ private:
   // sort with the Skolemizations of type variables.
   TermList getInstantiatedVarSort(unsigned var) const;
 
-  Term* createSkolemTerm(unsigned var, VarSet* free);
+  const Term* createSkolemTerm(unsigned var, VarSet* free);
 
   bool _forInduction;
 
   // caching of free variables for subformulas
-  DHMap<Formula*,VarSet*, FnvHash, PtrIdentityHash> _freeVars;
+  Map<Formula*,VarSet*, FnvHash> _freeVars;
   VarSet* freeVars(Formula* g);
 
   // two level caching scheme for quantifier bindings
   // reset after skolemizing a particular subformula
-  DHMap<BindingList*,BindingList*, FnvHash, PtrIdentityHash> _skolemsByBindings;
-  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>      _skolemsByFreeVars;
+  Map<BindingList*,BindingList*, FnvHash> _skolemsByBindings;
+  Map<VarSet*,BindingList*, FnvHash>      _skolemsByFreeVars;
 
-  DHMap<BindingList*,BindingList*, FnvHash, PtrIdentityHash> _foolSkolemsByBindings;
-  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>      _foolSkolemsByFreeVars;
+  Map<BindingList*,BindingList*, FnvHash> _foolSkolemsByBindings;
+  Map<VarSet*,BindingList*, FnvHash>      _foolSkolemsByFreeVars;
 
   // caching binding substitutions for the final phase of GenClause -> Clause transformation
   // this saves time, because bindings are potentially shared
-  DHMap<BindingList*,Substitution*, FnvHash, PtrIdentityHash> _substitutionsByBindings;
+  Map<BindingList*,Substitution*, FnvHash> _substitutionsByBindings;
 
   void skolemise(QuantifiedFormula* g, BindingList* &bindings, BindingList*& foolBindings);
 
-  Literal* createNamingLiteral(Formula* g, VList* free);
+  const Literal* createNamingLiteral(Formula* g, VList* free);
   void nameSubformula(Formula* g, Occurrences &occurrences);
 
   void enqueue(Formula* formula, Occurrences occurrences = Occurrences()) {
@@ -633,16 +634,16 @@ private:
   void process(QuantifiedFormula* g, Occurrences &occurrences);
 
   void processBoolterm(TermList ts, Occurrences &occurrences);
-  void process(Literal* l, Occurrences &occurrences);
+  void process(const Literal* l, Occurrences &occurrences);
   void processConstant(bool constant, Occurrences &occurrences);
   void processBoolVar(SIGN sign, unsigned var, Occurrences &occurrences);
   void processITE(Formula* condition, Formula* thenBranch, Formula* elseBranch, Occurrences &occurrences);
-  void processMatch(Term::SpecialTermData* sd, Term* term, Occurrences &occurrences);
-  void processLet(Term* term, Occurrences &occurrences);
-  TermList eliminateLet(Term* term);
+  void processMatch(const Term::SpecialTermData* sd, const Term* term, Occurrences &occurrences);
+  void processLet(const Term* term, Occurrences &occurrences);
+  TermList eliminateLet(const Term* term);
 
-  TermList nameLetBinding(Term* lhs, TermList rhs, TermList body, VSList* boundVars);
-  TermList inlineLetBinding(Term* lhs, TermList rhs, TermList body);
+  TermList nameLetBinding(const Term* lhs, TermList rhs, TermList body, VSList* boundVars);
+  TermList inlineLetBinding(const Term* lhs, TermList rhs, TermList body);
 
   TermList findITEs(TermList ts, Stack<unsigned> &variables, Stack<Formula*> &conditions,
                     Stack<TermList> &thenBranches, Stack<TermList> &elseBranches,

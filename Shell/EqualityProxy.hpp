@@ -17,7 +17,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Kernel/Term.hpp"
 #include "Kernel/OperatorType.hpp"
@@ -74,12 +74,12 @@ private:
   void addCongruenceAxioms(UnitList*& units);
   bool getArgumentEqualityLiterals(unsigned cnt, LiteralStack& lits, Stack<TermList>& vars1,
       Stack<TermList>& vars2, OperatorType* symbolType, bool skipSortsWithoutEquality);
-  Literal* apply(Literal* lit);
-  Literal* makeProxyLiteral(bool polarity, TermList arg0, TermList arg1, TermList sort);
+  const Literal* apply(const Literal* lit);
+  const Literal* makeProxyLiteral(bool polarity, TermList arg0, TermList arg1, TermList sort);
 
   bool haveProxyPredicate(TermList sort) const;
   unsigned getProxyPredicate(TermList sort);
-  Unit* premiseFor(Literal* proxyLit) const;
+  Unit* premiseFor(const Literal* proxyLit) const;
   Clause* createEqProxyAxiom(const LiteralStack& literalIt);
 
   /** the equality proxy option value, passed in the constructor */
@@ -99,11 +99,11 @@ private:
    * The id-based hashes matter: this map gets enumerated to emit the local axioms, and with
    * the default (address-based) ones the axioms would come out in a different order in every run.
    */
-  DHMap<TermList, unsigned, SharedTermListHash, SharedTermListHash2> _proxyPredicates;
+  Map<TermList, unsigned, SharedTermListHash> _proxyPredicates;
   /** equality proxy predicate sorts */
-  DHMap<unsigned, TermList, FnvHash, IdentityHash> _proxyPredicateSorts;
+  Map<unsigned, TermList, FnvHash> _proxyPredicateSorts;
   /** the definitions E_sigma(x,y) <=> x = y, indexed by the sort sigma */
-  DHMap<TermList, Unit*, SharedTermListHash, SharedTermListHash2> _proxyPremises;
+  Map<TermList, Unit*, SharedTermListHash> _proxyPremises;
 };
 
 };

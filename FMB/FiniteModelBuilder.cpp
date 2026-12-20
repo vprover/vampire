@@ -34,7 +34,7 @@
 #include "Lib/List.hpp"
 #include "Lib/Stack.hpp"
 #include "Lib/System.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/ArrayMap.hpp"
 
 #include "Shell/Property.hpp"
@@ -332,8 +332,8 @@ void FiniteModelBuilder::init()
 
   env.statistics->phase = ExecutionPhase::FMB_PREPROCESSING;
 
-  DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> vampire_sort_constraints_nonstrict;
-  DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> vampire_sort_constraints_strict;
+  Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>> vampire_sort_constraints_nonstrict;
+  Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>> vampire_sort_constraints_strict;
   if(env.options->fmbDetectSortBounds()){
     TIME_TRACE("fmb sort bound detection");
     FunctionRelationshipInference inf;
@@ -374,7 +374,7 @@ void FiniteModelBuilder::init()
   );
 
   // Store distinct constants by type
-  DArray<DHMap<unsigned,DHSet<unsigned, FnvHash, IdentityHash>*, FnvHash, IdentityHash>*> _distinctConstants;
+  DArray<Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>*> _distinctConstants;
   _distinctConstants.ensure(env.signature->typeCons());
   for(unsigned i=0;i<env.signature->typeCons();i++){ _distinctConstants[i]=0; }
 
@@ -384,10 +384,10 @@ void FiniteModelBuilder::init()
 
     // Do we have a ground unit equality between constants?
     if(c->length()==1 && c->varCnt()==0){
-      Literal* l = (*c)[0];
+      auto l = (*c)[0];
       if(l->isEquality() && l->isNegative()){
-        TermList* left = l->nthArgument(0);
-        TermList* right = l->nthArgument(1);
+        auto left = l->nthArgument(0);
+        auto right = l->nthArgument(1);
 
         if(left==right){
           // we have discovered unsat
@@ -401,23 +401,23 @@ void FiniteModelBuilder::init()
           unsigned srt = srtT.term()->functor();
           auto map = _distinctConstants[srt];
           if(map==0){
-            map = new DHMap<unsigned,DHSet<unsigned, FnvHash, IdentityHash>*, FnvHash, IdentityHash>();
+            map = new Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>();
             _distinctConstants[srt]=map;
           }
           unsigned lnum = left->term()->functor();
           unsigned rnum = right->term()->functor();
           {
-            DHSet<unsigned, FnvHash, IdentityHash>* set;
+            Set<unsigned, FnvHash>* set;
             if(!map->find(lnum,set)){
-              set = new DHSet<unsigned, FnvHash, IdentityHash>();
+              set = new Set<unsigned, FnvHash>();
               map->insert(lnum,set);
             }
             set->insert(rnum);
           }
           {
-            DHSet<unsigned, FnvHash, IdentityHash>* set;
+            Set<unsigned, FnvHash>* set;
             if(!map->find(rnum,set)){
-              set = new DHSet<unsigned, FnvHash, IdentityHash>();
+              set = new Set<unsigned, FnvHash>();
               map->insert(rnum,set);
             }
             set->insert(lnum);
@@ -473,7 +473,7 @@ void FiniteModelBuilder::init()
 
     // cout << "Normalize " << c->toString() <<endl;
     for(unsigned i=0;i<c->length();i++){
-      Literal* l = (*c)[i];
+      auto l = (*c)[i];
       n.normalizeVariables(l);
       (*c)[i] = n.apply(l);
     }
@@ -504,7 +504,7 @@ void FiniteModelBuilder::init()
 #if VTRACE_FMB
     if(del_p[p]) {
       cout << "Mark " << env.signature->predicateName(p) << " as deleted" << endl;
-      cout << "  since (bool)_prb.getEliminatedPredicates().findPtr(p) = " << (bool)_prb.getEliminatedPredicates().findPtr(p) << endl;
+      cout << "  since (bool)_prb.getEliminatedPredicates().getPtr(p) = " << (bool)_prb.getEliminatedPredicates().getPtr(p) << endl;
       cout << "  since the clauses use it " << _symbolCounts.predicates[p] << " times" << endl;
     }
 #endif
@@ -530,7 +530,7 @@ void FiniteModelBuilder::init()
     // now we have a mapping between vampire sorts and distinct sorts we can translate
     // the sort constraints, if any
     {
-      DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>>::Iterator it(vampire_sort_constraints_nonstrict);
+      Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>>::Iterator it(vampire_sort_constraints_nonstrict);
       while(it.hasNext()){
         std::pair<unsigned,unsigned> vconstraint = it.next();
         ASS(_sortedSignature->vampireToDistinctParent.find(vconstraint.first));
@@ -543,7 +543,7 @@ void FiniteModelBuilder::init()
       }
     }
     {
-      DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>>::Iterator it(vampire_sort_constraints_strict);
+      Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>>::Iterator it(vampire_sort_constraints_strict);
       while(it.hasNext()){
         std::pair<unsigned,unsigned> vconstraint = it.next();
         ASS(_sortedSignature->vampireToDistinctParent.find(vconstraint.first));
@@ -731,10 +731,10 @@ void FiniteModelBuilder::init()
       DArray<unsigned>* csig = new DArray<unsigned>(c->varCnt()); 
       DArray<bool> csig_set(c->varCnt());
       for(unsigned i=0;i<c->varCnt();i++) csig_set[i]=false;
-      static Stack<Literal*> twoVarEqualities;
+      static LiteralStack twoVarEqualities;
       twoVarEqualities.reset();
       for(unsigned i=0;i<c->length();i++){
-        Literal* lit = (*c)[i];
+        auto lit = (*c)[i];
         if(lit->isEquality()){
           if(lit->isTwoVarEquality()){
              twoVarEqualities.push(lit);
@@ -742,7 +742,7 @@ void FiniteModelBuilder::init()
           }
           ASS(lit->nthArgument(0)->isTerm());
           ASS(lit->nthArgument(1)->isVar());
-          Term* t = lit->nthArgument(0)->term();
+          auto t = lit->nthArgument(0)->term();
           ASS(!del_f[t->functor()]);
           const DArray<unsigned>& fsg = _sortedSignature->functionSignatures[t->functor()];
           ASS_REP(fsg.size() == env.signature->functionArity(t->functor())+1,  fsg.size());
@@ -779,9 +779,9 @@ void FiniteModelBuilder::init()
           }
         }
       }
-      Stack<Literal*>::Iterator tvit(twoVarEqualities);
+      LiteralStack::Iterator tvit(twoVarEqualities);
       while(tvit.hasNext()){
-        Literal* lit = tvit.next();
+        auto lit = tvit.next();
         ASS(lit->isTwoVarEquality());
         unsigned var1 = lit->nthArgument(0)->var();
         unsigned var2 = lit->nthArgument(1)->var();
@@ -1004,7 +1004,7 @@ instanceLabel:
 
         // Ground and translate each literal into a SATLiteral
         for(unsigned lindex=0;lindex<c->length();lindex++){
-          Literal* lit = (*c)[lindex];
+          auto lit = (*c)[lindex];
 
           // check cases where literal is x=y
           if(lit->isTwoVarEquality()){
@@ -1021,7 +1021,7 @@ instanceLabel:
           if(lit->isEquality()){
             ASS(lit->nthArgument(0)->isTerm());
             ASS(lit->nthArgument(1)->isVar());
-            Term* t = lit->nthArgument(0)->term();
+            auto t = lit->nthArgument(0)->term();
             unsigned functor = t->functor();
             unsigned arity = t->arity();
             static DArray<unsigned> use;

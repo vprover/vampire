@@ -63,7 +63,7 @@ std::pair<Formula*,FormulaUnit*> Rectify::closeOverGivenVars(VList* vars, Formul
 {
   ASS(VList::isNonEmpty(vars))
 
-  DHMap<unsigned, TermList, FnvHash, IdentityHash> varSorts;
+  Map<unsigned, TermList, FnvHash> varSorts;
   SortHelper::collectVariableSorts(f, varSorts);
   VSList::FIFO vsfifo;
   VList::Iterator vit(vars);
@@ -143,9 +143,9 @@ Rectify::Renaming::~Renaming ()
 /**
  * Rectify a special term
  */
-Term* Rectify::rectifySpecialTerm(Term* t)
+const Term* Rectify::rectifySpecialTerm(const Term* t)
 {
-  Term::SpecialTermData* sd = t->getSpecialData();
+  auto sd = t->getSpecialData();
   switch(t->specialFunctor()) {
   case SpecialFunctor::ITE:
   {
@@ -185,7 +185,7 @@ Term* Rectify::rectifySpecialTerm(Term* t)
     ASS_EQ(t->arity(),0);
 #if VDEBUG
     { // removing duplicates from LambdaVars would change its type, so better assert it never happens
-      DHSet<unsigned, FnvHash, IdentityHash> seenVars;
+      Set<unsigned, FnvHash> seenVars;
       VSList::Iterator dbgIt(sd->getLambdaVars());
       while (dbgIt.hasNext()) {
         ASS(seenVars.insert(dbgIt.next().first));
@@ -248,7 +248,7 @@ Term* Rectify::rectifySpecialTerm(Term* t)
  * @since 01/11/2005 Bellevue
  * @since 04/06/2007 Frankfurt Airport, changed to new datastructures
  */
-Term* Rectify::rectify (Term* t)
+const Term* Rectify::rectify (const Term* t)
 {
   if (t->shared() && t->ground()) {
     return t;
@@ -268,15 +268,15 @@ Term* Rectify::rectify (Term* t)
     args->push(rectify(a));
   }
   if (t->isSort()) {
-    return AtomicSort::create(static_cast<AtomicSort*>(t), args->begin());
+    return AtomicSort::create(static_cast<const AtomicSort*>(t), args->begin());
   } else if (t->isLiteral()) {
-    return Literal::create(static_cast<Literal*>(t), args->begin());
+    return Literal::create(static_cast<const Literal*>(t), args->begin());
   } else {
     return Term::create(t, args->begin());
   }
-} // Rectify::rectify (Term*)
+} // Rectify::rectify (const Term*)
 
-Literal* Rectify::rectifyShared(Literal* lit)
+const Literal* Rectify::rectifyShared(const Literal* lit)
 {
   ASS(lit->shared());
 
@@ -287,7 +287,7 @@ Literal* Rectify::rectifyShared(Literal* lit)
  * Rectify a literal.
  * @since 24/03/2008 Torrevieja
  */
-Literal* Rectify::rectify (Literal* l)
+const Literal* Rectify::rectify (const Literal* l)
 {
   if (l->shared()) {
     if(l->ground()) {
@@ -314,7 +314,7 @@ Literal* Rectify::rectify (Literal* l)
         /* cnt */ l->arity());
     return !changed ? l : Literal::create(l->functor(), l->arity(), l->polarity(), args->begin());
   }
-} // Rectify::rectify (Literal*)
+} // Rectify::rectify (const Literal*)
 
 /** 
  * Rectifies a list of `TermList`s. Both From and To are meant to be closures that can be called with an index and return a TermList.
@@ -350,8 +350,8 @@ bool Rectify::rectify(From from, To to, unsigned cnt)
       }
     }
     else { // from is not a variable
-      Term* f = from(i).term();
-      Term* t = rectify(f);
+      auto f = from(i).term();
+      auto t = rectify(f);
       to(i) = TermList(t);
       if (f != t) {
         changed = true;
@@ -404,7 +404,7 @@ Formula* Rectify::rectify (Formula* f)
   switch (f->connective()) {
   case LITERAL: 
   {
-    Literal* lit = rectify(f->literal());
+    auto lit = rectify(f->literal());
     return lit == f->literal() ? f : new AtomicFormula(lit);
   }
 
@@ -536,7 +536,7 @@ VSList* Rectify::rectifyBoundVars(VSList* vs)
 
   VSList* res = VSList::empty();
 
-  DHSet<int, FnvHash, IdentityHash> seen;
+  Set<int, FnvHash> seen;
   while (args.isNonEmpty()) {
     vs = args.pop();
 

@@ -61,10 +61,10 @@ static VSList* zipVarsSorts(VList* vars, SList* sorts) {
 
 #define DEBUG_SHOW_UNITS 0
 #define DEBUG_SOURCE 0
-DHMap<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash, IdentityHash> TPTP::_axiomNames;
-DHSet<unsigned, FnvHash, IdentityHash> TPTP::_modelDefinitionUnits;
+Map<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash> TPTP::_axiomNames;
+Set<unsigned, FnvHash> TPTP::_modelDefinitionUnits;
 bool TPTP::_sawModelStart = false;
-DHMap<unsigned, Map<unsigned,std::string, FnvHash>, FnvHash, IdentityHash> TPTP::_questionVariableNames;
+Map<unsigned, Map<unsigned,std::string, FnvHash>, FnvHash> TPTP::_questionVariableNames;
 
 //Numbers chosen to avoid clashing with connectives.
 //Unlikely to ever have 100 connectives, so this should be ok.
@@ -1739,7 +1739,7 @@ void TPTP::holTerm()
       break;
     }
     case T_VAR:{
-      unsigned var = _vars.insert(name, _vars.size());
+      unsigned var = _vars.findOrInsert(name, _vars.size());
       _termLists.push(TermList(var, false)); // dummy arity to indicate a variable
       break;
     }
@@ -2263,10 +2263,10 @@ void TPTP::endTheoryFunction() {
   unsigned arity = Theory::getArity(itp);
 
   if (Theory::isFunction(itp)) {
-    Term* term = Term::create(symbol, arity, args);
+    auto term = Term::create(symbol, arity, args);
     _termLists.push(TermList(term));
   } else {
-    Literal* literal = Literal::create(symbol, arity, true, args);
+    auto literal = Literal::create(symbol, arity, true, args);
     _formulas.push(new AtomicFormula(literal));
     _states.push(END_FORMULA_INSIDE_TERM);
   }
@@ -2612,7 +2612,7 @@ void TPTP::endLetTypes()
   std::string name = _strings.pop();
   Type* t = _types.pop();
   // Implicit type variables may appear in $let declarations, see below.
-  DHSet<unsigned, FnvHash, IdentityHash> iTypeVars;
+  Set<unsigned, FnvHash> iTypeVars;
   OperatorType* type = constructOperatorType(t, nullptr, &iTypeVars);
 
   unsigned arity = type->arity();
@@ -2767,7 +2767,7 @@ void TPTP::symbolDefinition()
     resetToks();
     for (;;) {
       if (getTok(0).tag == T_VAR) {
-        unsigned var = _vars.insert(getTok(0).content, _vars.size());
+        unsigned var = _vars.findOrInsert(getTok(0).content, _vars.size());
         vars.push(var);
         resetToks();
       } else {
@@ -3013,7 +3013,7 @@ void TPTP::endLet()
       }
       vars = varList;
     }
-    Term* lhs;
+    const Term* lhs;
     if (isPredicate) {
       // symbol is a predicate number, so it cannot go through Term::create.
       // Wrap it as a formula to preserve the term-formula boundary, the same
@@ -3139,7 +3139,7 @@ void TPTP::varList()
     if (tok.tag != T_VAR) {
       PARSE_ERROR_TOK("variable expected",tok);
     }
-    unsigned var = _vars.insert(tok.content, _vars.size());
+    unsigned var = _vars.findOrInsert(tok.content, _vars.size());
     if (_isQuestion) {
       _curQuestionVarNames.insert(var,tok.content);
     }
@@ -3309,7 +3309,7 @@ void TPTP::endTerm()
 
   if (arity == -1) {
     // it was a variable
-    unsigned var = _vars.insert(name, _vars.size());
+    unsigned var = _vars.findOrInsert(name, _vars.size());
     _termLists.push(TermList(var, false));
     return;
   }
@@ -3391,7 +3391,7 @@ void TPTP::formulaInfix()
 
   if (arity == -1) {
     // that was a variable
-    unsigned var = _vars.insert(name, _vars.size());
+    unsigned var = _vars.findOrInsert(name, _vars.size());
     _termLists.push(TermList(var, false));
     _states.push(END_TERM_AS_FORMULA);
     return;
@@ -3431,7 +3431,7 @@ void TPTP::endEquality()
     );
   }
 
-  Literal* l = createEquality(_bools.pop(),lhs,rhs);
+  auto l = createEquality(_bools.pop(),lhs,rhs);
   _formulas.push(new AtomicFormula(l, lhs != l->termArg(0)));
   _lastPushed = FORM;
 } // endEquality
@@ -3464,7 +3464,7 @@ void TPTP::midEquality()
  * @since 21/07/2011 Manchester
  * @since 03/05/2013 Train Manchester-London, bug fix
  */
-Literal* TPTP::createEquality(bool polarity,TermList& lhs,TermList& rhs)
+const Literal* TPTP::createEquality(bool polarity,TermList& lhs,TermList& rhs)
 {
   TermList sort;
   if (lhs.isVar()) {
@@ -3507,7 +3507,7 @@ Formula* TPTP::createPredicateApplication(std::string name, unsigned arity)
   if (pred == -1) { // equality
     TermList rhs = _termLists.pop();
     TermList lhs = _termLists.pop();
-    Literal *l = createEquality(true,lhs,rhs); //TODO equality sort?
+    auto l = createEquality(true,lhs,rhs); //TODO equality sort?
     return new AtomicFormula(l, lhs != l->termArg(0));
   }
   if (pred == -2){ // distinct
@@ -3729,8 +3729,8 @@ void TPTP::endFormula()
     // This gets rid of the annoying step in proof output where ~(L) is flattened to (~L)
     if(f->connective()==LITERAL){
       auto af = static_cast<AtomicFormula*>(f);
-      Literal* oldLit = af->literal();
-      Literal* newLit = Literal::create(oldLit,!oldLit->polarity());
+      auto oldLit = af->literal();
+      auto newLit = Literal::create(oldLit,!oldLit->polarity());
       _formulas.push(new AtomicFormula(newLit, af->flipForPrinting));
     }
     else{
@@ -4005,7 +4005,7 @@ void TPTP::endFof()
 #if DEBUG_SOURCE
   else{
     // create fake map
-    _unitSources = new DHMap<unsigned,SourceRecord*, FnvHash, IdentityHash>();
+    _unitSources = new Map<unsigned,SourceRecord*, FnvHash>();
     source = getSource();
   }
 #endif
@@ -4060,7 +4060,7 @@ void TPTP::endFof()
     }
     // convert the input formula body to a clause
     Stack<Formula*> forms;
-    Stack<Literal*> lits;
+    LiteralStack lits;
     Formula* g = nullptr;
     forms.push(body);
     bool needsFlipDocumenting = false;
@@ -4089,7 +4089,7 @@ void TPTP::endFof()
         }
         auto af = static_cast<AtomicFormula*>(g);
         needsFlipDocumenting = needsFlipDocumenting || af->flipForPrinting;
-        Literal* l = af->literal();
+        auto l = af->literal();
         lits.push(positive ? l : Literal::complementaryLiteral(l));
       }
       break;
@@ -4273,7 +4273,7 @@ void TPTP::endTff()
 } // endTff
 
 
-OperatorType* TPTP::constructOperatorType(Type* t, VList* vars, DHSet<unsigned, FnvHash, IdentityHash>* ivars)
+OperatorType* TPTP::constructOperatorType(Type* t, VList* vars, Set<unsigned, FnvHash>* ivars)
 {
   TermList resultSort;
   Stack<TermList> argumentSorts;
@@ -4781,7 +4781,7 @@ TermList TPTP::readSort()
   case T_VAR:
     {
       std::string vname = tok.content;
-      unsigned var = _vars.insert(vname, _vars.size());
+      unsigned var = _vars.findOrInsert(vname, _vars.size());
       return  TermList(var, false);
     }
 

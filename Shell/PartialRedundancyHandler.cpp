@@ -30,7 +30,7 @@ namespace Shell
 template<class T>
 bool checkVars(const TermStack& ts, T s)
 {
-  DHSet<TermList, TermListHash, TermListHash2> vars;
+  Set<TermList, TermListHash> vars;
   for (const auto& t : ts) {
     VariableIterator vit(t);
     while (vit.hasNext()) {
@@ -142,8 +142,8 @@ private:
     {
       ASS(ec->tod);
       ec->tod->init(&applicator);
-      PartialRedundancyEntry* e;
-      while ((e = static_cast<PartialRedundancyEntry*>(ec->tod->next()))) {
+      const PartialRedundancyEntry* e;
+      while ((e = static_cast<const PartialRedundancyEntry*>(ec->tod->next()))) {
         if (!e->active) {
           continue;
         }
@@ -154,7 +154,7 @@ private:
         }
 
         // check literal conditions
-        auto subsetof = e->lits.iter().all([&lits,&applicator](Literal* lit) {
+        auto subsetof = e->lits.iter().all([&lits,&applicator](const Literal* lit) {
           return lits.contains(SubstHelper::apply(lit,applicator));
         });
         if (!subsetof) {
@@ -192,7 +192,7 @@ private:
   template<class Applicator>
   TermStack getInstances(Applicator applicator) const
   {
-    DHMap<unsigned,TermList, FnvHash, IdentityHash>::Iterator vit(_varSorts);
+    auto vit = _varSorts.iter();
     TermStack res;
     while (vit.hasNext()) {
       auto v = vit.nextKey();
@@ -201,7 +201,7 @@ private:
     return res;
   }
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varSorts;
+  Map<unsigned,TermList, FnvHash> _varSorts;
 
   PartialRedundancyEntry* createEntry(const TermStack& ts, Splitter* splitter, OrderingConstraints&& ordCons, LiteralSet&& lits, SplitSet* splits) const
   {
@@ -225,12 +225,12 @@ private:
     e->ordCons = std::move(ordCons);
 
 #if VDEBUG
-    lits.iter().forEach([&ts](Literal* lit) {
+    lits.iter().forEach([&ts](const Literal* lit) {
       ASS(checkVars(ts,lit));
     });
 #endif
 
-    e->lits.insertFromIterator(lits.iter().map([&r](Literal* lit) {
+    e->lits.loadFromIterator(lits.iter().map([&r](const Literal* lit) {
       return r.apply(lit);
     }));
 
@@ -348,7 +348,7 @@ void PartialRedundancyHandler::destroyClauseData(Clause* cl)
 PartialRedundancyHandler::ConstraintIndex** PartialRedundancyHandler::getDataPtr(Clause* cl, bool doAllocate)
 {
   if (!doAllocate) {
-    return clauseData.findPtr(cl->number());
+    return clauseData.getPtr(cl->number());
   }
   ConstraintIndex** ptr;
   clauseData.getValuePtr(cl->number(), ptr, nullptr);
@@ -358,13 +358,13 @@ PartialRedundancyHandler::ConstraintIndex** PartialRedundancyHandler::getDataPtr
   return ptr;
 }
 
-DHMap<unsigned,typename PartialRedundancyHandler::ConstraintIndex*, FnvHash, IdentityHash> PartialRedundancyHandler::clauseData;
+Map<unsigned,typename PartialRedundancyHandler::ConstraintIndex*, FnvHash> PartialRedundancyHandler::clauseData;
 
 // PartialRedundancyHandlerImpl
 
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::checkSuperposition(
-  Clause* eqClause, Literal* eqLit, Clause* rwClause, Literal* rwLit,
+  Clause* eqClause, const Literal* eqLit, Clause* rwClause, const Literal* rwLit,
   bool eqIsResult, ResultSubstitution* subs) const
 {
   if constexpr (!enabled) {
@@ -414,7 +414,7 @@ bool checkOrConstrainGreater(Ordering::Result value, TermList lhs, TermList rhs,
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 void PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::insertSuperposition(
   Clause* eqClause, Clause* rwClause, TermList rwTerm, TermList rwTermS, TermList tgtTermS, TermList eqLHS,
-  Literal* rwLitS, Literal* eqLit, Ordering::Result eqComp, bool eqIsResult, ResultSubstitution* subs) const
+  const Literal* rwLitS, const Literal* eqLit, Ordering::Result eqComp, bool eqIsResult, ResultSubstitution* subs) const
 {
   if constexpr (!enabled) {
     return;
@@ -445,7 +445,7 @@ void PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::insertSuperposi
 
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::handleResolution(
-  Clause* queryCl, Literal* queryLit, Clause* resultCl, Literal* resultLit, ResultSubstitution* subs) const
+  Clause* queryCl, const Literal* queryLit, Clause* resultCl, const Literal* resultLit, ResultSubstitution* subs) const
 {
   if constexpr (!enabled) {
     return true;
@@ -484,7 +484,7 @@ bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::handleResolutio
  */
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::compareWithSuperpositionPremise(
-  Clause* rwCl, Literal* rwLitS, TermList rwTerm, TermList rwTermS, TermList tgtTermS, Clause* eqCl, TermList eqLHS, OrderingConstraints& cons) const
+  Clause* rwCl, const Literal* rwLitS, TermList rwTerm, TermList rwTermS, TermList tgtTermS, Clause* eqCl, TermList eqLHS, OrderingConstraints& cons) const
 {
   // if check is turned off, we always report redundant
   if (!_redundancyCheck) {
@@ -559,13 +559,13 @@ bool PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::compareWithSupe
 
 template<bool enabled, bool ordC, bool avatarC, bool litC>
 LiteralSet PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::getRemainingLiterals(
-  Clause* cl, Literal* lit, ResultSubstitution* subs, bool result) const
+  Clause* cl, const Literal* lit, ResultSubstitution* subs, bool result) const
 {
   LiteralSet res;
   if constexpr (litC) {
-    res.insertFromIterator(cl->iterLits().filter([lit](Literal* other) {
+    res.loadFromIterator(cl->iterLits().filter([lit](const Literal* other) {
       return other != lit && lit->containsAllVariablesOf(other);
-    }).map([subs,result](Literal* other) {
+    }).map([subs,result](const Literal* other) {
       return subs->applyTo(other, result);
     }));
   }
@@ -609,7 +609,7 @@ void PartialRedundancyHandlerImpl<enabled, ordC, avatarC, litC>::checkEquations(
   }
 
   // TODO disable this when not needed or consider removing it
-  cl->iterLits().forEach([cl,this](Literal* lit){
+  cl->iterLits().forEach([cl,this](const Literal* lit){
     if (!lit->isEquality() || lit->isNegative()) {
       return;
     }

@@ -16,13 +16,13 @@
 #ifndef __InverseLookup__
 #define __InverseLookup__
 
-#include "DHMap.hpp"
+#include "Map.hpp"
 
 #include "Lib/Allocator.hpp"
 
 namespace Lib {
 
-template<typename T, class Hash1, class Hash2>
+template<typename T, class Hash>
 class InverseLookup
 {
 private:
@@ -55,7 +55,7 @@ public:
   }
 
 private:
-  DHMap<T*, size_t, Hash1, Hash2> _data;
+  Map<T*, size_t, Hash> _data;
 };
 
 };

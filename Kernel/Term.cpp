@@ -26,6 +26,9 @@
 #include "Lib/StringUtils.hpp"
 
 #include "Term.hpp"
+#if NICE_THEORY_OUTPUT
+#include "Kernel/NumTraits.hpp"
+#endif
 
 #include "HOL/SubtermReplacer.hpp"
 
@@ -89,9 +92,9 @@ void Term::destroyNonShared()
   }
   TermList selfRef;
   selfRef.setTerm(this);
-  TermList* ts=&selfRef;
-  static Stack<TermList*> stack(4);
-  static Stack<Term*> deletingStack(8);
+  const TermList* ts=&selfRef;
+  static Stack<const TermList*> stack(4);
+  static Stack<const Term*> deletingStack(8);
 
   for(;;) {
     if (ts->tag()==REF && !ts->term()->shared()) {
@@ -107,7 +110,7 @@ void Term::destroyNonShared()
     }
   }
   while (!deletingStack.isEmpty()) {
-    deletingStack.pop()->destroy();
+    const_cast<Term*>(deletingStack.pop())->destroy();
   }
 }
 
@@ -200,12 +203,6 @@ TermList TermList::head() const {
   return trm;
 }
 
-std::pair<TermList, TermList> TermList::asPair() const {
-  ASS(isArrowSort())
-
-  return {domain(), result()};
-}
-
 TermList TermList::domain() const {
   ASS(isArrowSort())
 
@@ -275,15 +272,15 @@ bool TermList::sameTopFunctor(TermList ss, TermList tt)
  */
 bool TermList::equals(TermList t1, TermList t2)
 {
-  static Stack<TermList*> stack(8);
+  static Stack<const TermList*> stack(8);
   ASS(stack.isEmpty());
 
-  TermList* ss=&t1;
-  TermList* tt=&t2;
+  const TermList* ss=&t1;
+  const TermList* tt=&t2;
   for(;;) {
     if (ss->isTerm() && tt->isTerm() && (!ss->term()->shared() || !tt->term()->shared())) {
-      Term* s=ss->term();
-      Term* t=tt->term();
+      auto s=ss->term();
+      auto t=tt->term();
       if (s->functor()!=t->functor()) {
         stack.reset();
         return false;
@@ -305,20 +302,6 @@ bool TermList::equals(TermList t1, TermList t2)
       stack.push(ss->next());
       stack.push(tt->next());
     }
-  }
-  return true;
-}
-
-/**
- * Return true if all proper terms in the @ args list are shared
- */
-bool TermList::allShared(TermList* args)
-{
-  while (args->isNonEmpty()) {
-    if (args->isTerm() && !args->term()->shared()) {
-      return false;
-    }
-    args = args->next();
   }
   return true;
 }
@@ -425,9 +408,8 @@ bool Term::containsSubterm(TermList trm) const
       stack.push(ts->next());
     }
     if (ts->isTerm()) {
-      ASSERT_VALID(*ts->term());
       if (ts->term()->arity()) {
-	stack.push(ts->term()->args());
+        stack.push(ts->term()->args());
       }
     }
     if (stack.isEmpty()) {
@@ -437,7 +419,7 @@ bool Term::containsSubterm(TermList trm) const
   }
 }
 
-size_t Term::countSubtermOccurrences(TermList subterm) {
+size_t Term::countSubtermOccurrences(TermList subterm) const {
   size_t res = 0;
 
   unsigned stWeight = subterm.isTerm() ? subterm.term()->weight() : 1;
@@ -473,9 +455,9 @@ bool TermList::containsAllVariablesOf(TermList t) const
   return true;
 }
 
-bool Term::containsAllVariablesOf(Term* t)
+bool Term::containsAllVariablesOf(const Term* t) const
 {
-  static DHSet<TermList, TermListHash, TermListHash2> vars;
+  static Set<TermList, TermListHash> vars;
   vars.reset();
 
   static VariableIterator vit;
@@ -551,7 +533,7 @@ std::string Term::variableToString(TermList var)
 std::string Term::prefixToString(bool mightNeedParens) const
 {
   if (isSpecial()) {
-    const Term::SpecialTermData* sd = getSpecialData();
+    auto sd = getSpecialData();
 
     switch(specialFunctor()) {
       case SpecialFunctor::FORMULA: {
@@ -680,7 +662,7 @@ std::string TermList::asArgsToString() const
     }
     const Term* t = ts->term();
 
-    if(t->isSort() && static_cast<AtomicSort*>(const_cast<Term*>(t))->isArrowSort()){
+    if(t->isSort() && static_cast<const AtomicSort*>(t)->isArrowSort()){
       res += t->toString();
       continue;
     }
@@ -959,7 +941,7 @@ bool Literal::isAnswerLiteral() const {
  * Apply @b subst to the term and return the result.
  * @since 28/12/2007 Manchester
  */
-Term* Term::apply(Substitution& subst)
+const Term* Term::apply(Substitution& subst) const
 {
   return SubstHelper::apply(this, subst);
 } // Term::apply
@@ -969,7 +951,7 @@ Term* Term::apply(Substitution& subst)
  * Apply @b subst to the literal and return the result.
  * @since 28/12/2007 Manchester
  */
-Literal* Literal::apply(Substitution& subst)
+const Literal* Literal::apply(Substitution& subst) const
 {
   return SubstHelper::apply(this, subst);
 } // Literal::apply
@@ -977,9 +959,9 @@ Literal* Literal::apply(Substitution& subst)
 /**
  * Return literal opposite to @b l.
  */
-Literal* Literal::complementaryLiteral(Literal* l)
+const Literal* Literal::complementaryLiteral(const Literal* l)
 {
-  Literal* res=env.sharing->tryGetOpposite(l);
+  auto res=env.sharing->tryGetOpposite(l);
   if (!res) {
     res=create(l,!l->polarity());
   }
@@ -1009,7 +991,7 @@ bool Literal::isFlexRigid() const
  *  structure if all arguments are shared.
  * @since 07/01/2008 Torrevieja
  */
-Term* Term::create(Term* t,TermList* args)
+const Term* Term::create(const Term* t,TermList* args)
 {
   ASS_EQ(t->getPreDataSize(), 0);
   ASS(!t->isLiteral())
@@ -1020,7 +1002,7 @@ Term* Term::create(Term* t,TermList* args)
 /** Create a new complex term, and insert it into the sharing
  *  structure if all arguments are shared.
  */
-Term* Term::create(unsigned function, unsigned arity, const TermList* args)
+const Term* Term::create(unsigned function, unsigned arity, const TermList* args)
 {
   ASS_EQ(env.signature->functionArity(function), arity);
 
@@ -1032,72 +1014,24 @@ Term* Term::create(unsigned function, unsigned arity, const TermList* args)
     for (auto i : range(0, arity)) {
       *s->nthArgument(i) = args[i];
     }
+    if (share) env.sharing->computeAndSetSharedTermData(s);
     return s;
   };
 
   if (share) {
-    bool created = false;
-    auto shared =
-      env.sharing->_terms.rawFindOrInsert(allocTerm,
+    return env.sharing->_terms.rawFindOrInsert(allocTerm,
         Term::termHash(function, [&](auto i){ return args[i]; }, arity),
-        [&](Term* t) { return t->functor() == function && range(0, arity).all([&](auto i) { return args[i] == *t->nthArgument(i); }); },
-        created);
-    if (created) {
-      env.sharing->computeAndSetSharedTermData(shared);
-    }
-    return shared;
+        [&](const Term* t) { return t->functor() == function && range(0, arity).all([&](auto i) { return args[i] == *t->nthArgument(i); }); });
   } else {
     return allocTerm();
   }
-}
-
-/** Create a new complex term, copy from @b t its function symbol and
- *  from the array @b args its arguments. Do not insert it into the sharing
- *  structure.
- * @since 07/01/2008 Torrevieja
- */
-Term* Term::createNonShared(Term* t,TermList* args)
-{
-  int arity = t->arity();
-  Term* s = new(arity) Term(*t);
-  s->_evalNormalForm = 0; // only shared terms carry this cache, @see isEvalNormalForm()
-  TermList* ss = s->args();
-  for (int i = 0;i < arity;i++) {
-    ASS(!args[i].isEmpty());
-    *ss-- = args[i];
-  }
-  return s;
-} // Term::createNonShared(const Term* t,Term* args)
-
-
-
-/** Create a new complex term, and do not insert it into the sharing
- *  structure.
- */
-Term* Term::createNonShared(unsigned function, unsigned arity, TermList* args)
-{
-  ASS_EQ(env.signature->functionArity(function), arity);
-
-  Term* s = new(arity) Term;
-  s->makeSymbol(function,arity);
-
-  TermList* ss = s->args();
-
-  TermList* curArg = args;
-  TermList* argStopper = args+arity;
-  while (curArg!=argStopper) {
-    *ss = *curArg;
-    --ss;
-    ++curArg;
-  }
-  return s;
 }
 
 /**
  * Create a (condition ? thenBranch : elseBranch) expression
  * and return the resulting term
  */
-Term* Term::createITE(Formula * condition, TermList thenBranch, TermList elseBranch, TermList branchSort)
+const Term* Term::createITE(Formula * condition, TermList thenBranch, TermList elseBranch, TermList branchSort)
 {
   Term* s = new(2,sizeof(SpecialTermData)) Term;
   s->makeSymbol(toNormalFunctor(SpecialFunctor::ITE), 2);
@@ -1115,7 +1049,7 @@ Term* Term::createITE(Formula * condition, TermList thenBranch, TermList elseBra
  * Create (let lhs <- rhs in t) expression and return
  * the resulting term
  */
-Term* Term::createLet(Formula* binding, TermList body, TermList bodySort)
+const Term* Term::createLet(Formula* binding, TermList body, TermList bodySort)
 {
 #if VDEBUG
   auto debugBinding = binding;
@@ -1140,7 +1074,7 @@ Term* Term::createLet(Formula* binding, TermList body, TermList bodySort)
  * Create a formula expression and return
  * the resulting term
  */
-Term* Term::createFormula(Formula* formula)
+const Term* Term::createFormula(Formula* formula)
 {
   Term* s = new(0,sizeof(SpecialTermData)) Term;
   s->makeSymbol(toNormalFunctor(SpecialFunctor::FORMULA), 0);
@@ -1154,7 +1088,7 @@ Term* Term::createFormula(Formula* formula)
  * Create a lambda term from a list of lambda vars and an
  * expression and returns the resulting term
  */
-Term* Term::createLambda(TermList lambdaExp, VSList* vars, TermList expSort){
+const Term* Term::createLambda(TermList lambdaExp, VSList* vars, TermList expSort){
   Term* s = new(0, sizeof(SpecialTermData)) Term;
   s->makeSymbol(toNormalFunctor(SpecialFunctor::LAMBDA), 0);
   s->getSpecialData()->_lambdaData.lambdaExp = lambdaExp;
@@ -1182,7 +1116,7 @@ TermList Term::SpecialTermData::getLambdaExpSort() const
   return sort;
 }
 
-Term *Term::createMatch(TermList sort, TermList matchedSort, unsigned int arity, TermList *elements) {
+const Term *Term::createMatch(TermList sort, TermList matchedSort, unsigned int arity, TermList *elements) {
   Term *s = new (arity, sizeof(SpecialTermData)) Term;
   s->makeSymbol(toNormalFunctor(SpecialFunctor::MATCH), arity);
   TermList *ss = s->args();
@@ -1199,7 +1133,7 @@ Term *Term::createMatch(TermList sort, TermList matchedSort, unsigned int arity,
   return s;
 }
 
-Term *Term::createCond(TermList sort, unsigned int arity, TermList *elements) {
+const Term *Term::createCond(TermList sort, unsigned int arity, TermList *elements) {
   ASS_GE(arity,3);      // at least one (condition,value) pair
   ASS(arity % 2 == 1);  // ... and the else
 
@@ -1218,7 +1152,7 @@ Term *Term::createCond(TermList sort, unsigned int arity, TermList *elements) {
   return s;
 }
 
-Term *Term::createMatchOrCond(Term *orig, TermList sort, unsigned int arity, TermList *elements) {
+const Term *Term::createMatchOrCond(const Term *orig, TermList sort, unsigned int arity, TermList *elements) {
   if (orig->isCond()) {
     return createCond(sort, arity, elements);
   }
@@ -1226,7 +1160,7 @@ Term *Term::createMatchOrCond(Term *orig, TermList sort, unsigned int arity, Ter
   return createMatch(sort, orig->getSpecialData()->getMatchedSort(), arity, elements);
 }
 
-TermList Term::condToITE(Term *t)
+TermList Term::condToITE(const Term *t)
 {
   ASS_EQ(t->specialFunctor(), SpecialFunctor::COND);
 
@@ -1243,28 +1177,13 @@ TermList Term::condToITE(Term *t)
   return res;
 }
 
-/** Create a new complex term, copy from @b t its function symbol and arity.
- *  Initialize its arguments by a dummy special variable.
- */
-Term* Term::createNonShared(Term* t)
-{
-  int arity = t->arity();
-  Term* s = new(arity) Term(*t);
-  s->_evalNormalForm = 0; // only shared terms carry this cache, @see isEvalNormalForm()
-  TermList* ss = s->args();
-  for (int i = 0;i < arity;i++) {
-    (*ss--).makeSpecialVar(0);
-  }
-  return s;
-} // Term::createNonShared(const Term* t)
-
 /** Create clone of complex term @b t. Do not insert it into the sharing
  *  structure.
  */
-Term* Term::cloneNonShared(Term* t)
+const Term* Term::cloneNonShared(const Term* t)
 {
   int arity = t->arity();
-  TermList* args = t->args();
+  auto args = t->args();
   Term* s = new(arity) Term(*t);
   s->_evalNormalForm = 0; // only shared terms carry this cache, @see isEvalNormalForm()
   TermList* ss = s->args();
@@ -1272,28 +1191,28 @@ Term* Term::cloneNonShared(Term* t)
     *ss-- = args[-i];
   }
   return s;
-} // Term::cloneNonShared(const Term* t,Term* args)
+} // Term::cloneNonShared(const Term* t)
 
-Term* Term::create1(unsigned fn, TermList arg)
+const Term* Term::create1(unsigned fn, TermList arg)
 { return Term::create(fn, { arg }); }
 
-Term* Term::create2(unsigned fn, TermList arg1, TermList arg2)
+const Term* Term::create2(unsigned fn, TermList arg1, TermList arg2)
 { return Term::create(fn, {arg1, arg2}); }
 
 
-Term* Term::create(unsigned fn, std::initializer_list<TermList> args)
+const Term* Term::create(unsigned fn, std::initializer_list<TermList> args)
 { return Term::create(fn, args.size(), args.begin()); }
 
 /**
  * Create singleton FOOL constants
  */
-Term* Term::foolTrue(){
-  static Term* _foolTrue = createConstant(env.signature->getFoolConstantSymbol(true));
+const Term* Term::foolTrue(){
+  static auto _foolTrue = createConstant(env.signature->getFoolConstantSymbol(true));
   return _foolTrue;
 }
 
-Term* Term::foolFalse(){
-  static Term* _foolFalse = createConstant(env.signature->getFoolConstantSymbol(false));
+const Term* Term::foolFalse(){
+  static auto _foolFalse = createConstant(env.signature->getFoolConstantSymbol(false));
   return _foolFalse;
 }
 
@@ -1308,27 +1227,27 @@ TermList AtomicSort::superSort(){
 }
 
 TermList AtomicSort::defaultSort(){
-  static AtomicSort* _default = createConstant(env.signature->getDefaultSort());
+  static auto _default = createConstant(env.signature->getDefaultSort());
   return TermList(_default);
 }
 
 TermList AtomicSort::boolSort(){
-  static AtomicSort* _bool = createConstant(env.signature->getBoolSort());
+  static auto _bool = createConstant(env.signature->getBoolSort());
   return TermList(_bool);
 }
 
 TermList AtomicSort::intSort(){
-  static AtomicSort* _int = createConstant(env.signature->getIntSort());
+  static auto _int = createConstant(env.signature->getIntSort());
   return TermList(_int);
 }
 
 TermList AtomicSort::realSort(){
-  static AtomicSort* _real = createConstant(env.signature->getRealSort());
+  static auto _real = createConstant(env.signature->getRealSort());
   return TermList(_real);
 }
 
 TermList AtomicSort::rationalSort(){
-  static AtomicSort* _rat = createConstant(env.signature->getRatSort());
+  static auto _rat = createConstant(env.signature->getRatSort());
   return TermList(_rat);
 }
 
@@ -1372,11 +1291,6 @@ TermList AtomicSort::arrowSort(const TermStack& domSorts, TermList range, bool f
   return res;
 }
 
-AtomicSort* AtomicSort::createConstant(const std::string& name)
-{
-  return createConstant(env.signature->addTypeCon(name,0)->number());
-}
-
 TermList AtomicSort::arraySort(TermList indexSort, TermList innerSort)
 {
   unsigned array = env.signature->getArrayConstructor();
@@ -1415,7 +1329,7 @@ bool Term::skip() const
       return false;
     }
   }
-  NonVariableIterator nvi(const_cast<Term*>(this));
+  NonVariableIterator nvi(this);
   while (nvi.hasNext()) {
     unsigned func=nvi.next().term()->functor();
     if (!env.signature->getFunction(func)->skip()) {
@@ -1482,7 +1396,7 @@ bool Term::isSuper() const {
 /** Create a new sort, and insert it into the sharing
  *  structure if all arguments are shared.
  */
-AtomicSort* AtomicSort::create(unsigned typeCon, unsigned arity, const TermList* args)
+const AtomicSort* AtomicSort::create(unsigned typeCon, unsigned arity, const TermList* args)
 {
   ASS_EQ(env.signature->typeConArity(typeCon), arity);
 
@@ -1494,21 +1408,14 @@ AtomicSort* AtomicSort::create(unsigned typeCon, unsigned arity, const TermList*
     for (auto i : range(0, arity)) {
       *s->nthArgument(i) = args[i];
     }
+    if (share) env.sharing->computeAndSetSharedSortData(s);
     return s;
   };
 
   if (share) {
-    bool created = false;
-    auto shared =
-      env.sharing->_sorts.rawFindOrInsert(allocTerm,
+    return env.sharing->_sorts.rawFindOrInsert(allocTerm,
         Term::termHash(typeCon, [&](auto i){ return args[i]; }, arity),
-        [&](AtomicSort* t) { return t->functor() == typeCon && range(0, arity).all([&](auto i) { return args[i] == *t->nthArgument(i); }); },
-        created
-        );
-    if (created) {
-      env.sharing->computeAndSetSharedSortData(shared);
-    }
-    return shared;
+        [&](const AtomicSort* t) { return t->functor() == typeCon && range(0, arity).all([&](auto i) { return args[i] == *t->nthArgument(i); }); });
   } else {
     return allocTerm();
   }
@@ -1519,54 +1426,21 @@ AtomicSort* AtomicSort::create(unsigned typeCon, unsigned arity, const TermList*
  *  structure if all arguments are shared.
  * @since 07/01/2008 Torrevieja
  */
-AtomicSort* AtomicSort::create(AtomicSort const* sort,TermList* args)
+const AtomicSort* AtomicSort::create(AtomicSort const* sort,TermList* args)
 {
   return AtomicSort::create(sort->functor(), sort->arity(), args);
 }
 
-AtomicSort* AtomicSort::createNonShared(AtomicSort const* sort,TermList* args) {
-  int arity = sort->arity();
-  AtomicSort* s = new(arity) AtomicSort(*sort);
-
-  TermList* ss = s->args();
-  for (int i = 0; i < arity; i++) {
-    ASS(!args[i].isEmpty())
-    *ss-- = args[i];
-  }
-  return s;
-}
-
-AtomicSort* AtomicSort::create2(unsigned tc, TermList arg1, TermList arg2)
+const AtomicSort* AtomicSort::create2(unsigned tc, TermList arg1, TermList arg2)
 {
   TermList args[] = {arg1, arg2};
   return AtomicSort::create(tc, 2, args);
 }
 
-
-/** Create a new complex sort, and do not insert it into the sharing
- *  structure.
- */
-AtomicSort* AtomicSort::createNonShared(unsigned typeCon, unsigned arity, TermList* args)
-{
-  ASS_EQ(env.signature->typeConArity(typeCon), arity);
-
-  AtomicSort* s = new(arity) AtomicSort(typeCon, arity);
-  TermList* ss = s->args();
-
-  TermList* curArg = args;
-  TermList* argStopper = args+arity;
-  while (curArg!=argStopper) {
-    *ss = *curArg;
-    --ss;
-    ++curArg;
-  }
-  return s;
-}
-
 /**
  * Return true iff headers of literals match each other.
  */
-bool Literal::headersMatch(Literal* l1, Literal* l2, bool complementary)
+bool Literal::headersMatch(const Literal* l1, const Literal* l2, bool complementary)
 {
   if (l1->_functor!=l2->_functor || (complementary?1:0)!=(l1->polarity()!=l2->polarity())) {
     return false;
@@ -1579,7 +1453,7 @@ bool Literal::headersMatch(Literal* l1, Literal* l2, bool complementary)
  *  structure if all arguments are shared.
  */
 template<class GetArg>
-Literal* Literal::create(unsigned predicate, unsigned arity, bool polarity, GetArg getArg, Option<TermList> twoVarEqSort)
+const Literal* Literal::create(unsigned predicate, unsigned arity, bool polarity, GetArg getArg, Option<TermList> twoVarEqSort)
 {
   ASS(!twoVarEqSort || (predicate == 0 && arity == 2 && getArg(0).isVar() && getArg(1).isVar()))
   ASS(predicate != 0 || arity == 2)
@@ -1601,23 +1475,20 @@ Literal* Literal::create(unsigned predicate, unsigned arity, bool polarity, GetA
       l->markTwoVarEquality();
       l->setTwoVarEqSort(*twoVarEqSort);
     }
+    if (share) {
+      if (twoVarEqSort)
+        env.sharing->computeAndSetSharedVarEqData(l, *twoVarEqSort);
+      else
+        env.sharing->computeAndSetSharedLiteralData(l);
+    }
     return l;
   };
 
   if (share) {
-    bool created = false;
-    auto shared =
-      env.sharing->_literals.rawFindOrInsert(allocLiteral,
+    auto shared = env.sharing->_literals.rawFindOrInsert(allocLiteral,
         Literal::literalHash(predicate, polarity, normArg, arity, twoVarEqSort),
-        [&](Literal* t) { return Literal::literalEquals(t, predicate, polarity, normArg, arity, twoVarEqSort); },
-        created);
+        [&](const Literal* t) { return Literal::literalEquals(t, predicate, polarity, normArg, arity, twoVarEqSort); });
 
-    if (created) {
-      if (twoVarEqSort)
-        env.sharing->computeAndSetSharedVarEqData(shared, *twoVarEqSort);
-      else
-        env.sharing->computeAndSetSharedLiteralData(shared);
-    }
     ASS(predicate != 0 || rightArgOrder(*shared->nthArgument(0), *shared->nthArgument(1)))
     return shared;
   } else {
@@ -1625,7 +1496,7 @@ Literal* Literal::create(unsigned predicate, unsigned arity, bool polarity, GetA
   }
 }
 
-Literal* Literal::create(unsigned predicate, unsigned arity, bool polarity, TermList* args)
+const Literal* Literal::create(unsigned predicate, unsigned arity, bool polarity, TermList* args)
 { return create(predicate, arity, polarity, [&](auto i) { return args[i]; }); }
 
 /** Create a new literal, copy from @b l its predicate symbol and
@@ -1633,7 +1504,7 @@ Literal* Literal::create(unsigned predicate, unsigned arity, bool polarity, Term
  *  into the sharing structure if all arguments are shared.
  * @since 07/01/2008 Torrevieja
  */
-Literal* Literal::create(Literal* l,bool polarity)
+const Literal* Literal::create(const Literal* l,bool polarity)
 {
   ASS_EQ(l->getPreDataSize(), 0);
 
@@ -1647,7 +1518,7 @@ Literal* Literal::create(Literal* l,bool polarity)
  *  structure if all arguments are shared.
  * @since 07/01/2008 Torrevieja
  */
-Literal* Literal::create(Literal* l,TermList* args)
+const Literal* Literal::create(const Literal* l,TermList* args)
 {
   return l->isEquality()
     ? Literal::createEquality(l->polarity(), args[0], args[1], SortHelper::getEqualityArgumentSort(l))
@@ -1664,7 +1535,7 @@ Literal* Literal::create(Literal* l,TermList* args)
  *
  * The equality may be between two variables.
  */
-Literal* Literal::createEquality (bool polarity, TermList arg1, TermList arg2, TermList sort)
+const Literal* Literal::createEquality (bool polarity, TermList arg1, TermList arg2, TermList sort)
 {
 #if VDEBUG
    TermList srt1, srt2;
@@ -1692,13 +1563,13 @@ Literal* Literal::createEquality (bool polarity, TermList arg1, TermList arg2, T
    return Literal::create(/* predicate */ 0, /* arity */ 2, polarity, getArg, someIf(arg1.isVar() && arg2.isVar(), [&](){ return sort; }));
 }
 
-Literal* Literal::create(unsigned predicate, bool polarity, std::initializer_list<TermList> args)
+const Literal* Literal::create(unsigned predicate, bool polarity, std::initializer_list<TermList> args)
 { return Literal::create(predicate, args.size(), polarity, [&](auto i) { return args.begin()[i]; }); }
 
-Literal* Literal::create1(unsigned predicate, bool polarity, TermList arg)
+const Literal* Literal::create1(unsigned predicate, bool polarity, TermList arg)
 { return Literal::create(predicate, polarity, { arg }); }
 
-Literal* Literal::create2(unsigned predicate, bool polarity, TermList arg1, TermList arg2)
+const Literal* Literal::create2(unsigned predicate, bool polarity, TermList arg1, TermList arg2)
 { return Literal::create(predicate, polarity, { arg1, arg2 }); }
 
 /** create a new term and copy from t the relevant part of t's content */
@@ -1757,45 +1628,6 @@ Term::Term() throw()
   info()._setDistinctVars(TERM_DIST_VAR_UNKNOWN);
 } // Term::Term
 
-Literal::Literal()
-{
-}
-
-AtomicSort::AtomicSort()
-{
-}
-
-#if VDEBUG
-std::string Term::headerToString() const
-{
-  std::string s("functor: ");
-  s += Int::toString(_functor) + ", arity: " + Int::toString(_arity)
-    + ", weight: " + Int::toString(_weight)
-    + ", vars: " + Int::toString(_vars)
-    + ", polarity: " + Int::toString(info()._polarity())
-    + ", shared: " + Int::toString(info()._shared())
-    + ", literal: " + Int::toString(info()._literal())
-    + ", order: " + Int::toString(info()._order())
-    + ", tag: " + Int::toString(info()._tag());
-  return s;
-}
-
-void Term::assertValid() const
-{
-  ASS_ALLOC_TYPE(this, "Term");
-  ASS_EQ(info()._tag(), FUN);
-}
-
-void TermList::assertValid() const
-{
-  if (this->isTerm()) {
-    ASS_ALLOC_TYPE(_term, "Term");
-    ASS_EQ(_term()->info()._tag(), FUN);
-  }
-}
-
-#endif
-
 std::ostream& Kernel::operator<<(std::ostream& out, TermList const& tl)
 {
   if (tl.isEmpty()) {
@@ -1839,7 +1671,7 @@ bool Kernel::operator<(const TermList& lhs, const TermList& rhs)
 bool Literal::rightArgOrder(TermList const& lhs, TermList const& rhs)
 { return !Indexing::TermSharing::argNormGt(lhs,rhs); }
 
-bool Kernel::positionIn(TermList& subterm,TermList* term,std::string& position)
+bool Kernel::positionIn(TermList& subterm,const TermList* term,std::string& position)
 {
    //cout << "positionIn " << subterm.toString() << " in " << term->toString() << endl;
 
@@ -1854,7 +1686,7 @@ bool Kernel::positionIn(TermList& subterm,TermList* term,std::string& position)
   return positionIn(subterm,term->term(),position);
 }
 
-bool Kernel::positionIn(TermList& subterm,Term* term,std::string& position)
+bool Kernel::positionIn(TermList& subterm,const Term* term,std::string& position)
 {
   //cout << "positionIn " << subterm.toString() << " in " << term->toString() << endl;
 
@@ -1865,7 +1697,7 @@ bool Kernel::positionIn(TermList& subterm,Term* term,std::string& position)
   if(term->arity()==0) return false;
 
   unsigned pos=1;
-  TermList* ts = term->args();
+  auto ts = term->args();
   while(true){
     if(*ts==subterm){
       position=Lib::Int::toString(pos);

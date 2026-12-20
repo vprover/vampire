@@ -3,8 +3,8 @@ Finite domain axiom found:
 Loading model...
 Detected model with 1 sorts.
   domain for $i of size 2, domain elements are:
-    'fmb_$i_1'
     'fmb_$i_2'
+    'fmb_$i_1'
 Model loaded
 Checking formulas...
 Checking 1. f(X0) = g(X0) [input]...

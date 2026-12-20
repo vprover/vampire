@@ -430,7 +430,7 @@ PredicateSplitPassiveClauseContainer(isOutermost, opt, name, std::move(queues), 
 
 std::pair<float,float> TheoryMultiSplitPassiveClauseContainer::computeTheoryFeatures(Clause* cl) const
 {
-  auto* cached = _teoryFeatureCache.findPtr(cl->number());
+  auto* cached = _teoryFeatureCache.getPtr(cl->number());
   if (cached) return *cached;
 
   float th = 0.0f, all = 0.0f;
@@ -491,7 +491,7 @@ unsigned numOfAppVarsAndLambdas(TermList t, unsigned lambdaWeight, unsigned appl
   }
   const Term* tt = t.term();
 
-  static DHMap<const Term*,unsigned, FnvHash, PtrIdentityHash> cache;
+  static Map<const Term*,unsigned, FnvHash> cache;
   unsigned* cached;
   if (!cache.getValuePtr(tt,cached)) {
     return *cached;
@@ -516,7 +516,7 @@ unsigned numOfAppVarsAndLambdas(TermList t, unsigned lambdaWeight, unsigned appl
   }
 
   // reallocation may occur in-between, so ask for the pointer again
-  ALWAYS(cached = cache.findPtr(tt));
+  ALWAYS(cached = cache.getPtr(tt));
   *cached = res;
   return res;
 }

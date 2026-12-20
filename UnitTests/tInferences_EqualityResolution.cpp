@@ -96,7 +96,7 @@ TEST_GENERATION(test_07,
 
 TEST_GENERATION(test_hol_01,
     Generation::AsymmetricTest()
-      .input(clause({ selected(ap(ap(x.sort(arrow({s, s},s)), a), b) != b), selected(x != f()) }))
+      .input(clause({ selected(ap(x.sort(arrow({s, s},s)), {a, b}) != b), selected(x != f()) }))
       .options({
         { "literal_maximality_aftercheck", "off" },
       })

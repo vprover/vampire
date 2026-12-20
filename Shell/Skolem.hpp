@@ -17,7 +17,7 @@
 #ifndef __Skolem__
 #define __Skolem__
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Stack.hpp"
 
 #include "Kernel/Substitution.hpp"
@@ -81,7 +81,7 @@ private:
     BoolList* occurs_below;
   };
   // from vars to their VarOccInfo
-  typedef DHMap<unsigned,VarOccInfo, FnvHash, IdentityHash> VarOccInfos;
+  typedef Map<unsigned,VarOccInfo, FnvHash> VarOccInfos;
   /* starts empty at the top level, and fininshes also empty 
      after bubbling up from the recursion;
      Only used temporarily during preskolemise! */
@@ -94,19 +94,19 @@ private:
     VarSet* exist;
   };
   // stored by the blocks, i.e. those Formulas* with the EXISTS connective
-  typedef DHMap<Formula*,ExVarDepInfo, FnvHash, PtrIdentityHash> ExVarDepInfos; 
+  typedef Map<Formula*,ExVarDepInfo, FnvHash> ExVarDepInfos;
   ExVarDepInfos _varDeps;
 
   // map from an existential variable to its quantified formula (= block of quantifiers)
-  DHMap<unsigned, Formula*, FnvHash, IdentityHash> _blockLookup;
+  Map<unsigned, Formula*, FnvHash> _blockLookup;
 
   /** map var --> sort */
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varSorts;
+  Map<unsigned,TermList, FnvHash> _varSorts;
 
   // for some heuristic evaluations after we are done
   
   // (variable, new skolem term replacing the variable, new skolem functor)
-  Stack<std::tuple<unsigned, Term*, unsigned>> _introducedSkolemSyms;
+  Stack<std::tuple<unsigned, const Term*, unsigned>> _introducedSkolemSyms;
 
   FormulaUnit* _beingSkolemised;
 

@@ -673,7 +673,7 @@ AbstractionOracle::AbstractionResult alasca(AbstractingUnifier& au, TermSpec con
     return AbstractionResult(equalIf());
 
   } else if (nVars > 0) {
-     Recycled<DHSet<TermSpec, TermSpecHash, TermSpecHash2>> shieldedVars;
+     Recycled<Set<TermSpec, TermSpecHash>> shieldedVars;
      for (auto i : range(nVars, diff.size())) {
        Recycled<Stack<TermSpec>> todo;
        todo->push(diff[i].first);
@@ -799,10 +799,10 @@ struct FloorUwaState {
   RStack<Monom> mixVars;
   RStack<Monom> ratAtoms;
   RStack<Monom> intAtoms;
-  Recycled<DHSet<VarSpec, VarSpecHash, VarSpecHash2>> ratVarSet;
-  Recycled<DHSet<VarSpec, VarSpecHash, VarSpecHash2>> mixVarSet;
-  Recycled<DHSet<VarSpec, VarSpecHash, VarSpecHash2>> intVarSet;
-  Recycled<DHSet<VarSpec, VarSpecHash, VarSpecHash2>> shieldedVars;
+  Recycled<Set<VarSpec, VarSpecHash>> ratVarSet;
+  Recycled<Set<VarSpec, VarSpecHash>> mixVarSet;
+  Recycled<Set<VarSpec, VarSpecHash>> intVarSet;
+  Recycled<Set<VarSpec, VarSpecHash>> shieldedVars;
 
   bool isShielded(TermSpec t) const { return shieldedVars->find(t.varSpec()); }
   bool isMixVar(VarSpec v) const { return mixVarSet->find(v) || (intVarSet->find(v) && ratVarSet->find(v)); }
@@ -1073,7 +1073,7 @@ struct FloorUwaState {
     }
     auto positive() const { return summands().filter([](auto& x) { return x.second > 0; }); }
     auto negative() const { return summands().filter([](auto& x) { return x.second < 0; }); }
-    static unsigned hash(Term* t) {
+    static unsigned hash(const Term* t) {
       return ASig::ifLinMul(t, [](auto& k, auto t) { return hash(t.term()); })
           || ASig::ifFloor(t, [](auto t) { return 2 * hash(t.term()) + 1; })
           || ASig::ifAdd(t, [](auto l, auto r) { return hash(l.term()) + hash(r.term()); })
@@ -1325,23 +1325,23 @@ UnificationConstraint UnificationConstraintStack::pop(Option<BacktrackData&> bd)
   return old;
 }
 
-Recycled<Stack<Literal*>> UnificationConstraintStack::literals(RobSubstitution& s)
+Recycled<LiteralStack> UnificationConstraintStack::literals(RobSubstitution& s)
 {
-  Recycled<Stack<Literal*>> out;
+  Recycled<LiteralStack> out;
   out->reserve(_cont.size());
   out->loadFromIterator(literalIter(s));
   return out;
 }
 
 
-Option<Literal*> UnificationConstraint::toLiteral(RobSubstitution& s)
+Option<const Literal*> UnificationConstraint::toLiteral(RobSubstitution& s)
 {
   auto t1 = _t1.toTerm(s);
   auto t2 = _t2.toTerm(s);
   auto sort = _sort.toTerm(s);
   return t1 == t2
-    ? Option<Literal*>()
-    : Option<Literal*>(Literal::createEquality(false, t1, t2, sort));
+    ? Option<const Literal*>()
+    : Option<const Literal*>(Literal::createEquality(false, t1, t2, sort));
 }
 
 
@@ -1448,7 +1448,7 @@ bool AbstractingUnifier::unify(TermSpec t1, TermSpec t2, bool& progress)
 
     // Save encountered unification pairs to avoid
     // recomputing their unification
-    Recycled<DHSet<std::pair<TermSpec,TermSpec>, PairHash<TermSpecHash,TermSpecHash>, PairHash<TermSpecHash2,TermSpecHash2>>> encountered;
+    Recycled<Set<std::pair<TermSpec,TermSpec>, PairHash<TermSpecHash,TermSpecHash>>> encountered;
 
     Option<AbstractionOracle::AbstractionResult> absRes;
     auto doAbstract = [&](auto& l, auto& r) -> bool

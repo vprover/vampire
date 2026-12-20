@@ -29,7 +29,7 @@ public:
   static Clause* flatten(Clause* c);
 
 private:
-  static bool isShallow(Literal* lit);
+  static bool isShallow(const Literal* lit);
 
   // Get rid of negative inequalities x!=y among variables
   static Clause* resolveNegativeVariableEqualities(Clause* cl);

@@ -75,7 +75,7 @@ void GoalGuessing::countPerUnitUsage(UnitList* units)
   while(uit.hasNext()) {
     collectFunctors(uit.next());
 
-    DHSet<unsigned, FnvHash, IdentityHash>::Iterator fit(_functorsInUnit);
+    Set<unsigned, FnvHash>::Iterator fit(_functorsInUnit);
     while(fit.hasNext()) {
       _perUnitUsageCount[fit.next()]++;
     }
@@ -91,7 +91,7 @@ void GoalGuessing::collectFunctors(Unit* u)
 
   auto collect = [this](TermList ts) {
     if(ts.isTerm()) {
-      Term* t = ts.term();
+      auto t = ts.term();
       if(!t->isSpecial() && !t->isSort()) {
         _functorsInUnit.insert(t->functor());
       }
@@ -176,9 +176,7 @@ bool GoalGuessing::apply(FormulaUnit* fu)
     return true;
   }
 
-  SubformulaIterator sfit(fu->formula());
-  while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(fu->formula()))) {
     if (sf->connective() == LITERAL && apply(sf->literal())){
       fu->inference().setGoalAffinity(GoalAffinity::CONJECTURE);
       return true;
@@ -187,7 +185,7 @@ bool GoalGuessing::apply(FormulaUnit* fu)
   return false;
 }
 
-bool GoalGuessing::apply(Literal* lit)
+bool GoalGuessing::apply(const Literal* lit)
 {
   if(!_checkSymbols){ return false; }
 

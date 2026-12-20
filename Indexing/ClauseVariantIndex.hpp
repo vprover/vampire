@@ -18,7 +18,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Indexing/LiteralSubstitutionTree.hpp"
 
 #include "Kernel/Term.hpp"
@@ -35,7 +35,7 @@ public:
 
   virtual void insert(Clause* cl) = 0;
 
-  virtual ClauseIterator retrieveVariants(Literal* const * lits, unsigned length) = 0;
+  virtual ClauseIterator retrieveVariants(const Literal* const * lits, unsigned length) = 0;
   ClauseIterator retrieveVariants(Clause* cl)
   {
     // std::cout << "retrieveVariants for " <<  cl->toString() << std::endl;
@@ -53,14 +53,27 @@ public:
 
   void insert(Clause* cl) override;
 
-  ClauseIterator retrieveVariants(Literal* const * lits, unsigned length) override;
+  ClauseIterator retrieveVariants(const Literal* const * lits, unsigned length) override;
 
 private:
   struct VariableIgnoringComparator;
 
-  typedef DHMap<unsigned, unsigned char, FnvHash, IdentityHash> VarCounts; // overflows allowed
+  /** occurrences of each variable, indexed by its number; hashed as unsigned char (overflows allowed) */
+  struct VarCounts {
+    Stack<unsigned> counts;
+    Stack<unsigned> seen;
+    void reset() {
+      for (unsigned v : iterTraits(seen.iter())) counts[v] = 0;
+      seen.reset();
+    }
+    void count(unsigned v) {
+      while (counts.size() <= v) counts.push(0);
+      if (counts[v]++ == 0) seen.push(v);
+    }
+    unsigned size() const { return seen.size(); }
+  };
 
-  unsigned termFunctorHash(Term* t, unsigned hash_begin) {
+  unsigned termFunctorHash(const Term* t, unsigned hash_begin) {
     unsigned func = t->functor();
     // std::cout << "will hash funtor " << func << std::endl;
     return FnvHash::hash(func, hash_begin);
@@ -69,23 +82,18 @@ private:
   unsigned computeHashAndCountVariables(unsigned var, VarCounts& varCnts, unsigned hash_begin) {
     const unsigned varHash = 1u;
 
-    unsigned char* pcnt;
-    if (varCnts.getValuePtr(var,pcnt)) {
-      *pcnt = 1;
-    } else {
-      (*pcnt)++;
-    }
+    varCnts.count(var);
 
     // std::cout << "will hash variable" << std::endl;
     return FnvHash::hash(varHash, hash_begin);
   }
 
-  unsigned computeHashAndCountVariables(TermList* tl, VarCounts& varCnts, unsigned hash_begin);
-  unsigned computeHashAndCountVariables(Literal* l, VarCounts& varCnts, unsigned hash_begin);
+  unsigned computeHashAndCountVariables(const TermList* tl, VarCounts& varCnts, unsigned hash_begin);
+  unsigned computeHashAndCountVariables(const Literal* l, VarCounts& varCnts, unsigned hash_begin);
 
-  unsigned computeHash(Literal* const * lits, unsigned length);
+  unsigned computeHash(const Literal* const * lits, unsigned length);
 
-  DHMap<unsigned, ClauseList*, FnvHash, IdentityHash> _entries;
+  Map<unsigned, ClauseList*, FnvHash> _entries;
 };
 
 };

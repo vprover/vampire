@@ -26,7 +26,7 @@ namespace Shell {
       _subexpressions.push(Expression(f));
     }
   }
-  SubexpressionIterator::SubexpressionIterator(Term* t) {
+  SubexpressionIterator::SubexpressionIterator(const Term* t) {
     _subexpressions.push(Expression(TermList(t)));
   }
   SubexpressionIterator::SubexpressionIterator(TermList ts) {
@@ -110,10 +110,10 @@ namespace Shell {
         }
 
         ASS(ts.isTerm());
-        Term* term = ts.term();
+        auto term = ts.term();
 
         if (term->isSpecial()) {
-          Term::SpecialTermData* sd = term->getSpecialData();
+          auto sd = term->getSpecialData();
           switch (sd->specialFunctor()) {
             case SpecialFunctor::FORMULA:
               /**

@@ -8,8 +8,8 @@
  * and in the source directory
  */
 
-#include "Lib/DHMap.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Map.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Stack.hpp"
 
 #include "FMB/CliqueFinder.hpp"
@@ -36,24 +36,24 @@ public:
 
   ~Graph()
   {
-    DHMap<unsigned,DHSet<unsigned, FnvHash, IdentityHash>*, FnvHash, IdentityHash>::Iterator it(_map);
+    Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>::Iterator it(_map);
     while (it.hasNext()) {
-      delete it.next();
+      delete it.next().value();
     }
   }
 
 private:
   void halfEdge(unsigned a, unsigned b)
   {
-    DHSet<unsigned, FnvHash, IdentityHash>* nbs;
+    Set<unsigned, FnvHash>* nbs;
     if (!_map.find(a,nbs)) {
-      nbs = new DHSet<unsigned, FnvHash, IdentityHash>();
+      nbs = new Set<unsigned, FnvHash>();
       _map.insert(a,nbs);
     }
     nbs->insert(b);
   }
 
-  DHMap<unsigned,DHSet<unsigned, FnvHash, IdentityHash>*, FnvHash, IdentityHash> _map;
+  Map<unsigned,Set<unsigned, FnvHash>*, FnvHash> _map;
 };
 
 // a single edge: the smallest interesting case, and the one FMB meets for a pair of

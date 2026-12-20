@@ -4,12 +4,12 @@ Finite domain axiom found:
 6. ! [X0 : $o] : ((X0 = $false) | (X0 = $true)) [input]
 Loading model...
 Detected model with 2 sorts.
-  domain for $i of size 2, domain elements are:
-    'fmb_$i_1'
-    'fmb_$i_2'
   domain for $o of size 2, domain elements are:
     $true
     $false
+  domain for $i of size 2, domain elements are:
+    'fmb_$i_1'
+    'fmb_$i_2'
 Model loaded
 Checking formulas...
 Checking 1. f(a) = $true [input]...

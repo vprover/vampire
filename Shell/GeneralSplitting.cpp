@@ -14,7 +14,7 @@
 
 #include "GeneralSplitting.hpp"
 
-#include "Lib/DHMultiset.hpp"
+#include "Lib/MultiSet.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Set.hpp"
 
@@ -116,12 +116,12 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
 
   Set<unsigned, FnvHash> vars;
   //only edges from lower to higher variable are included
-  DHMultiset<pair<unsigned, unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash> > connections;
-  DHMultiset<unsigned, FnvHash, IdentityHash> degrees;
+  Lib::Set<pair<unsigned, unsigned>, PairHash<FnvHash,FnvHash>> connections;
+  Lib::MultiSet<unsigned, FnvHash> degrees;
 
 
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
+    auto lit=(*cl)[i];
     Set<unsigned, FnvHash> litVars;
 
     VariableIterator vit(lit);
@@ -143,9 +143,9 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
   ASS_NEQ(v1,v2);
   bool inserted;
   if(v1>v2) {
-    inserted= connections.insert(make_pair(v2,v1))==1;
+    inserted = connections.insert(make_pair(v2,v1));
   } else {
-    inserted= connections.insert(make_pair(v1,v2))==1;
+    inserted = connections.insert(make_pair(v1,v2));
   }
   if(inserted) {
     degrees.insert(v1);
@@ -181,13 +181,13 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
     return false;
   }
 
-  Stack<Literal*> mdvLits;
-  Stack<Literal*> otherLits;
+  LiteralStack mdvLits;
+  LiteralStack otherLits;
   Color mdvColor=COLOR_TRANSPARENT;
   Color otherColor=COLOR_TRANSPARENT;
 
   for(unsigned i=0;i<clen;i++) {
-    Literal* lit=(*cl)[i];
+    auto lit=(*cl)[i];
     if(lit->containsSubterm(TermList(minDegVar, false))) {
       mdvLits.push(lit);
       mdvColor=static_cast<Color>(mdvColor | lit->color());
@@ -202,10 +202,10 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
   static TermStack argSorts;
   argSorts.reset();
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
+  Map<unsigned,TermList, FnvHash> varSorts;
   SortHelper::collectVariableSorts(cl, varSorts);
 
-  DHMultiset<unsigned, FnvHash, IdentityHash>::SetIterator nivit(degrees); //iterating just over non-isolated vars
+  Lib::MultiSet<unsigned, FnvHash>::SetIterator nivit(degrees); //iterating just over non-isolated vars
   while(nivit.hasNext()) {
     unsigned var=nivit.next();
     if(minDegVar==var) {
@@ -238,9 +238,9 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
 
 
   ASS_EQ(args.size(), minDeg);
-  Literal* pnLit=Literal::create(namingPred, minDeg, true, args.begin());
+  auto pnLit=Literal::create(namingPred, minDeg, true, args.begin());
   mdvLits.push(pnLit);
-  Literal* nnLit=Literal::create(namingPred, minDeg, false, args.begin());
+  auto nnLit=Literal::create(namingPred, minDeg, false, args.begin());
   otherLits.push(nnLit);
 
   Clause* mdvCl=Clause::fromStack(mdvLits, NonspecificInference0(cl->goalAffinity(),InferenceRule::GENERAL_SPLITTING_COMPONENT));

@@ -12,8 +12,6 @@
  * Implements class Choice.
  */
 
-#include "Debug/TimeProfiling.hpp"
-
 #include "Kernel/OperatorType.hpp"
 #include "Kernel/SortHelper.hpp"
 #include "Kernel/Signature.hpp"
@@ -26,7 +24,7 @@
 #include "Lib/Environment.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Lib/VirtualIterator.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 
 #include "Choice.hpp"
 
@@ -122,7 +120,7 @@ private:
 
 struct Choice::ResultFn
 {
-  VirtualIterator<Clause*> operator() (Term* t){
+  VirtualIterator<Clause*> operator() (const Term* t){
     TermList term(t);
     TermList op = term.lhs();
     if(op.isVar()){
@@ -136,7 +134,7 @@ struct Choice::ResultFn
 
 struct Choice::IsChoiceTerm
 {
-  bool operator()(Term* t)
+  bool operator()(const Term* t)
   {
     if (t->isLambdaTerm()) {
       return false;
@@ -160,8 +158,8 @@ struct Choice::IsChoiceTerm
 ClauseIterator Choice::generateClauses(Clause* premise)
 {
   return pvi(premise->getSelectedLiteralIterator()
-    .flatMap([](Literal* lit) {
-      return getUniquePersistentIterator<FnvHash, PtrIdentityHash>(NonVariableNonTypeIterator(lit));
+    .flatMap([](const Literal* lit) {
+      return getUniquePersistentIterator<FnvHash>(NonVariableNonTypeIterator(lit));
     })
     .filter(IsChoiceTerm())
     .flatMap(ResultFn())

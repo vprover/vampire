@@ -69,7 +69,8 @@ TEST_FUN(resolution_eliminated_variable)
   DECL_SORT(t)
   DECL_PRED(p, {s})
   DECL_PRED(q, {t})
-  Literal *positive = p(x), *negative = ~p(x);
+  auto positive = p(x);
+  auto negative = ~p(x);
   auto left = clause({positive, q(y)});
   auto right = clause({negative});
   auto conclusion = clause({q(y)}, GeneratingInference2(InferenceRule::RESOLUTION, left, right));
@@ -85,7 +86,8 @@ TEST_FUN(resolution_reordered_conclusion)
   DECL_PRED(p, {s})
   DECL_PRED(q, {s, t})
   DECL_PRED(r, {t})
-  Literal *positive = p(x), *negative = ~p(x);
+  auto positive = p(x);
+  auto negative = ~p(x);
   auto left = clause({positive, q(x,y)});
   auto right = clause({negative, r(z)});
   auto conclusion = clause({r(x), q(z,y)}, GeneratingInference2(InferenceRule::RESOLUTION, left, right));
@@ -98,7 +100,8 @@ TEST_FUN(resolution_empty_conclusion)
   DECL_DEFAULT_VARS
   DECL_SORT(s)
   DECL_PRED(p, {s})
-  Literal *positive = p(x), *negative = ~p(x);
+  auto positive = p(x);
+  auto negative = ~p(x);
   auto left = clause({positive}), right = clause({negative});
   auto conclusion = clause(Stack<Lit>(), GeneratingInference2(InferenceRule::RESOLUTION, left, right));
   env.proofExtra.insert(conclusion, new Inferences::BinaryResolutionExtra(positive, negative));
@@ -112,7 +115,8 @@ TEST_FUN(factoring_renamed_conclusion)
   DECL_SORT(t)
   DECL_PRED(p, {s})
   DECL_PRED(q, {t})
-  Literal *selected = p(x), *other = p(y);
+  auto selected = p(x);
+  auto other = p(y);
   auto premise = clause({selected, other, q(z)});
   auto conclusion = clause({q(x), p(y)}, GeneratingInference1(InferenceRule::FACTORING, premise));
   env.proofExtra.insert(conclusion, new Inferences::FactoringExtra(selected, other));
@@ -127,7 +131,7 @@ TEST_FUN(equality_resolution_renamed_conclusion)
   DECL_FUNC(f, {s}, s)
   DECL_PRED(q, {t})
   DECL_PRED(r, {s})
-  Literal *selected = f(x) != f(y);
+  auto selected = f(x) != f(y);
   auto premise = clause({selected, q(z), r(x)});
   auto conclusion = clause({q(y), r(x)}, GeneratingInference1(InferenceRule::EQUALITY_RESOLUTION, premise));
   env.proofExtra.insert(conclusion, new Inferences::EqualityResolutionExtra(selected));
@@ -140,7 +144,8 @@ TEST_FUN(resolution_duplicate_literals)
   DECL_SORT(s)
   DECL_PRED(p, {s})
   DECL_PRED(q, {s})
-  Literal *positive = p(x), *negative = ~p(y);
+  auto positive = p(x);
+  auto negative = ~p(y);
   auto left = clause({positive, q(x)}), right = clause({negative, q(y)});
   auto conclusion = clause({q(z), q(z)}, GeneratingInference2(InferenceRule::RESOLUTION, left, right));
   env.proofExtra.insert(conclusion, new Inferences::BinaryResolutionExtra(positive, negative));
@@ -154,7 +159,8 @@ TEST_FUN(resolution_multiple_candidates)
   DECL_FUNC(f, {s}, s)
   DECL_PRED(p, {s})
   DECL_PRED(q, {s, s})
-  Literal *positive = p(x), *negative = ~p(x);
+  auto positive = p(x);
+  auto negative = ~p(x);
   auto left = clause({positive, q(x,x), q(x,f(x))}), right = clause({negative});
   auto conclusion = clause({q(z,f(z)), q(z,z)}, GeneratingInference2(InferenceRule::RESOLUTION, left, right));
   env.proofExtra.insert(conclusion, new Inferences::BinaryResolutionExtra(positive, negative));
@@ -167,7 +173,8 @@ TEST_FUN(resolution_equality_arguments)
   DECL_SORT(s)
   DECL_FUNC(f, {s}, s)
   DECL_PRED(p, {s})
-  Literal *positive = p(x), *negative = ~p(x);
+  auto positive = p(x);
+  auto negative = ~p(x);
   auto left = clause({positive, f(x) == y}), right = clause({negative});
   auto conclusion = clause({x == f(z)}, GeneratingInference2(InferenceRule::RESOLUTION, left, right));
   env.proofExtra.insert(conclusion, new Inferences::BinaryResolutionExtra(positive, negative));

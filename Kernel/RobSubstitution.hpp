@@ -22,7 +22,7 @@
 #include "Lib/Recycled.hpp"
 #include "Term.hpp"
 #include "Lib/Hash.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Kernel/BottomUpEvaluation.hpp"
 #include "Lib/Environment.hpp"
@@ -200,20 +200,10 @@ struct VarSpecHash {
   static unsigned hash(VarSpec v) { return HashUtils::combine(v._self.content(), v.index); }
 };
 
-// secondary hash: the same two words the other way round
-struct VarSpecHash2 {
-  static unsigned hash(VarSpec v) { return HashUtils::combine(v.index, v._self.content()); }
-};
-
 // hash a TermSpec by its term and its bank index
 struct TermSpecHash {
   static unsigned hash(TermSpec const& s)
   { return TupleHash<TermListHash, FnvHash>::hash(s.asTuple()); }
-};
-
-struct TermSpecHash2 {
-  static unsigned hash(TermSpec const& s)
-  { return TupleHash<TermListHash2, IdentityHash>::hash(s.asTuple()); }
 };
 
 /** A wrapper around TermSpec that automatically dereferences the TermSpec with respect to some RobSubstition when 
@@ -283,7 +273,7 @@ public:
   : _t1(std::move(t1)), _t2(std::move(t2)), _sort(std::move(sort))
   {}
 
-  Option<Literal*> toLiteral(RobSubstitution& s);
+  Option<const Literal*> toLiteral(RobSubstitution& s);
 
   TermSpec const& lhs() const { return _t1; }
   TermSpec const& rhs() const { return _t2; }
@@ -304,12 +294,12 @@ class RobSubstitution
   friend class AbstractingUnifier;
   friend class UnificationConstraint;
  
-  DHMap<VarSpec, TermSpec, VarSpecHash, VarSpecHash2> _bindings;
-  mutable DHMap<VarSpec, unsigned, VarSpecHash, VarSpecHash2> _outputVarBindings;
+  Map<VarSpec, TermSpec, VarSpecHash> _bindings;
+  mutable Map<VarSpec, unsigned, VarSpecHash> _outputVarBindings;
   mutable bool _startedBindingOutputVars;
   mutable unsigned _nextUnboundAvailable;
   mutable unsigned _nextGlueAvailable;
-  DHMap<TermSpec, unsigned, TermSpecHash, TermSpecHash2> _gluedTerms;
+  Map<TermSpec, unsigned, TermSpecHash> _gluedTerms;
   mutable OnlyMemorizeNonVar<TermList> _applyMemo;
 
 public:
@@ -322,15 +312,15 @@ public:
     , _gluedTerms() 
   {}
 
-  SubstIterator matches(Literal* base, int baseIndex,
-	  Literal* instance, int instanceIndex, bool complementary);
-  SubstIterator unifiers(Literal* l1, int l1Index, Literal* l2, int l2Index, bool complementary);
+  SubstIterator matches(const Literal* base, int baseIndex,
+	  const Literal* instance, int instanceIndex, bool complementary);
+  SubstIterator unifiers(const Literal* l1, int l1Index, const Literal* l2, int l2Index, bool complementary);
 
   bool unify(TermList t1,int index1, TermList t2, int index2);
   bool match(TermList base,int baseIndex, TermList instance, int instanceIndex);
 
-  bool unifyArgs(Term* t1,int index1, Term* t2, int index2);
-  bool matchArgs(Term* base,int baseIndex, Term* instance, int instanceIndex);
+  bool unifyArgs(const Term* t1,int index1, const Term* t2, int index2);
+  bool matchArgs(const Term* base,int baseIndex, const Term* instance, int instanceIndex);
 
   void denormalize(const Renaming& normalizer, int normalIndex, int denormalizedIndex);
   bool isUnbound(VarSpec v) const;
@@ -449,11 +439,11 @@ public:
   TermList::Top getSpecialVarTop(unsigned specialVar, unsigned index) const;
   TermList apply(TermList t, int index) const;
   TermList applyGlue(TermList t, int index);
-  Literal* apply(Literal* lit, int index) const;
+  const Literal* apply(const Literal* lit, int index) const;
   TypedTermList apply(TypedTermList t, int index) const { return TypedTermList(apply(TermList(t), index), apply(t.sort(), index)); }
-  Stack<Literal*> apply(Stack<Literal*> cl, int index) const;
+  LiteralStack apply(LiteralStack cl, int index) const;
   size_t getApplicationResultWeight(TermList t, int index) const;
-  size_t getApplicationResultWeight(Literal* lit, int index) const;
+  size_t getApplicationResultWeight(const Literal* lit, int index) const;
 
   bool isEmpty() const { return _bindings.size() == 0 && _outputVarBindings.size() == 0; }
 
@@ -483,8 +473,8 @@ private:
   RobSubstitution(const RobSubstitution& obj) = delete;
   RobSubstitution& operator=(const RobSubstitution& obj) = delete;
 
-  template<class T, class H1, class H2>
-  void bind(DHMap<VarSpec, T, H1, H2>& map, const VarSpec& v, T b);
+  template<class T, class Hash>
+  void bind(Map<VarSpec, T, Hash>& map, const VarSpec& v, T b);
   void bind(const VarSpec& v, TermSpec b);
   void bindVar(const VarSpec& var, const VarSpec& to);
   bool match(TermSpec base, TermSpec instance);
@@ -496,7 +486,7 @@ private:
 
   template<class Fn>
   SubstIterator getAssocIterator(RobSubstitution* subst,
-    Literal* l1, int l1Index, Literal* l2, int l2Index, bool complementary);
+    const Literal* l1, int l1Index, const Literal* l2, int l2Index, bool complementary);
 
   template<class Fn>
   struct AssocContext;

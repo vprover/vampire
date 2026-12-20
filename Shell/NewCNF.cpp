@@ -126,7 +126,7 @@ void NewCNF::clausify(FormulaUnit* unit,Stack<Clause*>& output, Substitution* su
   _freeVars.reset();
 
   { // destroy the cached substitution entries
-    DHMap<BindingList*,Substitution*, FnvHash, PtrIdentityHash>::DelIterator dIt(_substitutionsByBindings);
+    Map<BindingList*,Substitution*, FnvHash>::DelIterator dIt(_substitutionsByBindings);
     while (dIt.hasNext()) {
       delete dIt.next();
       dIt.del();
@@ -137,8 +137,8 @@ void NewCNF::clausify(FormulaUnit* unit,Stack<Clause*>& output, Substitution* su
   ASS(_occurrences.isEmpty());
 }
 
-void NewCNF::process(Literal* literal, Occurrences &occurrences) {
-  LOG2("process(Literal*)", literal->toString());
+void NewCNF::process(const Literal* literal, Occurrences &occurrences) {
+  LOG2("process(const Literal*)", literal->toString());
   LOG2("occurrences.size", occurrences.size());
 
   // shared literals don't contain fool stuff
@@ -161,7 +161,7 @@ void NewCNF::process(Literal* literal, Occurrences &occurrences) {
     arguments.push(findITEs(ait.next(), variables, conditions, thenBranches,
       elseBranches, matchVariables, matchConditions, matchBranches));
   }
-  Literal* processedLiteral = Literal::create(literal, arguments.begin());
+  auto processedLiteral = Literal::create(literal, arguments.begin());
 
   List<LPair>* literals(0);
   List<LPair>::push(make_pair(processedLiteral, List<GenLit>::empty()),
@@ -193,11 +193,11 @@ void NewCNF::process(Literal* literal, Occurrences &occurrences) {
     if (shouldInlineITE(iteCounter)) {
       while (List<LPair>::isNonEmpty(literals)) {
         LPair p = List<LPair>::pop(literals);
-        Literal* literal = p.first;
+        auto literal = p.first;
         List<GenLit>* gls = p.second;
 
-        Literal* thenLiteral = SubstHelper::apply(literal, thenSubst);
-        Literal* elseLiteral = SubstHelper::apply(literal, elseSubst);
+        auto thenLiteral = SubstHelper::apply(literal, thenSubst);
+        auto elseLiteral = SubstHelper::apply(literal, elseSubst);
 
         LPair thenPair = make_pair(thenLiteral, List<GenLit>::cons(negativeCondition, gls));
         LPair elsePair = make_pair(elseLiteral, List<GenLit>::cons(positiveCondition, gls));
@@ -229,7 +229,7 @@ void NewCNF::process(Literal* literal, Occurrences &occurrences) {
 
       while (List<LPair >::isNonEmpty(literals)) {
         LPair p = List<LPair >::pop(literals);
-        Literal* literal = p.first;
+        auto literal = p.first;
         List<GenLit>* gls = p.second;
 
         LPair namePair = make_pair(literal, List<GenLit>::cons(GenLit(naming, NEGATIVE), gls));
@@ -262,7 +262,7 @@ void NewCNF::process(Literal* literal, Occurrences &occurrences) {
 
     while (List<LPair>::isNonEmpty(literals)) {
       LPair p = List<LPair>::pop(literals);
-      Literal *literal = p.first;
+      auto literal = p.first;
       List<GenLit> *gls = p.second;
 
       while (condIt.hasNext()) {
@@ -277,7 +277,7 @@ void NewCNF::process(Literal* literal, Occurrences &occurrences) {
         Substitution subst;
         subst.bindUnbound(matchVar, branch);
 
-        Literal *branchLiteral = SubstHelper::apply(literal, subst);
+        auto branchLiteral = SubstHelper::apply(literal, subst);
 
         List<LPair>::push(make_pair(
                               branchLiteral, List<GenLit>::cons(negCondition, gls)),
@@ -297,7 +297,7 @@ void NewCNF::process(Literal* literal, Occurrences &occurrences) {
     List<LPair >::Iterator lit(literals);
     while (lit.hasNext()) {
       LPair p = lit.next();
-      Literal* literal = p.first;
+      auto literal = p.first;
       List<GenLit>* gls = p.second;
 
       Formula* f = new AtomicFormula(literal);
@@ -318,7 +318,7 @@ TermList NewCNF::findITEs(TermList ts, Stack<unsigned> &variables, Stack<Formula
     return ts;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
   if (!term->isSpecial()) {
     Stack<TermList> arguments;
 
@@ -341,7 +341,7 @@ TermList NewCNF::findITEs(TermList ts, Stack<unsigned> &variables, Stack<Formula
 
   TermList sort;
 
-  Term::SpecialTermData* sd = term->getSpecialData();
+  auto sd = term->getSpecialData();
   switch (sd->specialFunctor()) {
     case SpecialFunctor::FORMULA: {
       sort = AtomicSort::boolSort();
@@ -517,7 +517,7 @@ void NewCNF::BindingStore::pushAndRememberWhileApplying(Binding b, BindingList* 
   while(it.hasNext()) {
     BindingList* cell = it.next();
     Binding someB = cell->head();
-    Term* newTerm = SubstHelper::apply(someB.second, subst);
+    auto newTerm = SubstHelper::apply(someB.second, subst);
     if (modified || newTerm != someB.second) { // applying made a difference
       modified = true;
       lst = new BindingList(Binding(someB.first,newTerm),cell->tail());
@@ -553,7 +553,7 @@ void NewCNF::processBoolVar(SIGN sign, unsigned var, Occurrences &occurrences)
   // Cache binding list lookups: many occurrences share the same BindingList*,
   // so we scan each distinct list at most once for `var`.
   // A cached value of nullptr means "var not found in this list".
-  DHMap<BindingList*, Term*, FnvHash, PtrIdentityHash> lookupCache;
+  Map<BindingList*, const Term*, FnvHash> lookupCache;
 
   while (occurrences.isNonEmpty()) {
     Occurrence occ = pop(occurrences);
@@ -561,9 +561,9 @@ void NewCNF::processBoolVar(SIGN sign, unsigned var, Occurrences &occurrences)
 
     // Look up the skolem term bound to var in either binding list
     // MS: can a non-fool binding ever map a bool var?
-    Term* skolem = nullptr;
+    const Term* skolem = nullptr;
     for (auto* lst : { occ.gc->bindings, occ.gc->foolBindings }) {
-      Term** cached = lookupCache.findPtr(lst);
+      const Term** cached = lookupCache.getPtr(lst);
       if (cached) {
         skolem = *cached;
       } else {
@@ -579,7 +579,7 @@ void NewCNF::processBoolVar(SIGN sign, unsigned var, Occurrences &occurrences)
     }
 
     if (!skolem) {
-      Term* constant = (occurrenceSign == POSITIVE) ? Term::foolFalse() : Term::foolTrue();
+      auto constant = (occurrenceSign == POSITIVE) ? Term::foolFalse() : Term::foolTrue();
       // MS: pushAndRemember is not enough; bindings could already be mentioning var on the rhs!
       _bindingStore.pushAndRememberWhileApplying(Binding(var, constant), occ.gc->bindings);
       removeGenLit(occ);
@@ -630,7 +630,7 @@ void NewCNF::processITE(Formula* condition, Formula* thenBranch, Formula* elseBr
   }
 }
 
-void NewCNF::processMatch(Term::SpecialTermData *sd, Term *term, Occurrences &occurrences)
+void NewCNF::processMatch(const Term::SpecialTermData *sd, const Term *term, Occurrences &occurrences)
 {
   auto matched = *term->nthArgument(0);
 
@@ -655,7 +655,7 @@ void NewCNF::processMatch(Term::SpecialTermData *sd, Term *term, Occurrences &oc
   }
 }
 
-TermList NewCNF::eliminateLet(Term* term)
+TermList NewCNF::eliminateLet(const Term* term)
 {
   ASS(term->isSpecial());
   auto sd = term->getSpecialData();
@@ -671,7 +671,7 @@ TermList NewCNF::eliminateLet(Term* term)
 
   ASS_EQ(binding->connective(), Connective::LITERAL);
   ASS(binding->literal()->termArg(0).isTerm());
-  auto bindingLhs = binding->literal()->termArg(0).term();
+  const Term* bindingLhs = binding->literal()->termArg(0).term();
   auto bindingRhs = binding->literal()->termArg(1);
 
   if (Theory::isTupleConstructor(bindingLhs)) {
@@ -729,7 +729,7 @@ TermList NewCNF::eliminateLet(Term* term)
           // component: such a component is a $o-sorted *term* proj_i(...,tuple),
           // which SymbolDefinitionInlining turns into a formula where needed
           unsigned projFunctor = Theory::getTupleProjectionFunctor(arity, i);
-          Term* projectedArgument = Term::create(projFunctor, args);
+          auto projectedArgument = Term::create(projFunctor, args);
 
           SymbolDefinitionInlining inlining(lhs, TermList(projectedArgument), 0);
           body = inlining.process(body);
@@ -738,7 +738,7 @@ TermList NewCNF::eliminateLet(Term* term)
     }
     if (env.options->showPreprocessing()) {
       std::cout << "[PP] clausify (detuplify let) in:  " << *term << std::endl;
-      Term* processedLet = Term::createLet(Formula::createDefinition(bindingLhs, bindingRhs), body, bodySort);
+      auto processedLet = Term::createLet(Formula::createDefinition(bindingLhs, bindingRhs), body, bodySort);
       std::cout << "[PP] clausify (detuplify let) out: " << processedLet->toString() << std::endl;
     }
   }
@@ -759,7 +759,7 @@ TermList NewCNF::eliminateLet(Term* term)
   return processedBody;
 }
 
-void NewCNF::processLet(Term* term, Occurrences &occurrences)
+void NewCNF::processLet(const Term* term, Occurrences &occurrences)
 {
   // should be read "de-let-ed contents"
   Formula* deletedContentsFormula = BoolTermFormula::create(eliminateLet(term));
@@ -769,16 +769,16 @@ void NewCNF::processLet(Term* term, Occurrences &occurrences)
   enqueue(deletedContentsFormula, occurrences);
 }
 
-TermList NewCNF::nameLetBinding(Term* bindingLhs, TermList bindingRhs, TermList body, VSList* bindingBoundVars)
+TermList NewCNF::nameLetBinding(const Term* bindingLhs, TermList bindingRhs, TermList body, VSList* bindingBoundVars)
 {
   // Build a set of bound variable indices for fast membership checks
-  DHSet<unsigned, FnvHash, IdentityHash> boundVarSet;
+  Set<unsigned, FnvHash> boundVarSet;
   VSList::Iterator boundIt(bindingBoundVars);
   while (boundIt.hasNext()) {
     boundVarSet.insert(boundIt.next().first);
   }
 
-  DHSet<unsigned, FnvHash, IdentityHash> bindingFreeVars;
+  Set<unsigned, FnvHash> bindingFreeVars;
   for (const auto& var : iterTraits(FormulaVarIterator(bindingRhs))) {
     if (!boundVarSet.contains(var)) {
       bindingFreeVars.insert(var);
@@ -867,10 +867,10 @@ TermList NewCNF::nameLetBinding(Term* bindingLhs, TermList bindingRhs, TermList 
     ASS_EQ(args->size(), VSList::length(bindingBoundVars) + bindingFreeVars.size());
   }
 
-  Term* freshApplication;
+  const Term* freshApplication;
 
   if (isPredicate) {
-    Literal* name = Literal::create(freshSymbol, args->size(), POSITIVE, args->begin());
+    auto name = Literal::create(freshSymbol, args->size(), POSITIVE, args->begin());
     freshApplication = name;
     Formula* nameFormula = new AtomicFormula(name);
 
@@ -898,7 +898,7 @@ TermList NewCNF::nameLetBinding(Term* bindingLhs, TermList bindingRhs, TermList 
   return body;
 }
 
-TermList NewCNF::inlineLetBinding(Term* bindingLhs, TermList bindingRhs, TermList body)
+TermList NewCNF::inlineLetBinding(const Term* bindingLhs, TermList bindingRhs, TermList body)
 {
   ensureHavingVarSorts();
   SymbolDefinitionInlining inlining(bindingLhs, bindingRhs, _maxVar);
@@ -958,7 +958,7 @@ TermList NewCNF::getInstantiatedVarSort(unsigned var) const
   return SubstHelper::apply(sort, _skolemTypeVarSubst);
 }
 
-Term* NewCNF::createSkolemTerm(unsigned var, VarSet* free)
+const Term* NewCNF::createSkolemTerm(unsigned var, VarSet* free)
 {
   unsigned arity = free->size();
 
@@ -986,7 +986,7 @@ Term* NewCNF::createSkolemTerm(unsigned var, VarSet* free)
   auto args = *typeVars;
   args.loadFromIterator(TermStack::BottomFirstIterator(*termVars));
 
-  Term* res;
+  const Term* res;
   bool isPredicate = (rangeSort == AtomicSort::boolSort());
   bool isTypeVar = (rangeSort == AtomicSort::superSort());
   if (isPredicate) {
@@ -1072,7 +1072,7 @@ void NewCNF::skolemise(QuantifiedFormula* g, BindingList*& bindings, BindingList
       while (vs.hasNext()) {
         unsigned var = vs.next().first;
 
-        Term *skolem = createSkolemTerm(var, unboundFreeVars);
+        auto skolem = createSkolemTerm(var, unboundFreeVars);
 
         env.statistics->skolemFunctions++;
         Binding binding(var, skolem);
@@ -1128,7 +1128,7 @@ void NewCNF::process(QuantifiedFormula* g, Occurrences &occurrences)
 
   // empty the skolem caches
   _skolemsByBindings.reset();
-  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>::DelIterator dIt(_skolemsByFreeVars);
+  Map<VarSet*,BindingList*, FnvHash>::DelIterator dIt(_skolemsByFreeVars);
   while (dIt.hasNext()) {
     VarSet* vars;
     BindingList* bindings;
@@ -1138,7 +1138,7 @@ void NewCNF::process(QuantifiedFormula* g, Occurrences &occurrences)
   }
 
   _foolSkolemsByBindings.reset();
-  DHMap<VarSet*,BindingList*, FnvHash, PtrIdentityHash>::DelIterator fdit(_foolSkolemsByFreeVars);
+  Map<VarSet*,BindingList*, FnvHash>::DelIterator fdit(_foolSkolemsByFreeVars);
   while (fdit.hasNext()) {
     VarSet* vars;
     BindingList* bindings;
@@ -1164,7 +1164,7 @@ void NewCNF::processBoolterm(TermList ts, Occurrences &occurrences)
     return;
   }
 
-  Term* term = ts.term();
+  auto term = ts.term();
   if (!term->isSpecial()) {
     auto f = new AtomicFormula(Literal::createEquality(true, ts, TermList(Term::foolTrue()), AtomicSort::boolSort()));
     enqueue(f, occurrences);
@@ -1174,7 +1174,7 @@ void NewCNF::processBoolterm(TermList ts, Occurrences &occurrences)
 
   ASS_REP(term->isSpecial(), term->toString());
 
-  Term::SpecialTermData* sd = term->getSpecialData();
+  auto sd = term->getSpecialData();
   switch (sd->specialFunctor()) {
     case SpecialFunctor::FORMULA:
       process(sd->getFormula(), occurrences);
@@ -1207,7 +1207,7 @@ void NewCNF::processBoolterm(TermList ts, Occurrences &occurrences)
 /**
  * Stolen from Naming::getDefinitionLiteral
  */
-Literal* NewCNF::createNamingLiteral(Formula* f, VList* free)
+const Literal* NewCNF::createNamingLiteral(Formula* f, VList* free)
 {
   unsigned length = VList::length(free);
 
@@ -1268,7 +1268,7 @@ void NewCNF::nameSubformula(Formula* g, Occurrences &occurrences)
   auto vars = freeVars(g);
   VList::pushFromIterator(vars->iter(), fv);
 
-  Literal* naming = createNamingLiteral(g, fv);
+  auto naming = createNamingLiteral(g, fv);
   Formula* name = new AtomicFormula(naming);
   env.statistics->formulaNames++;
 
@@ -1346,7 +1346,7 @@ void NewCNF::toClauses(SPGenClause gc, Stack<Clause*>& output)
   while (bit.hasNext()) {
     Binding b = bit.next();
     unsigned var = b.first;
-    Term* skolem = b.second;
+    auto skolem = b.second;
     variables.push(var);
     ASS_REP(skolem->isFormula(), skolem->toString());
     Formula* f = skolem->getSpecialData()->getFormula();
@@ -1363,7 +1363,7 @@ void NewCNF::toClauses(SPGenClause gc, Stack<Clause*>& output)
   // the current variable pass through unchanged, keeping the same pointer,
   // so subsequent iterations get O(1) membership checks instead of
   // repeated formula traversals.
-  DHMap<List<GenLit>*, VarSet*, FnvHash, PtrIdentityHash> clauseFreeVarCache;
+  Map<List<GenLit>*, VarSet*, FnvHash> clauseFreeVarCache;
 
   unsigned iteCounter = 0;
   while (variables.isNonEmpty()) {
@@ -1528,7 +1528,7 @@ Clause* NewCNF::toClause(SPGenClause gc)
     _substitutionsByBindings.insert(gc->bindings, subst);
   }
 
-  RStack<Literal*> resLits;
+  RStack<const Literal*> resLits;
 
   GenClause::Iterator lit = gc->genLiterals();
   while (lit.hasNext()) {
@@ -1539,7 +1539,7 @@ Clause* NewCNF::toClause(SPGenClause gc)
     ASS_REP(g->literal()->shared(), g->toString());
     ASS_REP((SIGN)g->literal()->polarity() == POSITIVE, g->toString());
 
-    Literal* l = g->literal()->apply(*subst);
+    auto l = g->literal()->apply(*subst);
     if (sign(gl) == NEGATIVE) {
       l = Literal::complementaryLiteral(l);
     }

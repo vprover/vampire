@@ -17,7 +17,7 @@
 #define __TheoryFlattening__
 
 #include "Forwards.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Kernel/Term.hpp"
 
 namespace Shell {
@@ -35,17 +35,17 @@ public:
   void apply(Problem& prb);
   bool apply(UnitList*& units);
   bool apply(ClauseList*& units);
-  Clause* apply(Clause*& cl,Stack<Literal*>& target);
+  Clause* apply(Clause*& cl,LiteralStack& target);
   Clause* apply(Clause*& cl){
-    static Stack<Literal*> dummy;
+    static LiteralStack dummy;
     return apply(cl,dummy);
   }
 private:
-  Literal* replaceTopTerms(Literal* lit, Stack<Literal*>& newLits,unsigned& maxVar,
-                           DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted);
-  Term* replaceTopTermsInTerm(Term* term, Stack<Literal*>& newLits,
-                              unsigned& maxVar,bool interpreted,
-                              DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& abstracted);
+  const Literal* replaceTopTerms(const Literal* lit, LiteralStack& newLits,unsigned& maxVar,
+                                 Map<const Term*,unsigned, FnvHash>& abstracted);
+  const Term* replaceTopTermsInTerm(const Term* term, LiteralStack& newLits,
+                                    unsigned& maxVar,bool interpreted,
+                                    Map<const Term*,unsigned, FnvHash>& abstracted);
 
   bool _recursive;
   bool _sharing;

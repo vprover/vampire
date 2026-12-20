@@ -28,7 +28,7 @@
 #include "Lib/Array.hpp"
 #include "Lib/DArray.hpp"
 #include "Lib/Environment.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/IntUnionFind.hpp"
 #include "Lib/List.hpp"
 
@@ -202,8 +202,8 @@ void SortInference::doInference()
           }
         }
         // if we didn't just add the monot_info, it should have been there already from the _assumeMonotonic branch
-        ASS(!monotonic || _monotonic_vampire_sorts.findPtr(s))
-        if(_print && !_assumeMonotonic && _monotonic_vampire_sorts.findPtr(s)){
+        ASS(!monotonic || _monotonic_vampire_sorts.getPtr(s))
+        if(_print && !_assumeMonotonic && _monotonic_vampire_sorts.getPtr(s)){
           cout << "Input sort " << env.signature->typeConName(s) << " is monotonic" << endl;
         }
       }
@@ -240,7 +240,7 @@ void SortInference::doInference()
   IntUnionFind unionFind(count);
   ZIArray<unsigned> posEqualitiesOnPos;
   Stack<unsigned> varEqualityVampireSorts;
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> vampireSortMax;
+  Map<unsigned,unsigned, FnvHash> vampireSortMax;
 
   ClauseIterator cit = pvi(ClauseList::Iterator(_clauses));
 
@@ -264,7 +264,7 @@ void SortInference::doInference()
     short unsigned num_vars_always_in_equalities = 3; // 3 means we are still open to the possibility of assigning both v1 and v2, but they are uninitialized at the moment
 
     for(unsigned i=0;i<c->length();i++) {
-      Literal* l = (*c)[i];
+      auto l = (*c)[i];
       if(l->isEquality()) {
         // Positive equality means we might be in the { X = t_i } scenario
         if(l->isPositive()) {
@@ -332,7 +332,7 @@ void SortInference::doInference()
         } else {
           ASS(!l->nthArgument(0)->isVar());
           ASS(l->nthArgument(1)->isVar());
-          Term* t = l->nthArgument(0)->term();
+          auto t = l->nthArgument(0)->term();
 
           unsigned f = t->functor();
           unsigned n = offset_f[f];
@@ -429,7 +429,7 @@ void SortInference::doInference()
 
   // We will normalize the resulting sorts as we go
   // translate maps the components from union find to these new sorts
-  DHMap<int,unsigned, FnvHash, IdentityHash> translate;
+  Map<int,unsigned, FnvHash> translate;
   unsigned seen = 0;
 
   // True if there is a positive equality on a position with this sort
@@ -506,7 +506,7 @@ void SortInference::doInference()
   }
   unsigned firstFreshConstant = env.signature->functions();
   unsigned fresh = firstFreshConstant;
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> freshMap;
+  Map<unsigned,unsigned, FnvHash> freshMap;
   for(unsigned s=0;s<comps;s++){
 #if DEBUG_SORT_INFERENCE
     if(!_posEqualitiesOnSort[s]){ cout << "No positive equalities for subsort " << s << endl; }
@@ -801,7 +801,7 @@ void SortInference::doInference()
   // Let the sorted signature know about the sort bounds found by the { X = t_i } scenario
   // To do this we need to map from vampire sorts to the sorts of the sorted signature
   // via the notion of distinct sort
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash>::Iterator vmax(vampireSortMax);
+  Map<unsigned,unsigned, FnvHash>::Iterator vmax(vampireSortMax);
   while(vmax.hasNext()){
     unsigned vsrt;
     unsigned max;
@@ -826,7 +826,7 @@ unsigned SortInference::getDistinctSort(unsigned subsort, unsigned realVampireSo
   // oink, oink
   static bool firstMonotonicSortSeen = false;
   static unsigned firstMonotonicSort = 0;
-  static DHMap<unsigned,unsigned, FnvHash, IdentityHash> ourDistinctSorts;
+  static Map<unsigned,unsigned, FnvHash> ourDistinctSorts;
 
   unsigned vampireSort = realVampireSort;
   if(_expandSubsorts){
@@ -842,7 +842,7 @@ unsigned SortInference::getDistinctSort(unsigned subsort, unsigned realVampireSo
   //cout << "CREATE " << subsort << "," << env.sorts->sortName(realVampireSort) << endl;
   ASS(createNew);
 
-  if(_monotonic_vampire_sorts.findPtr(vampireSort)){
+  if(_monotonic_vampire_sorts.getPtr(vampireSort)){
     if(_collapsingMonotonicSorts){
       _collapsed++;
       if(firstMonotonicSortSeen){

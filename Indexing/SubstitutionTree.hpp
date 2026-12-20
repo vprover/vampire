@@ -246,7 +246,7 @@ public:
   template<class A, class B>
   static bool isGround(Coproduct<A,B> t)
   { return t.apply([&](auto& t){ return isGround(t); }); }
-  static bool isGround(Literal* literal) { return literal->ground(); }
+  static bool isGround(const Literal* literal) { return literal->ground(); }
   static bool isGround(TermList term) { return term.ground(); }
   static bool isGround(TypedTermList term) { return term.ground() && term.sort().ground(); }
 
@@ -539,7 +539,7 @@ public:
       Binding(int v,TermList t) : var(v), term(t) {}
     }; // class SubstitutionTree::Binding
 
-    typedef DHMap<unsigned,TermList,IdentityHash,FnvHash> BindingMap;
+    typedef Map<unsigned,TermList,IdentityHash> BindingMap;
     typedef Stack<unsigned> VarStack;
 
     Leaf* findLeaf(BindingMap& svBindings)
@@ -562,7 +562,7 @@ public:
     }
 
 
-    void setSort(Literal* literal, LeafData &ld)
+    void setSort(const Literal* literal, LeafData &ld)
     { 
       ASS_EQ(ld.literal, literal); 
       if (literal->isEquality()) {
@@ -604,17 +604,17 @@ public:
       RenamingSubstitution(): _query(), _result() {}
       ~RenamingSubstitution() override {}
       TermList applyToQuery(TermList t) final { return _query->apply(t); }
-      Literal* applyToQuery(Literal* l) final { return _query->apply(l); }
+      const Literal* applyToQuery(const Literal* l) final { return _query->apply(l); }
       TermList applyToResult(TermList t) final { return _result->apply(t); }
-      Literal* applyToResult(Literal* l) final { return _result->apply(l); }
+      const Literal* applyToResult(const Literal* l) final { return _result->apply(l); }
 
       TermList applyTo(TermList t, unsigned index) final { ASSERTION_VIOLATION; }
-      Literal* applyTo(Literal* l, unsigned index) final { NOT_IMPLEMENTED; }
+      const Literal* applyTo(const Literal* l, unsigned index) final { NOT_IMPLEMENTED; }
 
       size_t getQueryApplicationWeight(TermList t) final { return t.weight(); }
-      size_t getQueryApplicationWeight(Literal* l) final  { return l->weight(); }
+      size_t getQueryApplicationWeight(const Literal* l) final  { return l->weight(); }
       size_t getResultApplicationWeight(TermList t) final { return t.weight(); }
-      size_t getResultApplicationWeight(Literal* l) final { return l->weight(); }
+      size_t getResultApplicationWeight(const Literal* l) final { return l->weight(); }
 
       void output(std::ostream& out) const final
       { out << "{ _query: " << _query << ", _result: " << _result << " }"; }
@@ -688,7 +688,7 @@ public:
 
     /** see createBindings(TypedTermList,...) */
     template<class BindingFunction>
-    void createBindings(Literal* lit, bool reversed, BindingFunction bindSpecialVar)
+    void createBindings(const Literal* lit, bool reversed, BindingFunction bindSpecialVar)
     {
       if (lit->isEquality()) {
 
@@ -703,7 +703,7 @@ public:
         bindSpecialVar(2, SortHelper::getEqualityArgumentSort(lit));
       } else {
 
-        TermList* args=lit->args();
+        auto args=lit->args();
         int nextVar = 0;
         while (! args->isEmpty()) {
           unsigned var = nextVar++;
@@ -835,7 +835,7 @@ public:
 
       TermSpec deref(TermList var);
 
-      typedef DHMap<TermList, TermSpec, TermListHash, TermListHash2> BindingMap;
+      typedef Map<TermList, TermSpec, TermListHash> BindingMap;
       typedef Stack<TermList> TermStack;
 
       /** Stacks of bindings made on each backtrack level. Backtrack
@@ -849,7 +849,7 @@ public:
        *
        * The map is reset whenever we enter a new leaf
        */
-      DHMap<TermList,TermList, TermListHash, TermListHash2> _derefBindings;
+      Map<TermList,TermList, TermListHash> _derefBindings;
 
       struct DerefTask
       {
@@ -1199,6 +1199,37 @@ public:
       };
 
       using DefaultVarBanks = VarBanksN<0>;
+
+      /**
+       * For higher-order syntactic unification (RobSubstitution::unify, so getUnifications and, under
+       * -uwa off, getUwa): true unless @b unifier binds a variable of @b query (query bank) or of
+       * @b result (internal bank) to a term with a loose de Bruijn index, i.e. lets a bound variable
+       * escape its lambda. RobSubstitution::unify refuses such bindings only for terms it sees whole;
+       * inside a substitution tree a binding can still be completed later through special variables,
+       * so the final unifier has to be checked as well.
+       */
+      template <class Query, class Result>
+      bool keepsDBIndicesBound(AbstractingUnifier const &unifier, Query query, Result result)
+      {
+        auto allBound = [&](auto t, unsigned bank) {
+          return iterTraits(VariableIterator(t)).all([&](TermList v) {
+            return !unifier.subs().apply(v, bank).containsLooseDBIndex();
+          });
+        };
+        return allBound(query, DefaultVarBanks::query) && allBound(result, DefaultVarBanks::internal);
+      }
+
+      /** The same check for the unifiers that RobUnification (getUnifications) retrieves. */
+      template <class Query, class Result>
+      bool keepsDBIndicesBound(ResultSubstitution &unifier, Query query, Result result)
+      {
+        auto allBound = [&](auto t, bool inResult) {
+          return iterTraits(VariableIterator(t)).all([&](TermList v) {
+            return !(inResult ? unifier.applyToResult(v) : unifier.applyToQuery(v)).containsLooseDBIndex();
+          });
+        };
+        return allBound(query, /*inResult=*/false) && allBound(result, /*inResult=*/true);
+      }
 
       template<class LD>
       static typename SubstitutionTree<LD>::NodeIterator __selectPotentiallyUnifiableChildren(typename SubstitutionTree<LD>::IntermediateNode* n, RobSubstitution& subs, unsigned normInternalBank)

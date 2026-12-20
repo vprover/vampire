@@ -13,7 +13,7 @@
  */
 
 #include "Forwards.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 
 #include "Inferences/InductionHelper.hpp"
 
@@ -89,10 +89,10 @@ void InductionTermIndex::handleClause(Clause* c, bool adding)
       continue;
     }
 
-    DHSet<Term*, FnvHash, PtrIdentityHash> done;
+    Set<const Term*, FnvHash> done;
     NonVariableNonTypeIterator it(lit);
     while (it.hasNext()) {
-      Term* t = it.next();
+      auto t = it.next();
       if (!done.insert(t)) {
         it.right();
         continue;
@@ -120,10 +120,10 @@ void StructInductionTermIndex::handleClause(Clause* c, bool adding)
       continue;
     }
 
-    DHSet<Term*, FnvHash, PtrIdentityHash> done;
+    Set<const Term*, FnvHash> done;
     NonVariableNonTypeIterator it(lit);
     while (it.hasNext()) {
-      Term* t = it.next();
+      auto t = it.next();
       if (!done.insert(t)) {
         it.right();
         continue;

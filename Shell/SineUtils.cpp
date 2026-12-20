@@ -16,11 +16,10 @@
 #include <climits>
 
 #include "Lib/Deque.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/List.hpp"
 #include "Lib/Metaiterators.hpp"
-#include "Lib/Set.hpp"
 #include "Debug/TimeProfiling.hpp"
 #include "Lib/VirtualIterator.hpp"
 
@@ -58,11 +57,11 @@ SineSymbolExtractor::SymId SineSymbolExtractor::getSymIdBound()
          max(env.signature->functions()*3, env.signature->typeCons()*3));
 }
 
-void SineSymbolExtractor::addSymIds(Term* term, DHSet<SymId, FnvHash, IdentityHash>& ids)
+void SineSymbolExtractor::addSymIds(const Term* term, Set<SymId, FnvHash>& ids)
 {
   if (!term->shared()) {
     if (term->isSpecial()) {
-      Term::SpecialTermData *sd = term->getSpecialData();
+      auto sd = term->getSpecialData();
       switch (sd->specialFunctor()) {
         case SpecialFunctor::FORMULA:
           extractFormulaSymbols(sd->getFormula(), ids);
@@ -99,7 +98,7 @@ void SineSymbolExtractor::addSymIds(Term* term, DHSet<SymId, FnvHash, IdentityHa
 
     NonVariableIterator nvi(term);
     while (nvi.hasNext()) {
-      Term* t = nvi.next().term();
+      auto t = nvi.next().term();
       if(t->isSort()){
         ids.insert(t->functor() * 3 + 2);
       } else {
@@ -114,7 +113,7 @@ void SineSymbolExtractor::addSymIds(Term* term, DHSet<SymId, FnvHash, IdentityHa
  * @since 04/05/2013 Manchester, argument polarity removed
  * @author Andrei Voronkov
  */
-void SineSymbolExtractor::addSymIds(Literal* lit,DHSet<SymId, FnvHash, IdentityHash>& ids)
+void SineSymbolExtractor::addSymIds(const Literal* lit,Set<SymId, FnvHash>& ids)
 {
   SymId predId=lit->functor()*3;
   ids.insert(predId);
@@ -127,7 +126,7 @@ void SineSymbolExtractor::addSymIds(Literal* lit,DHSet<SymId, FnvHash, IdentityH
   } else {
     NonVariableIterator nvi(lit);
     while (nvi.hasNext()) {
-      Term *t = nvi.next().term();
+      auto t = nvi.next().term();
       if(t->isSort()){
         ids.insert(t->functor() * 3 + 2);
       } else {
@@ -166,7 +165,7 @@ bool SineSymbolExtractor::validSymId(SymId s)
  * @since 04/05/2013 Manchester, argument polarity removed, made non-recursive
  * @author Andrei Voronkov
  */
-void SineSymbolExtractor::extractFormulaSymbols(Formula* f,DHSet<SymId, FnvHash, IdentityHash>& itms)
+void SineSymbolExtractor::extractFormulaSymbols(Formula* f,Set<SymId, FnvHash>& itms)
 {
   Stack<Formula*> fs;
   fs.push(f);
@@ -221,14 +220,14 @@ void SineSymbolExtractor::extractFormulaSymbols(Formula* f,DHSet<SymId, FnvHash,
  */
 SineSymbolExtractor::SymIdIterator SineSymbolExtractor::extractSymIds(Unit* u)
 {
-  static DHSet<SymId, FnvHash, IdentityHash> itms;
+  static Set<SymId, FnvHash> itms;
   itms.reset();
 
   if (u->isClause()) {
     Clause* cl=static_cast<Clause*>(u);
     unsigned clen=cl->length();
     for (unsigned i=0;i<clen;i++) {
-      Literal* lit=(*cl)[i];
+      auto lit=(*cl)[i];
       addSymIds(lit,itms);
     }
   } else {
@@ -236,7 +235,7 @@ SineSymbolExtractor::SymIdIterator SineSymbolExtractor::extractSymIds(Unit* u)
     extractFormulaSymbols(fu->formula(),itms);
   }
   Stack<SymId> ids(itms.size());
-  DHSet<SymId, FnvHash, IdentityHash>::Iterator iter(itms);
+  Set<SymId, FnvHash>::Iterator iter(itms);
   ids.loadFromIterator(iter);
   std::sort(ids.begin(), ids.end()); // <- make order deterministic
   return pvi(arrayIter(std::move(ids)));

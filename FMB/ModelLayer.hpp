@@ -27,7 +27,7 @@
 #define __FMB_ModelLayer__
 
 #include "Lib/DArray.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Hash.hpp"
 
 #include "Kernel/OperatorType.hpp"
@@ -188,8 +188,8 @@ public:
   ArgsKey() {}
   explicit ArgsKey(const DArray<unsigned>& args) : _args(args.clone()) {}
 
-  // DArray only move-assigns (its operator= swaps), so spell the copies out; DHMap stores
-  // its keys by value and reassigns them when it grows
+  // DArray only move-assigns (its operator= swaps), so spell the copies out; Map stores
+  // its keys by value and moves them when it grows
   ArgsKey(const ArgsKey& o) : _args(o._args.clone()) {}
   ArgsKey& operator=(const ArgsKey& o) { _args = o._args.clone(); return *this; }
   ArgsKey(ArgsKey&&) = default;
@@ -215,20 +215,10 @@ public:
     for (unsigned i = 0; i < _args.size(); i++) { h = HashUtils::combine(h,_args[i]); }
     return h;
   }
-  // ... and the other way round, so that the two disagree on a one-element tuple
-  unsigned hashInto(unsigned h) const
-  {
-    for (unsigned i = 0; i < _args.size(); i++) { h = HashUtils::combine(_args[i],h); }
-    return h;
-  }
 };
 
-// the two hashes DHMap wants: the bucket from the first, the probing step from the second
 struct ArgsKeyHash {
   static unsigned hash(const ArgsKey& k) { return k.hashFrom(1); }
-};
-struct ArgsKeyHash2 {
-  static unsigned hash(const ArgsKey& k) { return k.hashInto(17); }
 };
 
 /**
@@ -252,7 +242,7 @@ class DefFunLayer : public FunLayer {
   // what materialization used to provide as a side effect of writing a table, except that
   // this costs one entry per argument tuple actually asked about rather than per tuple that
   // exists.
-  DHMap<ArgsKey,unsigned, ArgsKeyHash, ArgsKeyHash2> _memo;
+  Map<ArgsKey,unsigned, ArgsKeyHash> _memo;
 public:
   DefFunLayer(Problem::FunDef* fd, Timestamp born) : FunLayer(LayerKind::DEF,born), _fd(fd) {}
 
@@ -263,7 +253,7 @@ public:
 
 class DefPredLayer : public PredLayer {
   Problem::PredDef* _pd;
-  DHMap<ArgsKey,char, ArgsKeyHash, ArgsKeyHash2> _memo; // see DefFunLayer
+  Map<ArgsKey,char, ArgsKeyHash> _memo; // see DefFunLayer
 public:
   DefPredLayer(Problem::PredDef* pd, Timestamp born) : PredLayer(LayerKind::DEF,born), _pd(pd) {}
 
@@ -302,7 +292,7 @@ public:
  * lookup and the layer need not remember which way it flipped.
  */
 class CondFlipPredLayer : public PredLayer {
-  DHMap<ArgsKey,char, ArgsKeyHash, ArgsKeyHash2> _vals;
+  Map<ArgsKey,char, ArgsKeyHash> _vals;
 public:
   explicit CondFlipPredLayer(Timestamp born) : PredLayer(LayerKind::COND_FLIP,born) {}
 
@@ -315,7 +305,7 @@ public:
   void prescribe(const DArray<unsigned>& args, char val) { _vals.set(ArgsKey(args),val); }
 
   // the tuples this layer prescribes a value for, and the values (for printing the layer)
-  const DHMap<ArgsKey,char, ArgsKeyHash, ArgsKeyHash2>& prescribed() const { return _vals; }
+  const Map<ArgsKey,char, ArgsKeyHash>& prescribed() const { return _vals; }
 };
 
 } // namespace FMB

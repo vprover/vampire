@@ -44,7 +44,7 @@ using namespace Lib;
  * - Increase a relevant counter in the env.statistics object
  */
 class Clause
-  : public Unit, public FlexibleTail<Clause, Literal *>
+  : public Unit, public FlexibleTail<Clause, const Literal*>
 {
 private:
   /** Should never be used */
@@ -53,10 +53,8 @@ private:
   void operator delete(void* ptr) = delete;
 
   template<class VarIt>
-  void collectVars2(DHSet<unsigned, FnvHash, IdentityHash>& acc);
+  void collectVars2(Set<unsigned, FnvHash>& acc);
 public:
-  using ElementType = Literal*;
-
   /** Storage kind */
   enum Store {
     /** passive clause */
@@ -83,28 +81,28 @@ public:
 
 
 private:
-  Clause(Literal* const* lits, unsigned length, Inference inf);
+  Clause(const Literal* const* lits, unsigned length, Inference inf);
   void* operator new(size_t,unsigned length);
 public:
   void operator delete(void* ptr,unsigned length);
 
-  static Clause* fromArray(Literal*const* lits, unsigned size, Inference inf)
+  static Clause* fromArray(const Literal*const* lits, unsigned size, Inference inf)
   { return new(size) Clause(lits, size, std::move(inf)); }
 
-  static Clause* fromLiterals(std::initializer_list<Literal*> lits, Inference inf)
+  static Clause* fromLiterals(std::initializer_list<const Literal*> lits, Inference inf)
   { return fromArray(std::data(lits), lits.size(), std::move(inf)); }
 
   static Clause* empty(Inference inf)
   { return fromLiterals({}, inf); }
 
 
-  static Clause* fromStack(const Stack<Literal*>& lits, Inference inf)
+  static Clause* fromStack(const LiteralStack& lits, Inference inf)
   { return new(lits.size()) Clause(lits.begin(), lits.size(), std::move(inf)); }
 
   template<class Iter>
   static Clause* fromIterator(Iter litit, const Inference& inf)
   {
-    static Stack<Literal*> st;
+    static LiteralStack st;
     st.reset();
     st.loadFromIterator(std::move(litit));
     return fromStack(st, inf);
@@ -123,7 +121,7 @@ public:
    *
    * See also originalInference().
    */
-  static Clause* fromStackKeepingOrientation(const Stack<Literal*>& lits, const Inference& inf,
+  static Clause* fromStackKeepingOrientation(const LiteralStack& lits, const Inference& inf,
                                              Formula* written, Unit*& origin);
 
   /**
@@ -149,10 +147,10 @@ public:
    * getLiteralPosition method), or during the literal selection (as the
    * _literalPositions object is updated in call to the setSelected method).
    */
-  Literal*& operator[] (int n)
+  const Literal*& operator[] (int n)
   { return literals()[n]; }
   /** Return the (reference to) the nth literal */
-  Literal*const& operator[] (int n) const
+  const Literal*const& operator[] (int n) const
   { return literals()[n]; }
 
   /** Return the length (number of literals) */
@@ -163,13 +161,13 @@ public:
   /** Return a pointer to the array of literals.
    * Caller should not manipulate literals, with the exception of
    * clause construction and literal selection. */
-  Literal** literals() { return flexibleTail(); }
-  Literal *const *literals() const { return flexibleTail(); }
+  const Literal** literals() { return flexibleTail(); }
+  const Literal *const *literals() const { return flexibleTail(); }
   // support use of clauses as an iterator
-  Literal **begin() { return literals(); }
-  Literal *const *begin() const { return literals(); }
-  Literal **end() { return literals() + _length; }
-  Literal *const *end() const { return literals() + _length; }
+  const Literal **begin() { return literals(); }
+  const Literal *const *begin() const { return literals(); }
+  const Literal **end() { return literals() + _length; }
+  const Literal *const *end() const { return literals() + _length; }
 
   /** True if the clause is empty */
   bool isEmpty() const { return _length == 0; }
@@ -225,6 +223,15 @@ public:
   }
   unsigned computeWeightForClauseSelection(const Shell::Options& opt) const;
 
+  /**
+   * A first-order-like weight of the literals, used for clause selection under -hol_fo_weight.
+   * Every symbol and variable occurrence counts 1, as in weight(), except that the sort arguments
+   * added by the higher-order encoding (on applications, lambdas, de Bruijn indices, proxies and
+   * choice) and the sort of an equality do not count, and neither do the application nodes along
+   * a spine whose head is a symbol, so f @ a @ b weighs like f(a,b).
+   */
+  unsigned foLikeWeight() const;
+
   /*
    * single source of truth for computation of weightForClauseSelection
    */
@@ -251,7 +258,7 @@ public:
 
   bool skip() const;
 
-  unsigned getLiteralPosition(Literal* lit);
+  unsigned getLiteralPosition(const Literal* lit);
   void notifyLiteralReorder();
 
   bool shouldBeDestroyed();
@@ -291,10 +298,7 @@ public:
   /** the clause's variable occurrences, i.e. lazily and with repetitions */
   VirtualIterator<unsigned> iterVars() const;
 
-  bool contains(Literal* lit);
-#if VDEBUG
-  void assertValid();
-#endif
+  bool contains(const Literal* lit);
 
   SplitSet* splits() const { return _inference.splits(); }
   bool noSplits() const;
@@ -360,7 +364,7 @@ public:
   unsigned splitWeight() const;
   unsigned getNumeralWeight() const;
 
-  void collectVars(DHSet<unsigned, FnvHash, IdentityHash>& acc);
+  void collectVars(Set<unsigned, FnvHash>& acc);
 
 
   unsigned varCnt();
@@ -368,7 +372,7 @@ public:
 
   unsigned numPositiveLiterals(); // number of positive literals in the clause
 
-  Literal* getAnswerLiteral();
+  const Literal* getAnswerLiteral();
 
   bool hasAnswerLiteral() {
     return getAnswerLiteral() != nullptr;
@@ -406,7 +410,7 @@ protected:
   size_t _auxTimestamp = 0;
 
   /** a map that translates Literal* to its index in the clause */
-  InverseLookup<Literal, FnvHash, PtrIdentityHash>* _literalPositions = nullptr;
+  InverseLookup<const Literal, FnvHash>* _literalPositions = nullptr;
 
   static size_t _auxCurrTimestamp;
 #if VDEBUG

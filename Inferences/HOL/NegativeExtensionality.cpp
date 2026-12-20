@@ -19,7 +19,7 @@
 #include "Lib/VirtualIterator.hpp"
 #include "Lib/Metaiterators.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Shell/Skolem.hpp"
 
 #include "Kernel/Clause.hpp"
@@ -37,7 +37,7 @@ using namespace Kernel;
 using namespace Indexing;
 using namespace Saturation;
 
-void getVarSorts(TypedTermList t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts)
+void getVarSorts(TypedTermList t, Map<unsigned,TermList, FnvHash>& varSorts)
 {
   if (t.isVar()) {
     varSorts.insert(t.var(), t.sort());
@@ -52,12 +52,12 @@ struct NegExtResultFn
 {
   NegExtResultFn(Clause* cl) : _cl(cl) {}
 
-  Clause* operator() (Literal* lit)
+  Clause* operator() (const Literal* lit)
   {
     ASS(lit->isEquality());
     ASS(lit->isNegative());
 
-    static DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
+    static Map<unsigned,TermList, FnvHash> varSorts;
     varSorts.reset();
 
     auto eqSort = lit->eqArgSort();
@@ -103,7 +103,7 @@ struct NegExtResultFn
       HOL::create::app(alpha1, alpha2, rhs, skolemTerm),
     alpha2);
 
-    RStack<Literal*> resLits;
+    RStack<const Literal*> resLits;
 
     for (const auto& curr : *_cl) {
       resLits->push(curr == lit ? newLit : curr);
@@ -118,7 +118,7 @@ private:
 ClauseIterator NegativeExtensionality::generateClauses(Clause* premise)
 {
   return pvi(premise->getSelectedLiteralIterator()
-    .filter([](Literal* l) { return l->isEquality() && l->isNegative(); })
+    .filter([](const Literal* l) { return l->isEquality() && l->isNegative(); })
     .map(NegExtResultFn(premise))
     .filter(NonzeroFn())
     .timeTraced("negative extensionality"));

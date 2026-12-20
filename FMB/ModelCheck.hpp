@@ -18,7 +18,7 @@
 #ifndef __ModelCheck__
 #define __ModelCheck__
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/StringUtils.hpp"
@@ -52,7 +52,7 @@ class ModelCheck{
   // numbers the domain elements, and so decides the whole output (cf. Kernel/Term.hpp).
   // Deliberately not FnvHash, which is what the rest of FMB spells out for a Term* key:
   // that one hashes the pointer, which is the reproducibility hazard this avoids
-  using DomainConstantSet = Set<Term*,SharedTermHash>;
+  using DomainConstantSet = Set<const Term*,SharedTermHash>;
 
 public:
 /**
@@ -79,8 +79,8 @@ static void doCheck(UnitList* units)
   // find model size
   // looking for a domain axiom with a name starting 'finite_domain' (TODO search for something of the right shape)
 
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> sortSizes;
-  DHMap<unsigned,std::unique_ptr<DomainConstantSet>, FnvHash, IdentityHash> domainConstantsPerSort;
+  Map<unsigned,unsigned, FnvHash> sortSizes;
+  Map<unsigned,std::unique_ptr<DomainConstantSet>, FnvHash> domainConstantsPerSort;
 
   // first just search for finite_domain axiom (TODO: do this for every sort!)
   {
@@ -115,7 +115,7 @@ static void doCheck(UnitList* units)
             curModelSize++;
             Formula* arg = fit.next();
             if(arg->connective()!=Connective::LITERAL) USER_ERROR("finite_domain is not a domain axiom");
-            Literal* l = arg->literal();
+            auto l = arg->literal();
             checkIsDomainLiteral(l,single_var,*curDomainConstants);
           }
         } else if (subformula->connective()==Connective::LITERAL) {
@@ -204,7 +204,7 @@ static void doCheck(UnitList* units)
   FiniteModelMultiSorted model(sortSizesArray.clone(),std::move(usedFunctions),std::move(usedPredicates));
 
   // a pure lookup, never enumerated, so hashing it by address is harmless here
-  DHMap<Term*,unsigned, FnvHash, PtrIdentityHash> domainConstantNumber;
+  Map<const Term*,unsigned, FnvHash> domainConstantNumber;
 
   // which symbols have at least one table cell, so that a definition mentioning a symbol
   // the model says nothing about can be reported up front
@@ -226,7 +226,7 @@ static void doCheck(UnitList* units)
     DomainConstantSet::Iterator dit(curDomainConstants);
     unsigned count=1;
     while(dit.hasNext()){
-      Term* con = dit.next();
+      auto con = dit.next();
       std::cout << "    " << con->toString() << std::endl;
       domainConstantNumber.insert(con,count);
       model.addFunctionDefinition(con->functor(),DArray<unsigned>(0),count);
@@ -272,7 +272,7 @@ static void doCheck(UnitList* units)
             negated=true;
           }
           if(def->connective()!=Connective::LITERAL) USER_ERROR("Badly formed definition");
-          Literal* lit = def->literal();
+          const Literal* lit = def->literal();
           addDefinition(model,lit,negated,ctx);
         }
       }
@@ -344,7 +344,7 @@ static void collectModelSymbols(UnitList* units, DArray<bool>& usedFunctions, DA
       if (!cur.isTerm()) {
         continue;
       }
-      Term* t = cur.term();
+      const Term* t = cur.term();
       if (t->isSort()) {
         continue; // sorts are built from type constructors, not from function symbols
       }
@@ -364,13 +364,13 @@ static void collectModelSymbols(UnitList* units, DArray<bool>& usedFunctions, DA
     if (u->isClause()) continue; // rejected later, with a message
     SubformulaIterator sfit(u->getFormula());
     while (sfit.hasNext()) {
-      Formula* sf = sfit.next();
+      const Formula* sf = sfit.next();
       if (sf->connective() == Connective::BOOL_TERM) {
         collectTerm(sf->getBooleanTerm());
         continue;
       }
       if (sf->connective() != Connective::LITERAL) continue;
-      Literal* lit = sf->literal();
+      const Literal* lit = sf->literal();
       if (!lit->isEquality()) { // equality is never tabulated
         usedPredicates[lit->functor()] = true;
       }
@@ -394,7 +394,7 @@ static bool needsBooleanDomain(UnitList* units)
   Stack<Formula*> forms;
   Stack<std::pair<TermList,bool>> terms; // the term, and whether it stands for a truth value
 
-  auto literal = [&](Literal* lit) {
+  auto literal = [&](const Literal* lit) {
     for (unsigned i = 0; i < lit->arity(); i++) {
       TermList sort = lit->isEquality() ? SortHelper::getEqualityArgumentSort(lit)
                                         : SortHelper::getArgSort(lit,i);
@@ -408,7 +408,7 @@ static bool needsBooleanDomain(UnitList* units)
   while (uit.hasNext()) {
     Unit* u = uit.next();
     if (u->isClause()) {
-      for (Literal* lit : static_cast<Clause*>(u)->iterLits()) {
+      for (const Literal* lit : static_cast<Clause*>(u)->iterLits()) {
         if (literal(lit)) return true;
       }
     } else {
@@ -461,7 +461,7 @@ static bool needsBooleanDomain(UnitList* units)
       if (truthValue) return true; // an $o variable; its quantifier says so too
       continue;
     }
-    Term* t = tl.term();
+    const Term* t = tl.term();
     if (t->isSort()) continue;
     if (t->isSpecial()) {
       switch (t->specialFunctor()) {
@@ -497,7 +497,7 @@ static bool needsBooleanDomain(UnitList* units)
   return false;
 }
 
-static void checkIsDomainLiteral(Literal* l, int& single_var, DomainConstantSet& domainConstants)
+static void checkIsDomainLiteral(const Literal* l, int& single_var, DomainConstantSet& domainConstants)
 {
   if(!l->isEquality()) USER_ERROR("finite_domain is not a domain axiom");
 
@@ -517,7 +517,7 @@ static void checkIsDomainLiteral(Literal* l, int& single_var, DomainConstantSet&
   if(left.var()!=(unsigned)single_var) USER_ERROR("finite_domain is not a domain axiom");
 
   // store and check the ground constant used
-  Term* constant = right.term();
+  const Term* constant = right.term();
   unsigned f = constant->functor();
   if(env.signature->functionArity(f)!=0) USER_ERROR("finite_domain is not a domain axiom");
   if(domainConstants.contains(constant)) USER_ERROR("finite_domain is not a domain axiom");
@@ -569,7 +569,7 @@ struct TableCells {
 struct TableContext {
   Unit* unit;
   const DomainConstantSet& domainConstants;
-  DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& domainConstantNumber;
+  Map<const Term*,unsigned, FnvHash>& domainConstantNumber;
   const Stack<SymbolicDefinition>& symbolic;
   const DArray<int>& funDefinedBy;
   const DArray<int>& predDefinedBy;
@@ -597,7 +597,7 @@ static bool isSymbolicDefinition(Formula* f, const DomainConstantSet& domainCons
     case Connective::IFF:
       return true;
     case Connective::LITERAL: {
-      Literal* l = f->literal();
+      const Literal* l = f->literal();
       return l->isEquality() && l->polarity() &&
         !isDomainConstant(domainConstants,FiniteModelMultiSorted::deFool(*l->nthArgument(0))) &&
         !isDomainConstant(domainConstants,FiniteModelMultiSorted::deFool(*l->nthArgument(1)));
@@ -619,7 +619,7 @@ static SymbolicDefinition readSymbolicDefinition(Unit* u, const DomainConstantSe
   };
 
   Formula* core = u->getFormula();
-  DHSet<unsigned, FnvHash, IdentityHash> quantified;
+  Set<unsigned, FnvHash> quantified;
   unsigned numQuantified = 0;
   while (core->connective() == Connective::FORALL) {
     for (VSList* vs = core->vars(); vs; vs = vs->tail()) {
@@ -631,9 +631,9 @@ static SymbolicDefinition readSymbolicDefinition(Unit* u, const DomainConstantSe
 
   SymbolicDefinition sd;
   sd.unit = u;
-  Term* head = nullptr;
+  const Term* head = nullptr;
   if (core->connective() == Connective::LITERAL && core->literal()->isEquality() && core->literal()->polarity()) {
-    Literal* eq = core->literal();
+    const Literal* eq = core->literal();
     // the head is the side written on the left; sharing may have swapped the two, and the
     // parser records when it did (AtomicFormula::flipForPrinting)
     bool flipped = static_cast<AtomicFormula*>(core)->flipForPrinting;
@@ -657,7 +657,7 @@ static SymbolicDefinition readSymbolicDefinition(Unit* u, const DomainConstantSe
     reject("expected ![X0,...]: (f(X0,...) = t) or ![X0,...]: (p(X0,...) <=> F)");
   }
 
-  DHSet<unsigned, FnvHash, IdentityHash> headVars;
+  Set<unsigned, FnvHash> headVars;
   for (unsigned i = 0; i < head->arity(); i++) {
     TermList arg = *head->nthArgument(i);
     if (!arg.isVar() || !quantified.contains(arg.var())) {
@@ -713,14 +713,14 @@ static void readSymbolicDefinitions(UnitList* units, const DomainConstantSet& do
  * order, as the tuples they select with their values, and the fall-back else.
  */
 static bool readCases(Problem::PredDef* pd, const DomainConstantSet& domainConstants,
-                      DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& domainConstantNumber,
+                      Map<const Term*,unsigned, FnvHash>& domainConstantNumber,
                       Stack<std::pair<DArray<unsigned>,bool>>& cases, TermList& fallBack)
 {
-  Literal* head = pd->_head;
+  const Literal* head = pd->_head;
   if (!head->isPositive() || pd->_body->connective() != Connective::BOOL_TERM) return false;
   TermList body = pd->_body->getBooleanTerm();
   if (!body.isTerm() || !body.term()->isSpecial() || body.term()->specialFunctor() != SpecialFunctor::COND) return false;
-  Term* cond = body.term();
+  const Term* cond = body.term();
   unsigned arity = head->arity();
   if (arity == 0) return false;
 
@@ -753,7 +753,7 @@ static bool readCases(Problem::PredDef* pd, const DomainConstantSet& domainConst
     args.init(arity,0);
     for (unsigned k = 0; k < eqs.size(); k++) {
       if (eqs[k]->connective() != Connective::LITERAL) return false;
-      Literal* l = eqs[k]->literal();
+      const Literal* l = eqs[k]->literal();
       if (!l->isEquality() || !l->isPositive()) return false;
       TermList x = *l->nthArgument(0);
       TermList e = FiniteModelMultiSorted::deFool(*l->nthArgument(1));
@@ -781,7 +781,7 @@ static bool readCases(Problem::PredDef* pd, const DomainConstantSet& domainConst
 static void addSymbolicDefinitions(FiniteModelMultiSorted& model, Stack<SymbolicDefinition>& symbolic,
                                    const DArray<int>& funDefinedBy, const DArray<int>& predDefinedBy,
                                    const TableCells& cells, const DomainConstantSet& domainConstants,
-                                   DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& domainConstantNumber)
+                                   Map<const Term*,unsigned, FnvHash>& domainConstantNumber)
 {
   // the edges: which definitions each definition's body uses
   DArray<Stack<unsigned>> uses(symbolic.size());
@@ -869,10 +869,10 @@ static void addSymbolicDefinitions(FiniteModelMultiSorted& model, Stack<Symbolic
   }
 }
 
-static void addDefinition(FiniteModelMultiSorted& model,Literal* lit,bool negated,TableContext& ctx)
+static void addDefinition(FiniteModelMultiSorted& model,const Literal* lit,bool negated,TableContext& ctx)
 {
   const DomainConstantSet& domainConstants = ctx.domainConstants;
-  DHMap<Term*,unsigned, FnvHash, PtrIdentityHash>& domainConstantNumber = ctx.domainConstantNumber;
+  Map<const Term*,unsigned, FnvHash>& domainConstantNumber = ctx.domainConstantNumber;
 
   // a symbolically defined symbol has no table, and must not get cells either
   auto checkNotSymbolic = [&ctx](int definedBy, const std::string& name) {
@@ -905,7 +905,7 @@ static void addDefinition(FiniteModelMultiSorted& model,Literal* lit,bool negate
     if(!isDomainConstant(domainConstants,right))
       USER_ERROR("Expect a domain constant on the right of definition:\n"+lit->toString());
     unsigned res = domainConstantNumber.get(right.term());
-    Term* fun = left.term();
+    const Term* fun = left.term();
     unsigned f = fun->functor();
     checkNotSymbolic(ctx.funDefinedBy[f],env.signature->functionName(f));
     unsigned arity = env.signature->functionArity(f);

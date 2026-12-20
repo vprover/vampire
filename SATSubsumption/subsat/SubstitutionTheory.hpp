@@ -15,7 +15,7 @@
 #include "./log.hpp"
 
 #include "Kernel/Term.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 namespace subsat {
 
@@ -99,11 +99,6 @@ public:
       // 'var' is not bound yet => store new binding
       m_bindings_storage.emplace_back(var, term);
       return true;
-    }
-
-    void specVar(VampireVar /* var */, VampireTerm /* term */)
-    {
-      ASSERTION_VIOLATION;
     }
 
     void reset() noexcept
@@ -364,7 +359,7 @@ private:
   // TODO: replace bindings_by_pos by a single contiguous vector, and instead of VampireVarPos; use an index/length into that vector.
   //       (probably only makes sense if we construct that data lazily? in the current version we'd need an extra loop to determine counts for each variable first.)
   //       OTOH the current version isn't that bad, since we do map the vampire variables into a contiguous range first. so the vectors in m_bindings_by_pos are being reused anyway.
-  Lib::DHMap<VampireVar, VampireVarPos, Kernel::IdentityHash, Lib::IdentityHash> m_var_pos;
+  Lib::Map<VampireVar, VampireVarPos, Kernel::IdentityHash> m_var_pos;
   vector_map<VampireVarPos, vector<std::pair<subsat::Var, VampireTerm>>> m_bindings_by_pos;
 };
 

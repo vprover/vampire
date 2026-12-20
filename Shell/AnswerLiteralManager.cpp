@@ -42,7 +42,7 @@
 static bool isProperAnswerClause(Clause* cl) {
   static bool ground_only = (env.options->questionAnswering() == Options::QuestionAnsweringMode::PLAIN) && (env.options->questionAnsweringGroundOnly());
 
-  return !cl->isEmpty() && forAll(cl->iterLits(),[] (Literal* l) { return l->isAnswerLiteral() && (!ground_only || l->ground()); } );
+  return !cl->isEmpty() && forAll(cl->iterLits(),[] (const Literal* l) { return l->isAnswerLiteral() && (!ground_only || l->ground()); } );
 }
 
 namespace Inferences
@@ -63,7 +63,7 @@ namespace Shell
 {
 
 using namespace std;
-typedef List<pair<unsigned,pair<Clause*, Literal*>>> AnsList;
+typedef List<pair<unsigned,pair<Clause*, const Literal*>>> AnsList;
 
 ///////////////////////
 // AnswerLiteralManager
@@ -143,7 +143,7 @@ Unit* AnswerLiteralManager::tryAddingAnswerLiteral(Unit* unit)
 
   FormulaList* conjArgs = 0;
   FormulaList::push(eQuant->qarg(), conjArgs);
-  Literal* ansLit = getAnswerLiteral(eVarSorts, eQuant);
+  auto ansLit = getAnswerLiteral(eVarSorts, eQuant);
   _originUnitsAndInjectedLiterals.insert(ansLit->functor(),make_pair(unit,ansLit));
   FormulaList::push(new AtomicFormula(ansLit), conjArgs);
 
@@ -161,7 +161,7 @@ Unit* AnswerLiteralManager::tryAddingAnswerLiteral(Unit* unit)
       if ((env.options->questionAnswering() == Options::QuestionAnsweringMode::SYNTHESIS)) {
         ALWAYS(static_cast<Shell::SynthesisALManager*>(Shell::SynthesisALManager::getInstance())->addIntroducedComputableSymbol(make_pair(skFun, /*isPredicate=*/false)));
       }
-      Term* skTerm = Term::create(skFun, /*arity=*/0, /*args=*/nullptr);
+      auto skTerm = Term::create(skFun, /*arity=*/0, /*args=*/nullptr);
       subst.bindUnbound(var, skTerm);
       recordSkolemBinding(skTerm, var, questionVars ? questionVars->get(var) : TermList(var,false).toString() );
     }
@@ -177,8 +177,8 @@ TermList AnswerLiteralManager::possiblyEvaluateAnswerTerm(TermList aT)
     InterpretedLiteralEvaluator eval;
     TermList sort = SortHelper::getResultSort(aT.term());
     unsigned p = env.signature->addFreshPredicate(OperatorType::getPredicateType({sort}),"p")->number();
-    Literal* l = Literal::create1(p,true,aT);
-    Literal* res =0;
+    auto l = Literal::create1(p,true,aT);
+    const Literal* res = 0;
     bool constant, constTrue;
     bool litMod = eval.evaluate(l,constant,res,constTrue);
     if(litMod && res){
@@ -196,7 +196,7 @@ void AnswerLiteralManager::tryOutputAnswer(Clause* refutation, std::ostream& out
     return;
   }
 
-  DHSet<unsigned, FnvHash, IdentityHash> seenSkolems;
+  Set<unsigned, FnvHash> seenSkolems;
 
   out << "% SZS answers Tuple [";
 
@@ -226,12 +226,12 @@ void AnswerLiteralManager::tryOutputAnswer(Clause* refutation, std::ostream& out
     }
     auto lIt = aCl->iterLits();
     while (lIt.hasNext()) {
-      Literal* aLit = lIt.next();
+      auto aLit = lIt.next();
       vss << "[";
       unsigned arity = aLit->arity();
 
       Map<unsigned,std::string, FnvHash>* questionVars = 0;
-      std::pair<Unit*,Literal*> unitAndLiteral;
+      std::pair<Unit*,const Literal*> unitAndLiteral;
       if (_originUnitsAndInjectedLiterals.find(aLit->functor(),unitAndLiteral)) {
         questionVars = Parse::TPTP::findQuestionVars(unitAndLiteral.first->number());
       }
@@ -275,7 +275,7 @@ void AnswerLiteralManager::tryOutputAnswer(Clause* refutation, std::ostream& out
   out << "|_] for " << env.options->problemName << endl;
 
   // recall what the skolems mean:
-  DHSet<unsigned, FnvHash, IdentityHash>::Iterator it(seenSkolems);
+  Set<unsigned, FnvHash>::Iterator it(seenSkolems);
   while (it.hasNext()) {
     unsigned f = it.next();
     const std::pair<unsigned,Unit*>& origin = _skolemsOrigin.get(f);
@@ -326,7 +326,7 @@ bool AnswerLiteralManager::tryGetAnswer(Clause* refutation, Stack<Clause*>& answ
   return false;
 }
 
-Literal* AnswerLiteralManager::getAnswerLiteral(VSList* varSorts, Formula* f)
+const Literal* AnswerLiteralManager::getAnswerLiteral(VSList* varSorts, Formula* f)
 {
   static Stack<TermList> litArgs;
   litArgs.reset();
@@ -365,7 +365,7 @@ Clause* AnswerLiteralManager::getResolverClause(unsigned pred)
   for(unsigned i=0; i<arity; i++) {
     args.push(TermList(i, false));
   }
-  Literal* lit = Literal::create(pred, arity, true, args.begin());
+  auto lit = Literal::create(pred, arity, true, args.begin());
   res = Clause::fromIterator(getSingletonIterator(lit),NonspecificInference0(GoalAffinity::AXIOM,InferenceRule::ANSWER_LITERAL_RESOLVER));
 
   _resolverClauses.insert(pred, res);
@@ -394,7 +394,7 @@ Clause* AnswerLiteralManager::getRefutation(Clause* answer)
 // PlainALManager
 //
 
-void PlainALManager::recordSkolemBinding(Term* skT,unsigned var,std::string vName)
+void PlainALManager::recordSkolemBinding(const Term* skT,unsigned var,std::string vName)
 {
   _skolemNames.push(std::make_pair(skT,vName));
 }
@@ -440,7 +440,7 @@ std::string PlainALManager::postprocessAnswerString(std::string answer)
 // SynthesisALManager
 //
 
-void SynthesisALManager::getNeededUnits(Clause* refutation, ClauseStack& premiseClauses, Stack<Unit*>& conjectures, DHSet<unsigned, FnvHash, IdentityHash>& allProofUnitNums)
+void SynthesisALManager::getNeededUnits(Clause* refutation, ClauseStack& premiseClauses, Stack<Unit*>& conjectures, Set<unsigned, FnvHash>& allProofUnitNums)
 {
   Stack<Unit*> toDo;
   toDo.push(refutation);
@@ -468,7 +468,7 @@ void SynthesisALManager::getNeededUnits(Clause* refutation, ClauseStack& premise
   }
 }
 
-void SynthesisALManager::recordSkolemBinding(Term* skTerm, unsigned var, std::string)
+void SynthesisALManager::recordSkolemBinding(const Term* skTerm, unsigned var, std::string)
 {
   // TODO(hzzv): use the var name
   _skolemReplacement.bindSkolemToTermList(skTerm, TermList(var, false));
@@ -487,7 +487,7 @@ bool SynthesisALManager::tryGetAnswer(Clause* refutation, Stack<Clause*>& answer
 
   ClauseStack premiseClauses;
   Stack<Unit*> conjectures;
-  DHSet<unsigned, FnvHash, IdentityHash> proofNums;
+  Set<unsigned, FnvHash> proofNums;
   getNeededUnits(refutation, premiseClauses, conjectures, proofNums);
 
   // We iterate through the stored _answerPairs. An answer pair p is relevant if:
@@ -497,11 +497,11 @@ bool SynthesisALManager::tryGetAnswer(Clause* refutation, Stack<Clause*>& answer
   // answer pair, and as the else-branch the program constructed so far.
   AnsList::Iterator it(_answerPairs);
   ALWAYS(it.hasNext());
-  pair<unsigned, pair<Clause*, Literal*>> p = it.next();
+  pair<unsigned, pair<Clause*, const Literal*>> p = it.next();
   while (p.first > 0 && !proofNums.contains(p.first) && it.hasNext()) p = it.next();
   ASS(p.first == 0 || proofNums.contains(p.first));
   // The first relevant answer literal:
-  Literal* origLit = p.second.second;
+  auto origLit = p.second.second;
   unsigned arity = origLit->arity();
   Stack<TermList> answerArgs(arity);
   Stack<TermList> sorts(arity);
@@ -542,7 +542,7 @@ void SynthesisALManager::onNewClause(Clause* cl)
 
   ASS(cl->hasAnswerLiteral())
 
-  Literal* lit = cl->getAnswerLiteral();
+  auto lit = cl->getAnswerLiteral();
   if (!isComputableOrVar(lit))
     return;
   _lastAnsLit = lit;
@@ -559,10 +559,10 @@ Clause* SynthesisALManager::recordAnswerAndReduce(Clause* cl) {
   // If yes, we do not need to record the clause, because the answer literal
   // represents any answer.
   bool removeDefaultAnsLit = true;
-  Literal* ansLit = cl->getAnswerLiteral();
+  auto ansLit = cl->getAnswerLiteral();
   Set<unsigned, FnvHash> vars;
   for (unsigned i = 0; i < ansLit->numTermArguments(); ++i) {
-    TermList* tl = ansLit->nthArgument(i);
+    auto tl = ansLit->nthArgument(i);
     if (!tl->isVar()) {
       removeDefaultAnsLit = false;
       break;
@@ -573,8 +573,8 @@ Clause* SynthesisALManager::recordAnswerAndReduce(Clause* cl) {
     removeDefaultAnsLit = false;
   }
 
-  RStack<Literal*> resLits;
-  for (Literal* curr : cl->iterLits()) {
+  RStack<const Literal*> resLits;
+  for (auto curr : cl->iterLits()) {
     if (curr != ansLit) {
       resLits->push(curr);
     }
@@ -589,15 +589,15 @@ Clause* SynthesisALManager::recordAnswerAndReduce(Clause* cl) {
   return newCl;
 }
 
-Literal* SynthesisALManager::makeITEAnswerLiteral(Literal* condition, Literal* thenLit, Literal* elseLit) {
+const Literal* SynthesisALManager::makeITEAnswerLiteral(const Literal* condition, const Literal* thenLit, const Literal* elseLit) {
   ASS(Literal::headersMatch(thenLit, elseLit, /*complementary=*/false));
 
   const Signature::Symbol* predSym = env.signature->getPredicate(thenLit->functor());
   Stack<TermList> litArgs;
-  Term* condTerm = translateToSynthesisConditionTerm(condition);
+  auto condTerm = translateToSynthesisConditionTerm(condition);
   for (unsigned i = 0; i < thenLit->arity(); ++i) {
-    TermList* ttl = thenLit->nthArgument(i);
-    TermList* etl = elseLit->nthArgument(i);
+    auto ttl = thenLit->nthArgument(i);
+    auto etl = elseLit->nthArgument(i);
     if (ttl == etl) {
       litArgs.push(*ttl);
     } else {
@@ -607,11 +607,11 @@ Literal* SynthesisALManager::makeITEAnswerLiteral(Literal* condition, Literal* t
   return Literal::create(thenLit->functor(), thenLit->arity(), thenLit->polarity(), litArgs.begin());
 }
 
-void SynthesisALManager::pushEqualityConstraints(LiteralStack* ls, Literal* thenLit, Literal* elseLit) {
+void SynthesisALManager::pushEqualityConstraints(LiteralStack* ls, const Literal* thenLit, const Literal* elseLit) {
   ASS_EQ(thenLit->functor(), elseLit->functor());
   for (unsigned i = 0; i < thenLit->arity(); ++i) {
-    TermList& t = *thenLit->nthArgument(i);
-    TermList& e = *elseLit->nthArgument(i);
+    auto& t = *thenLit->nthArgument(i);
+    auto& e = *elseLit->nthArgument(i);
     if (t != e) {
       ls->push(Literal::createEquality(false, t, e, env.signature->getPredicate(thenLit->functor())->type()->arg(i)));
     }
@@ -621,7 +621,7 @@ void SynthesisALManager::pushEqualityConstraints(LiteralStack* ls, Literal* then
 Formula* SynthesisALManager::getConditionFromClause(Clause* cl) {
   FormulaList* fl = FormulaList::empty();
   for (unsigned i = 0; i < cl->length(); ++i) {
-    Literal* newLit = Literal::complementaryLiteral(_skolemReplacement.transformLiteral((*cl)[i]));
+    auto newLit = Literal::complementaryLiteral(_skolemReplacement.transformLiteral((*cl)[i]));
     FormulaList::push(new AtomicFormula(newLit), fl);
   }
   return JunctionFormula::generalJunction(Connective::AND, fl);
@@ -632,7 +632,7 @@ Formula* SynthesisALManager::getConditionFromClause(Clause* cl) {
  *  from the array @b args its arguments. Insert it into the sharing
  *  structure if all arguments are shared.
  */
-Term* SynthesisALManager::translateToSynthesisConditionTerm(Literal* l)
+const Term* SynthesisALManager::translateToSynthesisConditionTerm(const Literal* l)
 {
   ASS_EQ(l->getPreDataSize(), 0);
   ASS(!l->isSpecial());
@@ -683,13 +683,13 @@ Term* SynthesisALManager::translateToSynthesisConditionTerm(Literal* l)
  * Create a (condition ? thenBranch : elseBranch) expression
  * and return the resulting term
  */
-Term* SynthesisALManager::createRegularITE(Term* condition, TermList thenBranch, TermList elseBranch, TermList branchSort)
+const Term* SynthesisALManager::createRegularITE(const Term* condition, TermList thenBranch, TermList elseBranch, TermList branchSort)
 {
   unsigned itefn = getITEFunctionSymbol(branchSort);
   return Term::create(itefn, {TermList(condition), thenBranch, elseBranch});
 }
 
-void SynthesisALManager::ConjectureSkolemReplacement::bindSkolemToTermList(Term* t, TermList&& tl) {
+void SynthesisALManager::ConjectureSkolemReplacement::bindSkolemToTermList(const Term* t, TermList&& tl) {
   ASS(!_skolemToTermList.find(t));
   if (static_cast<SynthesisALManager*>(SynthesisALManager::getInstance())->isFunctionComputable(t->functor())) {
     ++_numInputSkolems;
@@ -738,32 +738,32 @@ TermList SynthesisALManager::ConjectureSkolemReplacement::transformTermList(Term
 
 TermList SynthesisALManager::ConjectureSkolemReplacement::transformSubterm(TermList trm) {
   if (trm.isTerm()) {
-    TermList* res = _skolemToTermList.findPtr(trm.term());
+    TermList* res = _skolemToTermList.getPtr(trm.term());
     if (res) {
       return *res;
     }
-    Term* t = trm.term();
+    auto t = trm.term();
     unsigned functor = t->functor();
     if (static_cast<SynthesisALManager*>(SynthesisALManager::getInstance())->isRecTerm(t)) {
       // Construct a new recursive function corresponding to 'trm'.
       ASS(_recursionMappings->find(functor));
       Function* recf = new Function(functor, this);
       SimpleSkolemReplacement ssr(&recf->_skolemToTermList);
-      Term* transformed = ssr.transform(t);
+      auto transformed = ssr.transform(t);
       recf->addCases(transformed);
       // If the cases of the recursive function contain other recursive functions,
       // their definitions might need skolem replacement corresponding to this function.
       for (unsigned i = 0; i < transformed->arity()-1; ++i) {
         // Iterate over cases and replace only the associated skolems in each.
-        TermList* narg = transformed->nthArgument(i);
-        DHMap<Term*, TermList, FnvHash, PtrIdentityHash>* m = recf->_skolemToTermListForCase.findPtr(i);
+        auto narg = transformed->nthArgument(i);
+        Map<const Term*, TermList, FnvHash>* m = recf->_skolemToTermListForCase.getPtr(i);
         if (narg->isTerm() && m) {
           ssr.setMap(m);
           NonVariableIterator it(narg->term());
           while (it.hasNext()) {
             TermList tl = it.next();
             ASS(tl.isTerm());
-            Function** fptr = _functions.findPtr(tl.term()->functor());
+            Function** fptr = _functions.getPtr(tl.term()->functor());
             if (fptr) {
               for (unsigned j = 0; j < (*fptr)->_cases.size(); ++j) {
                 TermList& c = (*fptr)->_cases[j];
@@ -783,10 +783,10 @@ TermList SynthesisALManager::ConjectureSkolemReplacement::transformSubterm(TermL
       TermList sort = env.signature->getFunction(functor)->type()->arg(1);
       if (t->functor() == static_cast<SynthesisALManager*>(SynthesisALManager::getInstance())->getITEFunctionSymbol(sort)) {
         // Build condition
-        Term* tcond = t->nthArgument(0)->term();
+        auto tcond = t->nthArgument(0)->term();
         std::string condName = tcond->functionName();
         unsigned pred = _condFnToPred.get(tcond->functor());
-        Literal* newCond;
+        const Literal* newCond;
         if (env.signature->isEqualityPredicate(pred)) {
           newCond = Literal::createEquality(/*polarity=*/true, *tcond->nthArgument(0), *tcond->nthArgument(1), sort);
         } else {
@@ -812,7 +812,7 @@ void SynthesisALManager::ConjectureSkolemReplacement::outputRecursiveFunctions()
 
 SynthesisALManager::ConjectureSkolemReplacement::Function::Function(unsigned recFunctor, ConjectureSkolemReplacement* replacement) {
   // Store the heads of each case of the new function
-  _caseHeads = replacement->_functionHeads->findPtr(recFunctor);
+  _caseHeads = replacement->_functionHeads->getPtr(recFunctor);
   ASS(_caseHeads);
   _cases.ensure(_caseHeads->size());
   // Add the new function to signature
@@ -823,12 +823,12 @@ SynthesisALManager::ConjectureSkolemReplacement::Function::Function(unsigned rec
   _functor = env.signature->addFreshFunction(OperatorType::getFunctionType({in}, out), "rf")->number();
   // Process SkolemTrackers corresponding to this function:
   // populate the maps mapping skolems to terms they represent.
-  DHMap<Term*, TermList, FnvHash, PtrIdentityHash>* caseMap;
-  const DHMap<unsigned, SkolemTracker, FnvHash, IdentityHash>& mapping = replacement->_recursionMappings->get(recFunctor);
-  DHMap<unsigned, SkolemTracker, FnvHash, IdentityHash>::Iterator it(mapping);
+  Map<const Term*, TermList, FnvHash>* caseMap;
+  const Map<unsigned, SkolemTracker, FnvHash>& mapping = replacement->_recursionMappings->get(recFunctor);
+  auto it = mapping.iter();
   while (it.hasNext()) {
     unsigned var;
-    SkolemTracker& st = it.nextRef(var);
+    const auto& st = it.nextRef(var);
     ASS_EQ(var, st.binding.first);
     ASS(!_skolemToTermList.find(st.binding.second));
     TermList tl(st.recursiveCall ? TermList(Term::create1(_functor, *(*_caseHeads)[st.constructorId]->nthArgument(st.indexInConstructor))) : TermList(var, false));
@@ -838,7 +838,7 @@ SynthesisALManager::ConjectureSkolemReplacement::Function::Function(unsigned rec
   }
 }
 
-void SynthesisALManager::ConjectureSkolemReplacement::Function::addCases(Term* t) {
+void SynthesisALManager::ConjectureSkolemReplacement::Function::addCases(const Term* t) {
   ASS(_cases.size() == t->arity()-1);
   for (unsigned i = 0; i < t->arity()-1; ++i) {
     _cases[i] = *t->nthArgument(i);
@@ -847,9 +847,9 @@ void SynthesisALManager::ConjectureSkolemReplacement::Function::addCases(Term* t
 
 void SynthesisALManager::printSkolemTrackers() {
   cout << "Skolem mappings:" << endl;
-  DHMap<unsigned, SkolemTracker*, FnvHash, IdentityHash>::Iterator it(_skolemTrackers);
+  Map<unsigned, SkolemTracker*, FnvHash>::Iterator it(_skolemTrackers);
   while (it.hasNext()) {
-    SkolemTracker* st = it.next();
+    SkolemTracker* st = it.next().value();
     cout << st->toString() << endl;
   }
 }
@@ -862,7 +862,7 @@ void SynthesisALManager::printRecursionMappings() {
     unsigned recFn;
     auto& m = rit.nextRef(recFn);
     cout << "  recFn " << recFn << ":" << endl; 
-    DHMap<unsigned, SkolemTracker, FnvHash, IdentityHash>::Iterator mit(m);
+    Map<unsigned, SkolemTracker, FnvHash>::Iterator mit(m);
     while (mit.hasNext()) {
       SkolemTracker& s = mit.nextRef(v);
       cout << v << ": " << s.toString() << endl;
@@ -870,7 +870,7 @@ void SynthesisALManager::printRecursionMappings() {
   }
 }
 
-void SynthesisALManager::registerSkolemSymbols(Term* recTerm, const Substitution& subst, const std::vector<Term*>& functionHeadsByConstruction, vector<SkolemTracker>& incompleteTrackers, const VSList* us) {
+void SynthesisALManager::registerSkolemSymbols(const Term* recTerm, const Substitution& subst, const std::vector<const Term*>& functionHeadsByConstruction, vector<SkolemTracker>& incompleteTrackers, const VSList* us) {
   unsigned recFnId = recTerm->functor();
   unsigned ctorNumber = recTerm->arity()-1;
   ASS_EQ(ctorNumber, VSList::length(us));
@@ -881,14 +881,14 @@ void SynthesisALManager::registerSkolemSymbols(Term* recTerm, const Substitution
   // The order of `us` is reverse to both the order of elements in `functionHeadsByConstruction`,
   // and to the `constructorId` of the SkolemTrackers.
   DArray<unsigned> ctorOrder(ctorNumber);
-  vector<Term*> functionHeads(ctorNumber);
+  vector<const Term*> functionHeads(ctorNumber);
   VSList::Iterator vit(us);
   unsigned i = 0;
   while (vit.hasNext()) {
     unsigned v = vit.next().first;
     DEBUG_CODE(bool found = false;)
     for (unsigned j = 0; j < ctorNumber; ++j) {
-      TermList& arg = *(recTerm->nthArgument(j));
+      auto& arg = *(recTerm->nthArgument(j));
       ASS(arg.isVar());
       if (arg.var() == v) {
         ctorOrder[ctorNumber-i-1] = j;
@@ -903,7 +903,7 @@ void SynthesisALManager::registerSkolemSymbols(Term* recTerm, const Substitution
   ALWAYS(_functionHeads.insert(recFnId, std::move(functionHeads)));
 
   // Finalize SkolemTrackers and store them.
-  DHMap<unsigned, SkolemTracker, FnvHash, IdentityHash>* mapping;
+  Map<unsigned, SkolemTracker, FnvHash>* mapping;
   ALWAYS(_recursionMappings.getValuePtr(recFnId, mapping));
   for (SkolemTracker& st : incompleteTrackers) {
     ASS_EQ(st.binding.second, nullptr);
@@ -919,14 +919,14 @@ void SynthesisALManager::registerSkolemSymbols(Term* recTerm, const Substitution
 }
 
 bool SynthesisALManager::isRecTerm(const Term* t) const {
-  return (_recursionMappings.findPtr(t->functor()) != nullptr);
+  return (_recursionMappings.getPtr(t->functor()) != nullptr);
 }
 
 const SkolemTracker* SynthesisALManager::getSkolemTracker(unsigned skolemFunctor) const {
   return _skolemTrackers.get(skolemFunctor, nullptr);
 }
 
-bool SynthesisALManager::hasRecTerm(Literal* lit) {
+bool SynthesisALManager::hasRecTerm(const Literal* lit) {
   NonVariableIterator it(lit);
   while (it.hasNext()) {
     TermList tl = it.next();
@@ -950,7 +950,7 @@ bool SynthesisALManager::isPredicateComputable(unsigned functor) const {
     (!s->introduced() && !_annotatedUncomputable.contains(make_pair(functor, true)));
 }
 
-bool SynthesisALManager::computableOrVarHelper(const Term* t, DHMap<unsigned, unsigned, FnvHash, IdentityHash>* recAncestors) const {
+bool SynthesisALManager::computableOrVarHelper(const Term* t, Map<unsigned, unsigned, FnvHash>* recAncestors) const {
   ASS(t);
   unsigned f = t->functor();
   const Signature::Symbol* symbol = env.signature->getFunction(f);
@@ -974,36 +974,35 @@ bool SynthesisALManager::computableOrVarHelper(const Term* t, DHMap<unsigned, un
   }
 
   // Top functor is computable, now recurse.
-  unsigned* idx = nullptr;
-  if (isRecTerm(t)) {
-    if (!recAncestors->getValuePtr(f, idx, -1)) {
-      // TODO: investigate if we need to deal with answer literal in which
-      // nested rec-term (of the same rec-function) occurs in some special way.
-      // E.g., maybe we can replace "ans(rec(X0,rec(X1,sK2,X2),X3))"
-      // by "X0 != X1 | sK2 != rec(X1,sK2,X2) | ans(rec(X0,sK2,X3))"
-      return false;
-    }
+  const bool recursive = isRecTerm(t);
+  if (recursive && !recAncestors->insert(f, unsigned(-1))) {
+    // TODO: investigate if we need to deal with answer literal in which
+    // nested rec-term (of the same rec-function) occurs in some special way.
+    // E.g., maybe we can replace "ans(rec(X0,rec(X1,sK2,X2),X3))"
+    // by "X0 != X1 | sK2 != rec(X1,sK2,X2) | ans(rec(X0,sK2,X3))"
+    return false;
   }
   for (unsigned i = 0; i < t->numTermArguments(); i++) {
     const TermList tl = t->termArg(i);
     if (tl.isTerm()) { // else we have a variable, which needs no check
-      if (idx) {
-        *idx = i;
+      if (recursive) {
+        // A recursive call can rehash the map between arguments.
+        recAncestors->get(f) = i;
       }
       if (!computableOrVarHelper(tl.term(), recAncestors)) {
         return false;
       }
     }
   }
-  if (idx) {
-    recAncestors->remove(f);
+  if (recursive) {
+    recAncestors->erase(f);
   }
 
   return true;
 }
 
 bool SynthesisALManager::isComputableOrVar(const Term* t) const {
-  DHMap<unsigned, unsigned, FnvHash, IdentityHash> recAncestors;
+  Map<unsigned, unsigned, FnvHash> recAncestors;
   return computableOrVarHelper(t, &recAncestors);
 }
 

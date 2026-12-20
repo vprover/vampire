@@ -36,8 +36,8 @@ class FunctionRelationshipInference {
 public:
 
 void findFunctionRelationships(ClauseIterator clauses,
-                               DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>>& nonstrict_cons,
-                               DHSet<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>>& strict_cons);
+                               Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>>& nonstrict_cons,
+                               Set<std::pair<unsigned,unsigned>, PairHash<FnvHash,FnvHash>>& strict_cons);
 
 private:
 
@@ -51,8 +51,8 @@ void addClaimForFunction(TermList x, TermList y, TermList fx, TermList fy,
 void addClaim(Formula* conjecture, ClauseList*& newClauses);
 Formula* getName(TermList fromSort, TermList toSort, bool strict);
 
-DHMap<unsigned,std::pair<unsigned,unsigned>, FnvHash, IdentityHash> _labelMap_nonstrict;
-DHMap<unsigned,std::pair<unsigned,unsigned>, FnvHash, IdentityHash> _labelMap_strict;
+Map<unsigned,std::pair<unsigned,unsigned>, FnvHash> _labelMap_nonstrict;
+Map<unsigned,std::pair<unsigned,unsigned>, FnvHash> _labelMap_strict;
 
 };
 

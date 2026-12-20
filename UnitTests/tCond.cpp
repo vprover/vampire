@@ -27,11 +27,11 @@
 using namespace Kernel;
 
 /** wrap a literal as the $o-sorted term a $cond takes as a condition, as the parser will */
-static TermList asCondition(Literal* l)
+static TermList asCondition(const Literal* l)
 { return TermList(Term::createFormula(new AtomicFormula(l))); }
 
 /** $cond(p(X0), a, q(X0), b, c) */
-static Term* twoCaseCond(TermList sort, Literal* c1, TermList v1, Literal* c2, TermList v2, TermList e)
+static const Term* twoCaseCond(TermList sort, const Literal* c1, TermList v1, const Literal* c2, TermList v2, TermList e)
 {
   DArray<TermList> args(5);
   args[0] = asCondition(c1);
@@ -60,7 +60,7 @@ TEST_FUN(cond_prints_flat)
 
   // Literal::toString reaches the same term through TermList::asArgsToString instead,
   // which is a separate printer -- so it gets its own expectation
-  Literal* lit = Literal::create1(r.functor(), true, t);
+  const Literal* lit = Literal::create1(r.functor(), true, t);
   ASS_EQ(lit->toString(), "r($cond(p(X0),a,q(X0),b,c))");
 }
 
@@ -74,7 +74,7 @@ TEST_FUN(cond_result_sort)
   DECL_PRED(p, {alpha})
   DECL_PRED(q, {alpha})
 
-  Term* t = twoCaseCond(alpha, p(x), a.sugaredExpr(), q(x), b.sugaredExpr(), c.sugaredExpr());
+  const Term* t = twoCaseCond(alpha, p(x), a.sugaredExpr(), q(x), b.sugaredExpr(), c.sugaredExpr());
 
   // a special term keeps its sort in SpecialTermData::_sort, which getResultSort reads
   ASS_EQ(SortHelper::getResultSort(t), alpha.sugaredExpr());
@@ -92,7 +92,7 @@ TEST_FUN(cond_to_ite_one_case)
   args[0] = asCondition(p(x));
   args[1] = a.sugaredExpr();
   args[2] = b.sugaredExpr();
-  Term* t = Term::createCond(alpha, 3, args.begin());
+  const Term* t = Term::createCond(alpha, 3, args.begin());
 
   TermList ite = Term::condToITE(t);
   ASS(ite.isTerm() && ite.term()->isITE());
@@ -112,7 +112,7 @@ TEST_FUN(cond_to_ite_nests_leftmost_outermost)
   DECL_PRED(p, {alpha})
   DECL_PRED(q, {alpha})
 
-  Term* t = twoCaseCond(alpha, p(x), a.sugaredExpr(), q(x), b.sugaredExpr(), c.sugaredExpr());
+  const Term* t = twoCaseCond(alpha, p(x), a.sugaredExpr(), q(x), b.sugaredExpr(), c.sugaredExpr());
 
   // first match wins, so the leftmost condition must end up outermost
   TermList outer = Term::condToITE(t);

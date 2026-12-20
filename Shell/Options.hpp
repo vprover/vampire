@@ -34,12 +34,13 @@
 #define __Options__
 
 #include <memory>
+#include <vector>
 
 #include "Forwards.hpp"
 
 #include "Debug/Assertion.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Stack.hpp"
 #include "Lib/Int.hpp"
 #include "Lib/Portability.hpp"
@@ -348,7 +349,7 @@ public:
      * and if $nm is set to NZ, samples from a shifted geometric distribution with p=0.07 and a shift=2. (So 2 gets selected with a probability p,
      * 3 with a probability p(1-p), ... and 2+i with a probability p(1-p)^i).
      */
-    void sampleStrategy(const std::string& samplerFileName, DHMap<std::string,std::string, FnvHash, LengthHash> fakes = DHMap<std::string,std::string, FnvHash, LengthHash>());
+    void sampleStrategy(const std::string& samplerFileName, Map<std::string,std::string, FnvHash> fakes = Map<std::string,std::string, FnvHash>());
 
     /**
      * Return the problem name
@@ -800,7 +801,8 @@ public:
   enum class Sos : unsigned int{
     OFF = 0,
     ON = 1,
-    THEORY = 2
+    THEORY = 2,
+    TYPE_CLASSES = 3
   };
 
   /** The goal affinities (see Kernel::GoalAffinity) at which a goal-directed heuristic
@@ -923,8 +925,8 @@ public:
     // The details are explained in comments below
 private:
     // helper function of sampleStrategy
-    void strategySamplingAssign(std::string optname, std::string value, DHMap<std::string,std::string, FnvHash, LengthHash>& fakes);
-    std::string strategySamplingLookup(std::string optname, DHMap<std::string,std::string, FnvHash, LengthHash>& fakes);
+    void strategySamplingAssign(std::string optname, std::string value, Map<std::string,std::string, FnvHash>& fakes);
+    std::string strategySamplingLookup(std::string optname, Map<std::string,std::string, FnvHash>& fakes);
 
     /**
      * These store the names of the choices for an option.
@@ -1345,6 +1347,7 @@ public:
   SaturationAlgorithm saturationAlgorithm() const { return _saturationAlgorithm.actualValue; }
   void setSaturationAlgorithm(SaturationAlgorithm newVal) { _saturationAlgorithm.actualValue = newVal; }
   int selection() const { return _selection.actualValue; }
+  bool typeGuardSelection() const { return _typeGuardSelection.actualValue; }
   void setSelection(int v) { _selection.actualValue=v;}
   LiteralComparisonMode literalComparisonMode() const { return _literalComparisonMode.actualValue; }
   bool forwardSubsumptionResolution() const { return _forwardSubsumptionResolution.actualValue; }
@@ -1504,6 +1507,7 @@ public:
   bool splitting() const { return _splitting.actualValue; }
   void setSplitting(bool value){ _splitting.actualValue=value; }
   bool nonliteralsInClauseWeight() const { return _nonliteralsInClauseWeight.actualValue; }
+  bool holFoWeight() const { return _holFoWeight.actualValue; }
   unsigned sineDepth() const { return _sineDepth.actualValue; }
   unsigned sineGeneralityThreshold() const { return _sineGeneralityThreshold.actualValue; }
   unsigned sineToAgeGeneralityThreshold() const { return _sineToAgeGeneralityThreshold.actualValue; }
@@ -1564,7 +1568,6 @@ public:
   bool viras() const { return _viras.actualValue; }
   bool alascaDemodulation() const { return _alascaDemodulation.actualValue; }
   bool alascaStrongNormalization() const { return _alascaStrongNormalization.actualValue; }
-  bool alascaIntegerConversion() const { return _alascaIntegerConversion.actualValue; }
   bool alascaAbstraction() const { return _alascaAbstraction.actualValue; }
   bool pushUnaryMinus() const { return _pushUnaryMinus.actualValue; }
   ArithmeticSimplificationMode cancellation() const { return _cancellation.actualValue; }
@@ -1582,6 +1585,7 @@ public:
   CNFOnTheFly cnfOnTheFly() const { return _clausificationOnTheFly.actualValue; }
   PISet piSet() const { return _piSet.actualValue; }
   bool equalityToEquivalence () const { return _equalityToEquivalence.actualValue; }
+  bool holFoDefinitions() const { return _holFoDefinitions.actualValue; }
   bool complexBooleanReasoning () const { return _complexBooleanReasoning.actualValue; }
   bool booleanEqTrick() const { return _booleanEqTrick.actualValue; }
   bool heuristicInstantiation() const { return _heuristicInstantiation.actualValue; }
@@ -1629,8 +1633,8 @@ private:
         }
 
     private:
-        DHMap<std::string,AbstractOptionValue*, FnvHash, LengthHash> _longMap;
-        DHMap<std::string,AbstractOptionValue*, FnvHash, LengthHash> _shortMap;
+        Map<std::string,AbstractOptionValue*, FnvHash> _longMap;
+        Map<std::string,AbstractOptionValue*, FnvHash> _shortMap;
     } _lookup;
 
     AbstractOptionValue *getOptionValueByName(const char *name) const;
@@ -1830,6 +1834,7 @@ private:
 
   IntOptionValue _naming;
   BoolOptionValue _nonliteralsInClauseWeight;
+  BoolOptionValue _holFoWeight;
   BoolOptionValue _normalize;
   BoolOptionValue _shuffleInput;
   BoolOptionValue _randomPolarities;
@@ -1974,6 +1979,7 @@ private:
   ChoiceOptionValue<GoalAffinityThreshold> _nonGoalWeightAffinityThreshold;
 
   SelectionOptionValue _selection;
+  BoolOptionValue _typeGuardSelection;
 
   InputFileOptionValue _inputFile;
 
@@ -1989,7 +1995,6 @@ private:
   BoolOptionValue _viras;
   BoolOptionValue _alascaDemodulation;
   BoolOptionValue _alascaStrongNormalization;
-  BoolOptionValue _alascaIntegerConversion;
   BoolOptionValue _alascaAbstraction;
   ChoiceOptionValue<ArithmeticSimplificationMode> _cancellation;
   ChoiceOptionValue<ArithmeticSimplificationMode> _arithmeticSubtermGeneralizations;
@@ -2004,6 +2009,7 @@ private:
   ChoiceOptionValue<CNFOnTheFly> _clausificationOnTheFly;
   ChoiceOptionValue<PISet> _piSet;
   BoolOptionValue _equalityToEquivalence;
+  BoolOptionValue _holFoDefinitions;
   BoolOptionValue _complexBooleanReasoning;
   BoolOptionValue _booleanEqTrick;
   BoolOptionValue _heuristicInstantiation;

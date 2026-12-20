@@ -88,7 +88,7 @@ public:
   QuantifiedVariables(const Unit* unit, Language targetLanguage);
   /** For proof components; the caller must supply unique variables. */
   QuantifiedVariables(VirtualIterator<unsigned> variables,
-      const DHMap<unsigned, TermList, FnvHash, IdentityHash>& sorts,
+      const Map<unsigned, TermList, FnvHash>& sorts,
       Language targetLanguage);
 
   bool isEmpty() const { return _variables.isEmpty(); }
@@ -102,7 +102,7 @@ private:
   };
 
   void collect(VirtualIterator<unsigned> variables,
-      const DHMap<unsigned, TermList, FnvHash, IdentityHash>& sorts,
+      const Map<unsigned, TermList, FnvHash>& sorts,
       Language targetLanguage);
 
   bool _typed;
@@ -155,7 +155,7 @@ concept DisjunctIterator = std::copy_constructible<I> && requires(I it) {
   { disjunct(it.next()) } -> Output::Printable;
 };
 
-/** The elements of a clause (Literal* or SAT literals), joined by " | ", or $false if there
+/** The elements of a clause (const Literal* or SAT literals), joined by " | ", or $false if there
  * are none. The clause must remain alive until this is inserted. */
 template<DisjunctIterator Literals>
 struct Disjunction {

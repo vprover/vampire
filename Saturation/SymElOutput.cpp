@@ -165,7 +165,7 @@ void SymElOutput::checkForPreprocessorSymbolElimination(Clause* cl)
 
   Color inputColor=COLOR_TRANSPARENT;
 
-  static DHMap<unsigned, Color, FnvHash, IdentityHash> inputFormulaColors;
+  static Map<unsigned, Color, FnvHash> inputFormulaColors;
   static Stack<Unit*> units;
   units.reset();
   units.push(cl);

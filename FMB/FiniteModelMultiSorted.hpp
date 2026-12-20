@@ -18,7 +18,7 @@
 #ifndef __FiniteModelMultiSorted__
 #define __FiniteModelMultiSorted__
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Exception.hpp"
 #include "Lib/Stack.hpp"
 
@@ -228,10 +228,10 @@ private:
   // bottom means the model does not say what the symbol is here
   unsigned boolValue(bool isTrue, Timestamp asOf);
 
-  unsigned evaluateTerm(TermList, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst, Timestamp asOf);
-  bool evaluateBooleanTerm(TermList, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst, Timestamp asOf);
-  bool evaluateLiteral(Literal*, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst, Timestamp asOf);
-  bool evaluateFormula(Formula*, DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst, Timestamp asOf);
+  unsigned evaluateTerm(TermList, const Map<unsigned,unsigned, FnvHash>& subst, Timestamp asOf);
+  bool evaluateBooleanTerm(TermList, const Map<unsigned,unsigned, FnvHash>& subst, Timestamp asOf);
+  bool evaluateLiteral(const Literal*, const Map<unsigned,unsigned, FnvHash>& subst, Timestamp asOf);
+  bool evaluateFormula(Formula*, Map<unsigned,unsigned, FnvHash>& subst, Timestamp asOf);
 
   void restoreViaCondFlip(Problem::CondFlip*);
   Problem::PredDef* condFlipAsDefinition(Problem::CondFlip*);

@@ -78,11 +78,11 @@ template<class NumTraits>
 Option<SimplifyingGeneratingInference::ClauseGenerationResult> VirasQuantifierElimination::generateSimplify(NumTraits n, Clause* premise) {
   DEBUG(0, *premise)
   auto viras = viras::viras(VampireVirasConfig<NumTraits>{});
-  Recycled<DHSet<unsigned, FnvHash, IdentityHash>> shieldedVars;
-  Recycled<DHSet<unsigned, FnvHash, IdentityHash>> candidateVars;
-  Recycled<Stack<Literal*>> toElim;
-  Recycled<Stack<Literal*>> otherLits;
-  auto noteShielded = [&](Term* t) {
+  Recycled<Set<unsigned, FnvHash>> shieldedVars;
+  Recycled<Set<unsigned, FnvHash>> candidateVars;
+  Recycled<LiteralStack> toElim;
+  Recycled<LiteralStack> otherLits;
+  auto noteShielded = [&](const Term* t) {
     VariableIterator vars(t);
     while (vars.hasNext()) {
       auto v = vars.next();
@@ -90,7 +90,7 @@ Option<SimplifyingGeneratingInference::ClauseGenerationResult> VirasQuantifierEl
     }
   };
 
-  Recycled<DHSet<unsigned, FnvHash, IdentityHash>> topLevelVars;
+  Recycled<Set<unsigned, FnvHash>> topLevelVars;
   for (auto l : premise->iterLits()) {
     Option<AlascaLiteral<NumTraits>> norm = _shared.norm().tryNormalizeInterpreted(l)
       .flatMap([](auto l) { return l.template as<AlascaLiteral<NumTraits>>().toOwned(); })

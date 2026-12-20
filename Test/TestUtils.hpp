@@ -42,7 +42,7 @@ public:
    * !!! exponential runtime !!!
    */
   static bool eqModAC(const Kernel::Clause* lhs, const Kernel::Clause* rhs);
-  static bool eqModAC(Kernel::Literal* lhs, Kernel::Literal* rhs);
+  static bool eqModAC(const Kernel::Literal* lhs, const Kernel::Literal* rhs);
 
 
   /** 
@@ -52,8 +52,8 @@ public:
    * !!! exponential runtime !!!
    */
   static bool eqModACRect(const Kernel::Clause* lhs, const Kernel::Clause* rhs);
-  static bool eqModACRect(Stack<Kernel::Literal*> const& lhs, Stack<Kernel::Literal*> const& rhs);
-  static bool eqModACRect(Kernel::Literal* lhs, Kernel::Literal* rhs);
+  static bool eqModACRect(Kernel::LiteralStack const& lhs, Kernel::LiteralStack const& rhs);
+  static bool eqModACRect(const Kernel::Literal* lhs, const Kernel::Literal* rhs);
   static bool eqModACRect(Kernel::TermList lhs, Kernel::TermList rhs);
 
   /**
@@ -100,7 +100,7 @@ private:
 
   /** returns whether the function f is associative and commutative */
   static bool isAC(Kernel::Theory::Interpretation f);
-  static bool isAC(Kernel::Term* f);
+  static bool isAC(const Kernel::Term* f);
 
 };
 

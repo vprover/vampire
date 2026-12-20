@@ -36,10 +36,10 @@ tff(e_definition,axiom,e = 'fmb_$i_1').
 tff(declare_f,type,f : ( $i ) > $i).
 tff(function_f,axiom,
            f('fmb_$i_1') = 'fmb_$i_2'
-         & f('fmb_$i_2') = 'fmb_$i_4'
-         & f('fmb_$i_3') = 'fmb_$i_1'
+         & f('fmb_$i_2') = 'fmb_$i_3'
+         & f('fmb_$i_3') = 'fmb_$i_4'
          & f('fmb_$i_4') = 'fmb_$i_5'
-         & f('fmb_$i_5') = 'fmb_$i_3'
+         & f('fmb_$i_5') = 'fmb_$i_1'
 ).
 
 tff(declare_p,type,p: ( $i * $o ) > $o ).

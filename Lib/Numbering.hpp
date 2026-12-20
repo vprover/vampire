@@ -16,11 +16,11 @@
 #ifndef __Numbering__
 #define __Numbering__
 
-#include "DHMap.hpp"
+#include "Map.hpp"
 
 namespace Lib {
 
-template<typename T, class Hash1, class Hash2, unsigned Start=0>
+template<typename T, class Hash, unsigned Start=0>
 class Numbering
 {
 public:
@@ -91,8 +91,8 @@ public:
     return out << "}";
   }
 private:
-  DHMap<T, unsigned, Hash1, Hash2> _map;
-  DHMap<unsigned, T, FnvHash, IdentityHash> _rev;
+  Map<T, unsigned, Hash> _map;
+  Map<unsigned, T, FnvHash> _rev;
 
   unsigned _nextNum;
 };

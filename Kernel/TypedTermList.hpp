@@ -37,8 +37,8 @@ public:
     // ASS_NEQ(sort, AtomicSort::superSort());
     ASS(!sort.isEmpty())
   }
-  TypedTermList(Term* t) : TypedTermList(TermList(t), SortHelper::getResultSort(t)) {}
-  TypedTermList(Literal* lit) : TypedTermList(TermList(lit), AtomicSort::boolSort()) {}
+  TypedTermList(const Term* t) : TypedTermList(TermList(t), SortHelper::getResultSort(t)) {}
+  TypedTermList(const Literal* lit) : TypedTermList(TermList(lit), AtomicSort::boolSort()) {}
 
   VirtualIterator<TermList> varIter() const {
     if (isVar()) {
@@ -49,7 +49,7 @@ public:
 
   bool containsAllVariablesOf(TypedTermList other) const {
     Set<TermList, TermListHash> vars;
-    vars.insertFromIterator(varIter());
+    vars.loadFromIterator(varIter());
 
     return iterTraits(other.varIter()).all([&vars](TermList v) {
       return vars.contains(v);

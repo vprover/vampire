@@ -359,7 +359,7 @@ public:
 
   // careful: the returned pointer will be invalidated if _questionVariableNames is changed
   static Map<unsigned,std::string, FnvHash>* findQuestionVars(unsigned questionNumber) {
-    return _questionVariableNames.findPtr(questionNumber);
+    return _questionVariableNames.getPtr(questionNumber);
   }
   static bool seenQuestions() {
     return !_questionVariableNames.isEmpty();
@@ -598,7 +598,7 @@ private:
   /** various formulas */
   Stack<Formula*> _formulas;
   /** various literals */
-  Stack<Literal*> _literals;
+  LiteralStack _literals;
   /** term lists */
   Stack<TermList> _termLists;
   /** name table for variable names */
@@ -782,7 +782,7 @@ private:
   void termInfix();
   void endTerm();
   void endArgs();
-  Literal* createEquality(bool polarity,TermList& lhs,TermList& rhs);
+  const Literal* createEquality(bool polarity,TermList& lhs,TermList& rhs);
   Formula* createPredicateApplication(std::string name,unsigned arity);
   TermList createFunctionApplication(std::string name,unsigned arity);
   TermList createTypeConApplication(std::string name,unsigned arity);
@@ -849,7 +849,7 @@ private:
 
   /* If ivars is non-null, the function collects into it the
    * implicit (non-quantified) type variables (needed in $lets). */
-  OperatorType* constructOperatorType(Type* t, VList* vars = 0, DHSet<unsigned, FnvHash, IdentityHash>* ivars = nullptr);
+  OperatorType* constructOperatorType(Type* t, VList* vars = 0, Set<unsigned, FnvHash>* ivars = nullptr);
 
 public:
 
@@ -894,7 +894,7 @@ public:
     InferenceSourceRecord(std::string n) : name(n) {}
   };
 
-  void setUnitSourceMap(DHMap<unsigned,SourceRecord*, FnvHash, IdentityHash>* m){
+  void setUnitSourceMap(Map<unsigned,SourceRecord*, FnvHash>* m){
     _unitSources = m;
   }
   SourceRecord* getSource();
@@ -902,12 +902,12 @@ public:
   void setFilterReserved(){ _filterReserved=true; }
 
 private:
-  DHMap<unsigned,SourceRecord*, FnvHash, IdentityHash>* _unitSources;
+  Map<unsigned,SourceRecord*, FnvHash>* _unitSources;
 
   /** This field stores names of input units (and their file names) */
-  static DHMap<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash, IdentityHash> _axiomNames;
+  static Map<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash> _axiomNames;
   /** The numbers of the model definition units, see isModelDefinition() */
-  static DHSet<unsigned, FnvHash, IdentityHash> _modelDefinitionUnits;
+  static Set<unsigned, FnvHash> _modelDefinitionUnits;
   static bool _sawModelStart;
 
   /**
@@ -919,11 +919,11 @@ private:
    *
    * (Can there be more than one question? Yes, e.g., in the interactive mode.)
    */
-  static DHMap<unsigned, Map<unsigned,std::string, FnvHash>, FnvHash, IdentityHash> _questionVariableNames;
+  static Map<unsigned, Map<unsigned,std::string, FnvHash>, FnvHash> _questionVariableNames;
 
   /** Stores the type arities of function symbols */
-  DHMap<std::string, unsigned, FnvHash, LengthHash> _typeArities;
-  DHMap<std::string, unsigned, FnvHash, LengthHash> _typeConstructorArities;
+  Map<std::string, unsigned, FnvHash> _typeArities;
+  Map<std::string, unsigned, FnvHash> _typeConstructorArities;
 
   bool _filterReserved;
 

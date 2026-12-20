@@ -17,7 +17,7 @@
 #include "Debug/RuntimeStatistics.hpp"
 
 #include "Kernel/HOL/HOL.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Environment.hpp"
 #include "Debug/TimeProfiling.hpp"
 
@@ -1057,9 +1057,7 @@ bool Naming::canBeInDefinition(Formula* f, Where where) {
 
   bool unQuant = false;
   bool exQuant = false;
-  SubformulaIterator sfit(f);
-  while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+  for (const auto& sf : iterTraits(SubformulaIterator(f))) {
     if (sf->connective() == FORALL) {
       unQuant = true;
     }
@@ -1078,13 +1076,13 @@ bool Naming::canBeInDefinition(Formula* f, Where where) {
   return true;
 }
 
-std::pair<Literal*, const Signature::Symbol*> Naming::getDefinitionLiteral(Formula* f, VList* freeVars) {
+std::pair<const Literal*, const Signature::Symbol*> Naming::getDefinitionLiteral(Formula* f, VList* freeVars) {
   unsigned arity = VList::length(freeVars);
 
   static TermStack termVarSorts;
   static TermStack termVars;
   static TermStack typeVars;
-  static DHMap<unsigned, TermList, FnvHash, IdentityHash> varSorts;
+  static Map<unsigned, TermList, FnvHash> varSorts;
   termVarSorts.reset();
   termVars.reset();
   typeVars.reset();
@@ -1173,7 +1171,7 @@ Formula* Naming::introduceDefinition(Formula* f, bool iff) {
     def = new JunctionFormula(OR, fs);
   }
   if (VList::isNonEmpty(vs)) {
-    DHMap<unsigned, TermList, FnvHash, IdentityHash> varSorts;
+    Map<unsigned, TermList, FnvHash> varSorts;
     SortHelper::collectVariableSorts(def, varSorts);
     VSList::FIFO vsfifo;
     VList::Iterator vit(vs);

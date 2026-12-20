@@ -311,12 +311,12 @@ class LiteralOrdering
 {
   TermOrdering _termOrdering;
 
-  Ordering::Result cmpPrecUninterpreted(Literal* l0, Literal* l1) const {
+  Ordering::Result cmpPrecUninterpreted(const Literal* l0, const Literal* l1) const {
     ASS(!l0->isEquality() && !l1->isEquality())
     return _termOrdering.cmpPredPrec(l0->functor(), l1->functor());
   }
 
-  Ordering::Result cmpPrec(Literal* l0, Literal* l1) const
+  Ordering::Result cmpPrec(const Literal* l0, const Literal* l1) const
   {
     if (l0->isEquality() && l1->isEquality()) {
       return _termOrdering.compare(l0->eqArgSort(), l1->eqArgSort());
@@ -325,7 +325,7 @@ class LiteralOrdering
     }
   }
 
-  static Ordering::Result cmpPolarity(Literal* l0, Literal* l1) 
+  static Ordering::Result cmpPolarity(const Literal* l0, const Literal* l1)
   { return cmpPolarity(l0->isPositive(), l1->isPositive()); }
 
   static Ordering::Result cmpPolarity(bool p0, bool p1) {
@@ -361,7 +361,7 @@ class LiteralOrdering
       .template collect<MultiSet>();
   }
 
-  Option<MultiSet<Atom>> atoms(Literal* l) const {
+  Option<MultiSet<Atom>> atoms(const Literal* l) const {
     if (auto alasca = _termOrdering.norm().tryNormalizeInterpreted(l)) {
       return some(atoms(*alasca));
     } else if (l->isEquality()) {
@@ -399,7 +399,7 @@ public:
 
   ~LiteralOrdering() override {}
 
-  Result compare(Literal* l1, Literal* l2) const override {
+  Result compare(const Literal* l1, const Literal* l2) const override {
     auto atoms1 = atoms(l1);
     auto atoms2 = atoms(l2);
     if (!atoms1.isSome() && atoms2.isSome()) {
@@ -428,7 +428,7 @@ public:
 
 private:
 
-  Result compareUninterpreted(Literal* l1, Literal* l2) const {
+  Result compareUninterpreted(const Literal* l1, const Literal* l2) const {
     if (l1->functor() == l2->functor()) {
       // TODO think about the polymorphic case
       return AlascaOrderingUtils::lexIter(concatIters(

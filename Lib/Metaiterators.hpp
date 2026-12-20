@@ -27,7 +27,7 @@
 #include "Lib/Recycled.hpp"
 #include "Lib/Reflection.hpp"
 #include "List.hpp"
-#include "DHSet.hpp"
+#include "Set.hpp"
 #include "VirtualIterator.hpp"
 #include "Lib/Option.hpp"
 #include "Lib/Coproduct.hpp"
@@ -664,7 +664,7 @@ FlatMapIter<Inner,Functor> getMapAndFlattenIterator(Inner it, Functor f)
  *
  * @see VirtualIterator
  */
-template<class Inner, class Hash1, class Hash2>
+template<class Inner, class Hash>
 class UniquePersistentIterator
 : public IteratorCore<typename Inner::ElementType>
 {
@@ -693,7 +693,7 @@ public:
   inline bool knowsSize() const override { return true; }
   inline size_t size() const override { return _size; }
 private:
-  typedef DHSet<T, Hash1, Hash2> ItemSet;
+  typedef Set<T, Hash> ItemSet;
 
   static ItemList* getUniqueItemList(Inner& inn, size_t& sizeRef)
   {
@@ -726,14 +726,14 @@ private:
  *
  * @see UniquePersistentIterator
  */
-template<class Hash1, class Hash2, class Inner>
+template<class Hash, class Inner>
 inline
 VirtualIterator<typename Inner::ElementType> getUniquePersistentIterator(Inner it)
 {
   if(!it.hasNext()) {
     return VirtualIterator<typename Inner::ElementType>::getEmpty();
   }
-  return vi( new UniquePersistentIterator<Inner, Hash1, Hash2>(it) );
+  return vi( new UniquePersistentIterator<Inner, Hash>(it) );
 }
 
 
@@ -748,14 +748,14 @@ VirtualIterator<typename Inner::ElementType> getUniquePersistentIterator(Inner i
  *
  * @see UniquePersistentIterator
  */
-template<class Hash1, class Hash2, class Inner>
+template<class Hash, class Inner>
 inline
 VirtualIterator<typename Inner::ElementType> getUniquePersistentIteratorFromPtr(Inner* it)
 {
   if(!it->hasNext()) {
     return VirtualIterator<typename Inner::ElementType>::getEmpty();
   }
-  return vi( new UniquePersistentIterator<Inner, Hash1, Hash2>(*it) );
+  return vi( new UniquePersistentIterator<Inner, Hash>(*it) );
 }
 
 /**
@@ -1577,19 +1577,13 @@ public:
   auto takeWhile(Pred p)
   { return iterTraits(TakeWhileIter<Iter, Pred>(std::move(_iter), std::move(p))); }
 
-  template<class Hash, class Equal = std::equal_to<ElementType>>
+  template<class Hash = std::hash<ElementType>, class Equal = std::equal_to<ElementType>>
   auto unique()
-  { 
-    Map<ElementType, std::tuple<>, Hash, Equal> found;
-    return iterTraits(std::move(*this)
-        .filterMap([found = std::move(found)](ElementType next) mutable {
-          if (found.tryGet(next).isSome()) {
-            return Option<ElementType>();
-          } else {
-            found.insert(next, std::make_tuple());
-            return Option<ElementType>(std::move(next));
-          }
-        })); 
+  {
+    return std::move(*this).filterMap(
+        [found = Set<ElementType, Hash, Equal>()](ElementType next) mutable {
+          return found.insert(next) ? Option<ElementType>(std::move(next)) : Option<ElementType>();
+        });
   }
 
   auto persistent()

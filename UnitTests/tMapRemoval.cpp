@@ -8,12 +8,12 @@
  * and in the source directory
  */
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Test/UnitTesting.hpp"
 
-typedef DHMap<unsigned, unsigned, FnvHash, IdentityHash> MyMap;
+typedef Map<unsigned, unsigned, FnvHash> MyMap;
 
-TEST_FUN(dhmap1)
+TEST_FUN(removeAfterGrowth)
 {
   MyMap m1;
   m1.insert(1,1);

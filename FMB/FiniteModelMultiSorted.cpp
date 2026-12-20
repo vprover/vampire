@@ -30,7 +30,7 @@
 
 #include "Lib/Environment.hpp"
 #include "Lib/Random.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Shell/Options.hpp"
 #include "Shell/Rectify.hpp"
@@ -318,7 +318,7 @@ bool FiniteModelMultiSorted::collectBodySymbols(TermList body, BodySymbols& out)
     if (!cur.isTerm()) {
       continue;
     }
-    Term* t = cur.term();
+    const Term* t = cur.term();
     if (t->isSort()) {
       continue; // sorts are built from type constructors, not from function symbols
     }
@@ -355,10 +355,10 @@ bool FiniteModelMultiSorted::collectBodySymbols(Formula* body, BodySymbols& out)
 {
   SubformulaIterator sfit(body);
   while (sfit.hasNext()) {
-    Formula* sf = sfit.next();
+    const Formula* sf = sfit.next();
     switch (sf->connective()) {
       case LITERAL: {
-        Literal* lit = sf->literal();
+        const Literal* lit = sf->literal();
         if (!lit->isEquality()) {
           out.preds.push(lit->functor());
         }
@@ -376,7 +376,7 @@ bool FiniteModelMultiSorted::collectBodySymbols(Formula* body, BodySymbols& out)
         break;
       case FORALL:
       case EXISTS:
-        for (VSList* vs = sf->vars(); vs; vs = vs->tail()) {
+        for (const VSList* vs = sf->vars(); vs; vs = vs->tail()) {
           TermList srt = vs->head().second;
           if (srt.isTerm()) {
             out.sorts.push(srt.term()->functor());
@@ -745,7 +745,7 @@ static bool printBodyTerm(std::ostream& out, TermList t, const Rename& rename)
     out << varName(t.var());
     return true;
   }
-  Term* term = t.term();
+  const Term* term = t.term();
   if (term->isSpecial()) {
     return false;
   }
@@ -775,7 +775,7 @@ static bool printBodyFormula(std::ostream& out, Formula* f, const Rename& rename
       out << "$false";
       return true;
     case LITERAL: {
-      Literal* l = f->literal();
+      const Literal* l = f->literal();
       if (l->isEquality()) {
         // parenthesised wherever it stands: our parser reads "X = $false | ..." as
         // "X = ($false | ...)"
@@ -879,7 +879,7 @@ void FiniteModelMultiSorted::printCases(std::ostream& out, unsigned p, unsigned 
   unsigned arity = ot->arity();
 
   Stack<std::pair<ArgsKey,char>> cases;
-  DHMap<ArgsKey,char, ArgsKeyHash, ArgsKeyHash2>::Iterator it(flip->prescribed());
+  Map<ArgsKey,char, ArgsKeyHash>::ConstIterator it(flip->prescribed());
   while (it.hasNext()) {
     ArgsKey args;
     char val;
@@ -1091,9 +1091,9 @@ std::string FiniteModelMultiSorted::toStringLayered()
     }
 
     // a definition's head is written with the definition's own variables
-    Term* head = nullptr;
+    const Term* head = nullptr;
     if (v.how == Rendering::DEFINITION) {
-      head = v.pred ? static_cast<Term*>(static_cast<DefPredLayer*>(_p_layers[v.sym][v.layer])->def()->_head)
+      head = v.pred ? static_cast<const Term*>(static_cast<DefPredLayer*>(_p_layers[v.sym][v.layer])->def()->_head)
                     : static_cast<DefFunLayer*>(_f_layers[v.sym][v.layer])->def()->_head;
     }
     auto var = [&](unsigned j) { return head ? head->nthArgument(j)->toString() : varName(j); };
@@ -1153,7 +1153,7 @@ std::string FiniteModelMultiSorted::toStringLayered()
 void FiniteModelMultiSorted::chooseVersionSeparators(const DArray<Stack<unsigned>>& funQueued, const DArray<Stack<unsigned>>& predQueued,
                                                      const DArray<bool>& sortPrinted)
 {
-  DHSet<std::string, FnvHash, LengthHash> taken;
+  Set<std::string, FnvHash> taken;
   for (unsigned f = 0; f < env.signature->functions(); f++) taken.insert(env.signature->functionName(f));
   for (unsigned p = 0; p < env.signature->predicates(); p++) taken.insert(env.signature->predicateName(p));
   for (unsigned s = 0; s < env.signature->typeCons(); s++) {
@@ -1233,11 +1233,11 @@ unsigned FiniteModelMultiSorted::boolValue(bool isTrue, Timestamp asOf)
   if (!env.signature->foolConstantsDefined()) {
     USER_ERROR("Cannot evaluate a boolean term: this model does not have a boolean domain");
   }
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> noSubst;
+  Map<unsigned,unsigned, FnvHash> noSubst;
   return evaluateTerm(TermList(Term::createConstant(env.signature->getFoolConstantSymbol(isTrue))),noSubst,asOf);
 }
 
-unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst, Timestamp asOf)
+unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const Map<unsigned,unsigned, FnvHash>& subst, Timestamp asOf)
 {
   if (tl.isVar()) {
     // TODO: maybe error, if the variable is not in the map?
@@ -1246,7 +1246,7 @@ unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const DHMap<unsigned,
     return subst.get(tl.var());
   }
 
-  Term* term = tl.term();
+  const Term* term = tl.term();
 
   if (term->isSpecial()) {
     switch (term->specialFunctor()) {
@@ -1255,12 +1255,12 @@ unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const DHMap<unsigned,
       // term level and, say, p(a) for a p declared with an $o result sort (which the parser turns
       // into a predicate) arrive here.
       case SpecialFunctor::FORMULA: {
-        DHMap<unsigned,unsigned, FnvHash, IdentityHash> inner(subst); // evaluateFormula wants to bind quantified variables
+        Map<unsigned,unsigned, FnvHash> inner(subst); // evaluateFormula wants to bind quantified variables
         return boolValue(evaluateFormula(term->getSpecialData()->getFormula(),inner,asOf),asOf);
       }
 
       case SpecialFunctor::ITE: {
-        DHMap<unsigned,unsigned, FnvHash, IdentityHash> inner(subst);
+        Map<unsigned,unsigned, FnvHash> inner(subst);
         bool cond = evaluateFormula(term->getSpecialData()->getITECondition(),inner,asOf);
         return evaluateTerm(*term->nthArgument(cond ? 0 : 1),subst,asOf);
       }
@@ -1305,17 +1305,17 @@ unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const DHMap<unsigned,
  * FOOL problem gives $o a domain. So peel off the special terms whose truth value we
  * can decide without one, which is every shape the parser actually builds here.
  */
-bool FiniteModelMultiSorted::evaluateBooleanTerm(TermList tl, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst, Timestamp asOf)
+bool FiniteModelMultiSorted::evaluateBooleanTerm(TermList tl, const Map<unsigned,unsigned, FnvHash>& subst, Timestamp asOf)
 {
   if (tl.isTerm() && tl.term()->isSpecial()) {
-    Term* t = tl.term();
+    const Term* t = tl.term();
     switch (t->specialFunctor()) {
       case SpecialFunctor::FORMULA: {
-        DHMap<unsigned,unsigned, FnvHash, IdentityHash> inner(subst);
+        Map<unsigned,unsigned, FnvHash> inner(subst);
         return evaluateFormula(t->getSpecialData()->getFormula(),inner,asOf);
       }
       case SpecialFunctor::ITE: {
-        DHMap<unsigned,unsigned, FnvHash, IdentityHash> inner(subst);
+        Map<unsigned,unsigned, FnvHash> inner(subst);
         bool cond = evaluateFormula(t->getSpecialData()->getITECondition(),inner,asOf);
         return evaluateBooleanTerm(*t->nthArgument(cond ? 0 : 1),subst,asOf);
       }
@@ -1335,7 +1335,7 @@ bool FiniteModelMultiSorted::evaluateBooleanTerm(TermList tl, const DHMap<unsign
   return evaluateTerm(tl,subst,asOf) == boolValue(true,asOf);
 }
 
-bool FiniteModelMultiSorted::evaluateLiteral(Literal* lit, const DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst, Timestamp asOf)
+bool FiniteModelMultiSorted::evaluateLiteral(const Literal* lit, const Map<unsigned,unsigned, FnvHash>& subst, Timestamp asOf)
 {
   unsigned p = lit->functor();
   unsigned arity = env.signature->predicateArity(p);
@@ -1376,9 +1376,9 @@ void FiniteModelMultiSorted::eliminateSortFunctionsAndPredicates(const Stack<uns
     ASS_EQ(elim_symb->arity(),1)
     unsigned srt = elim_symb->type()->result().term()->functor();
 
-    DHSet<unsigned, FnvHash, IdentityHash> f_range;
-    DHMap<unsigned,unsigned, FnvHash, IdentityHash> new_to_old;
-    DHMap<unsigned,unsigned, FnvHash, IdentityHash> old_to_new;
+    Set<unsigned, FnvHash> f_range;
+    Map<unsigned,unsigned, FnvHash> new_to_old;
+    Map<unsigned,unsigned, FnvHash> old_to_new;
 
     unsigned origSize = _sizes[srt];
     unsigned newSize = 0;
@@ -1501,8 +1501,8 @@ void FiniteModelMultiSorted::eliminateSortFunctionsAndPredicates(const Stack<uns
 
     // cout << "Eliminate p = " << elim_p << endl;
 
-    DHMap<unsigned,unsigned, FnvHash, IdentityHash> new_to_old;
-    DHMap<unsigned,unsigned, FnvHash, IdentityHash> old_to_new;
+    Map<unsigned,unsigned, FnvHash> new_to_old;
+    Map<unsigned,unsigned, FnvHash> old_to_new;
 
     unsigned origSize = _sizes[srt];
     unsigned newSize = 0;
@@ -1620,7 +1620,7 @@ void FiniteModelMultiSorted::eliminateSortFunctionsAndPredicates(const Stack<uns
 unsigned FiniteModelMultiSorted::applyFunDef(Problem::FunDef* fd, const DArray<unsigned>& args, Timestamp asOf)
 {
   // a local substitution: evaluating the body may recurse into further definitions
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> inner;
+  Map<unsigned,unsigned, FnvHash> inner;
   for(unsigned i=0;i<args.size();i++){
     ASS(fd->_head->nthArgument(i)->isVar());
     inner.set(fd->_head->nthArgument(i)->var(),args[i]);
@@ -1630,7 +1630,7 @@ unsigned FiniteModelMultiSorted::applyFunDef(Problem::FunDef* fd, const DArray<u
 
 bool FiniteModelMultiSorted::applyPredDef(Problem::PredDef* pd, const DArray<unsigned>& args, Timestamp asOf)
 {
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> inner;
+  Map<unsigned,unsigned, FnvHash> inner;
   for(unsigned i=0;i<args.size();i++){
     ASS(pd->_head->nthArgument(i)->isVar());
     inner.set(pd->_head->nthArgument(i)->var(),args[i]);
@@ -1663,14 +1663,14 @@ bool FiniteModelMultiSorted::applyPredDef(Problem::PredDef* pd, const DArray<uns
 Problem::PredDef* FiniteModelMultiSorted::condFlipAsDefinition(Problem::CondFlip* cf)
 {
   ASS(!cf->_fixedPoint);
-  Literal* val = cf->_val;
+  const Literal* val = cf->_val;
   unsigned p = val->functor();
   OperatorType* ot = env.signature->getPredicate(p)->type();
   unsigned arity = val->arity();
 
   // all variables, bound ones included, so that the fresh ones below are fresh; and the free
   // ones, which are what the flip ranges over
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> allSorts, freeSorts;
+  Map<unsigned,TermList, FnvHash> allSorts, freeSorts;
   SortHelper::collectVariableSorts(val,allSorts);
   SortHelper::collectVariableSorts(cf->_cond,allSorts);
   SortHelper::collectVariableSorts(val,freeSorts);
@@ -1682,7 +1682,7 @@ Problem::PredDef* FiniteModelMultiSorted::condFlipAsDefinition(Problem::CondFlip
   }
 
   DArray<TermList> headArgs(arity);
-  DHSet<unsigned, FnvHash, IdentityHash> headVars;
+  Set<unsigned, FnvHash> headVars;
   FormulaList* conjuncts = FormulaList::empty();
   for (unsigned j = 0; j < arity; j++) {
     TermList a = *val->nthArgument(j);
@@ -1715,7 +1715,7 @@ Problem::PredDef* FiniteModelMultiSorted::condFlipAsDefinition(Problem::CondFlip
   }
   Formula* selected = ex ? static_cast<Formula*>(new QuantifiedFormula(EXISTS,ex,inner)) : inner;
 
-  Literal* head = Literal::create(p,arity,true,headArgs.begin());
+  const Literal* head = Literal::create(p,arity,true,headArgs.begin());
   Formula* body;
   if (val->isPositive()) {
     body = new JunctionFormula(OR,FormulaList::cons(new AtomicFormula(head),FormulaList::singleton(selected)));
@@ -1729,7 +1729,7 @@ void FiniteModelMultiSorted::restoreViaCondFlip(Problem::CondFlip* cf)
 {
   // cf->outputDefinition(cout);
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> sortMap;
+  Map<unsigned,TermList, FnvHash> sortMap;
   SortHelper::collectVariableSorts(cf->_val,sortMap);
   SortHelper::collectVariableSorts(cf->_cond,sortMap); // in bce, cond can have extra variables; we could treat them existentially, but this may be wrong for _fixedPoint-ers
   unsigned arity = sortMap.size();
@@ -1753,7 +1753,7 @@ void FiniteModelMultiSorted::restoreViaCondFlip(Problem::CondFlip* cf)
   sorts.ensure(arity);
 
   unsigned i = 0;
-  DHMap<unsigned,TermList, FnvHash, IdentityHash>::Iterator it(sortMap); // non-deterministic order OK?
+  Map<unsigned,TermList, FnvHash>::Iterator it(sortMap); // non-deterministic order OK?
   while (it.hasNext()) {
     unsigned var;
     TermList srt;
@@ -1767,7 +1767,7 @@ void FiniteModelMultiSorted::restoreViaCondFlip(Problem::CondFlip* cf)
   do {
     flipped = false;
 
-    static DHMap<unsigned,unsigned, FnvHash, IdentityHash> subst;
+    static Map<unsigned,unsigned, FnvHash> subst;
 
     unsigned p = cf->_val->functor();
     ASS_NEQ(p,0) // equality cannot be flipped!
@@ -1886,7 +1886,7 @@ void FiniteModelMultiSorted::restoreEliminatedDefinitions(Kernel::Problem* prob)
 bool FiniteModelMultiSorted::evaluable(TermList tl)
 {
   if (tl.isVar()) return true;
-  Term* t = tl.term();
+  const Term* t = tl.term();
   if (t->isSpecial()) {
     // keep this in step with the special-term switch in evaluateTerm: anything admitted
     // here must be evaluable there, and anything evaluable there is worth admitting here,
@@ -1917,7 +1917,7 @@ bool FiniteModelMultiSorted::evaluable(Formula* f)
 {
   switch (f->connective()) {
     case LITERAL: {
-      Literal* l = f->literal();
+      const Literal* l = f->literal();
       for (unsigned i = 0; i < l->arity(); i++) {
         if (!evaluable(*l->nthArgument(i))) return false;
       }
@@ -1960,7 +1960,7 @@ bool FiniteModelMultiSorted::evaluate(Unit* unit)
     Formula::fromClause(unit->asClause()) : // universally closed by default
     Formula::quantify(static_cast<FormulaUnit*>(unit)->getFormula()); // close over any free variables (a no-op on closed formulas)
 
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> subst;
+  Map<unsigned,unsigned, FnvHash> subst;
   return evaluateFormula(formula,subst,_now);
 }
 
@@ -1969,7 +1969,7 @@ bool FiniteModelMultiSorted::evaluate(Unit* unit)
  * TODO: This is recursive, which could be problematic in the long run
  *
  */
-bool FiniteModelMultiSorted::evaluateFormula(Formula* formula, DHMap<unsigned,unsigned, FnvHash, IdentityHash>& subst, Timestamp asOf)
+bool FiniteModelMultiSorted::evaluateFormula(Formula* formula, Map<unsigned,unsigned, FnvHash>& subst, Timestamp asOf)
 {
   bool isAnd = false;
   bool isImp = false;

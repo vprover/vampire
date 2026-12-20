@@ -60,7 +60,7 @@ Option<Clause*> FourierMotzkinConf::applyRule_(
     bool tight = lhs.literal()->functor() == NumTraits::geqF()
               && rhs.literal()->functor() == NumTraits::geqF();
 
-    Stack<Literal*> out( lhs.clause()->size() - 1 // <- C1
+    LiteralStack out( lhs.clause()->size() - 1 // <- C1
                        + rhs.clause()->size() - 1 // <- C2
                        + 1                        // <- k t₁ + j t₂ > 0
 #if __ALASCA_Inferences_FM_DERIVE_EQUALITIES

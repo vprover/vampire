@@ -57,7 +57,7 @@
 #define DECL_VAR_SORTED(x, i, s) auto x = TermSugar(TermList::var(i), s);
 #define DECL_DE_BRUIJN_INDEX(x, i, s) auto x = TermSugar(HOL::getDeBruijnIndex(i, s));
 #define DECL_FUN_DEF(d, t)  auto d = PredSugar(env.signature->getFnDef(t.sugaredExpr().term()->functor()));
-#define DECL_PRED_DEF(d, t) auto d = PredSugar(env.signature->getBoolDef(((Literal*)t)->functor()));
+#define DECL_PRED_DEF(d, t) auto d = PredSugar(env.signature->getBoolDef(((const Literal*)t)->functor()));
 #define DECL_NOT_PROXY auto notP = TermSugar(HOL::create::neg());
 #define DECL_AND_PROXY auto andP = TermSugar(HOL::create::conj());
 #define DECL_OR_PROXY auto orP = TermSugar(HOL::create::disj());
@@ -254,7 +254,7 @@ public:
   std::function<TermList(TermList, TermList)> add;
   std::function<TermList(TermList, TermList)> mul;
   std::function<TermList(TermList, TermList)> div;
-  std::function<Literal*(bool, TermList, TermList)> divisible;
+  std::function<const Literal*(bool, TermList, TermList)> divisible;
 
   std::function<TermList(TermList, TermList)> quotientT;
   std::function<TermList(TermList, TermList)> remainderT;
@@ -266,14 +266,14 @@ public:
   std::function<TermList(TermList)> minus;
 
 
-  std::function<Literal*(bool, TermList, TermList)> less;
-  std::function<Literal*(bool, TermList, TermList)> leq ;
-  std::function<Literal*(bool, TermList, TermList)> greater;
-  std::function<Literal*(bool, TermList, TermList)> geq ;
+  std::function<const Literal*(bool, TermList, TermList)> less;
+  std::function<const Literal*(bool, TermList, TermList)> leq ;
+  std::function<const Literal*(bool, TermList, TermList)> greater;
+  std::function<const Literal*(bool, TermList, TermList)> geq ;
 
-  std::function<Literal*(bool, TermList)> isInt;
-  std::function<Literal*(bool, TermList)> isRat;
-  std::function<Literal*(bool, TermList)> isReal;
+  std::function<const Literal*(bool, TermList)> isInt;
+  std::function<const Literal*(bool, TermList)> isRat;
+  std::function<const Literal*(bool, TermList)> isReal;
 
 };
 
@@ -314,7 +314,7 @@ public:
   SortSugar(const char* name, Stack<SortSugar> as_)
   {
     if(as_.isEmpty()){
-      _sugaredExpr = TermList(AtomicSort::createConstant(name));
+      _sugaredExpr = TermList(AtomicSort::createConstant(env.signature->addTypeCon(name, 0)->number()));
     } else {
       Stack<SortId> as;
       for (auto a : as_){ as.push(a.sugaredExpr()); }
@@ -323,7 +323,7 @@ public:
   }
 
   SortSugar(const char* name)
-    : SortSugar(TermList(AtomicSort::createConstant(name)))
+    : SortSugar(TermList(AtomicSort::createConstant(env.signature->addTypeCon(name, 0)->number())))
   {  }
 };
 
@@ -392,12 +392,12 @@ public:
 
 class Lit
 {
-  Literal* _lit;
+  const Literal* _lit;
   bool _selected;
 public:
-  Lit(Literal* lit) : _lit(lit), _selected(false) {}
+  Lit(const Literal* lit) : _lit(lit), _selected(false) {}
 
-  operator Literal*() const
+  operator const Literal*() const
   { return _lit; }
 
   bool selected() const
@@ -431,14 +431,11 @@ inline TermSugar fool(bool b)
 
 inline TermSugar operator-(TermSugar x) { return syntaxSugarGlobals().minus(x); }
 
-inline TermSugar ap(SortSugar sort, TermSugar lhs, TermSugar rhs)
-{ return HOL::create::app(sort, lhs, rhs); }
-
 inline TermSugar ap(TermSugar lhs, TermSugar rhs)
-{ return ap(lhs.sort(), lhs, rhs); }
+{ return HOL::create::app(lhs.sort(), lhs, rhs); }
 
-inline TermSugar ap(TermList head, TermStack args)
-{ return HOL::create::app(head, args, /*fromTop=*/false); }
+inline TermSugar ap(TermSugar head, TermStack args)
+{ return HOL::create::app(head.sort(), head, args, /*fromTop=*/false); }
 
 inline TermSugar lam(SortSugar varSort, TermSugar body)
 { return HOL::create::namelessLambda(varSort, body.sort(), body); }
@@ -503,8 +500,7 @@ inline Lit isReal(TermSugar trm) { return syntaxSugarGlobals().isReal(true, trm)
 
 inline Lit operator~(Lit lit)
 {
-  Literal* l = lit;
-  return Literal::create(l, !l->polarity());
+  return Literal::complementaryLiteral(lit);
 }
 
 inline Lit operator!=(SortedTermSugar lhs, TermSugar rhs) { return ~(lhs == rhs); }
@@ -678,7 +674,7 @@ inline Clause* clause(Stack<Lit> ls, Inference inf) {
     .unwrapOrElse( [&]() {return ls.size(); });
 
   Clause& out = *Clause::fromIterator(arrayIter(ls)
-      .map([](Lit l) -> Literal* { return l; }), std::move(inf));
+      .map([](Lit l) -> const Literal* { return l; }), std::move(inf));
 
   out.setSelected(nSelected);
   return &out;

@@ -12,7 +12,7 @@
  * Implements class ForwardDemodulation.
  */
 
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Metaiterators.hpp"
 #include "Lib/Random.hpp"
@@ -71,12 +71,12 @@ bool ForwardDemodulation<higherOrder>::perform(Clause* cl, Clause*& replacement,
   //replace subterms in some special order, like
   //the heaviest first...
 
-  static DHSet<TermList, TermListHash, TermListHash2> attempted;
+  static Set<TermList, TermListHash> attempted;
   attempted.reset();
 
   unsigned cLen=cl->length();
   for(unsigned li=0;li<cLen;li++) {
-    Literal* lit=(*cl)[li];
+    auto lit=(*cl)[li];
     if (lit->isAnswerLiteral()) {
       continue;
     }
@@ -151,18 +151,18 @@ bool ForwardDemodulation<higherOrder>::perform(Clause* cl, Clause*& replacement,
           continue;
         }
 
-        Literal* resLit = EqHelper::replace(lit,trm,rhsS);
+        auto resLit = EqHelper::replace(lit,trm,rhsS);
         if(EqHelper::isEqTautology(resLit)) {
           env.statistics->forwardDemodulationsToEqTaut++;
           premises = pvi( getSingletonIterator(qr.data->clause));
           return true;
         }
 
-        RStack<Literal*> resLits;
+        RStack<const Literal*> resLits;
         resLits->push(resLit);
 
         for(unsigned i=0;i<cLen;i++) {
-          Literal* curr=(*cl)[i];
+          auto curr=(*cl)[i];
           if(curr!=lit) {
             resLits->push(curr);
           }
