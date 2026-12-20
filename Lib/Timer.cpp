@@ -15,12 +15,14 @@
 #include <atomic>
 #include <iostream>
 #include <mutex>
+#include <system_error>
 #include <thread>
 
 #include "Debug/RuntimeStatistics.hpp"
 #include "Debug/TimeProfiling.hpp"
 #include "Lib/Allocator.hpp"
 #include "Lib/Environment.hpp"
+#include "Lib/Exception.hpp"
 #include "Lib/PerfInstructions.hpp"
 #include "Shell/Statistics.hpp"
 #include "Shell/UIHelper.hpp"
@@ -249,7 +251,14 @@ void reinitialise(bool tryInitInstructionLimiting, bool enforceInstructionLimit)
   // thread-safe. Build it here, on the main thread, so the timer thread only reads it.
   Debug::RuntimeStatistics::instance();
 #endif
-  std::thread(timer_thread, env.options->timeLimitInDeciseconds(), simulatedInstrLimit).detach();
+  try {
+    std::thread(timer_thread, env.options->timeLimitInDeciseconds(), simulatedInstrLimit).detach();
+  } catch (const std::system_error& error) {
+    // Thread creation is a system operation that can fail under resource
+    // pressure or permissions (e.g. EAGAIN, ENOMEM, EPERM). Report it like
+    // other system failures instead of letting the exception abort the process.
+    SYSTEM_FAIL("Could not start timer thread", error.code().value());
+  }
 }
 
 void setInstructionLimit(unsigned limit) {
