@@ -477,10 +477,6 @@ void ClauseCodeTree::LiteralMatcher::recordMatch()
     //no need to record matches which we already know will not lead to anything
     return;
   }
-  if(!ils->matchCnt && linfos[curLInfo].opposite) {
-    //if we're matching opposite matches, we have already tried all non-opposite ones
-    ils->noNonOppositeMatches=true;
-  }
   ils->addMatch(linfos[curLInfo].liIndex, bindings);
 }
 
@@ -524,13 +520,12 @@ void ClauseCodeTree::ClauseMatcher::init(ClauseCodeTree* tree_, Clause* query_, 
 
   //init LitInfo records
   unsigned clen=query->length();
-  unsigned baseLICnt=clen;
-  for(unsigned i=0;i<clen;i++) {
-    if((*query)[i]->isEquality()) {
-      baseLICnt++;
+  unsigned liCnt=clen;
+  for(auto lit : *query) {
+    if(lit->isEquality()) {
+      liCnt++;
     }
   }
-  unsigned liCnt=sres ? (baseLICnt*2) : baseLICnt;
   lInfos.ensure(liCnt);
 
   //we put ground literals first
@@ -562,11 +557,6 @@ void ClauseCodeTree::ClauseMatcher::init(ClauseCodeTree* tree_, Clause* query_, 
     }
   }
   if(sres) {
-    for(unsigned i=0;i<baseLICnt;i++) {
-      unsigned newIndex=i+baseLICnt;
-      lInfos[newIndex]=LitInfo::getOpposite(lInfos[i]);
-      lInfos[newIndex].liIndex=newIndex;
-    }
     sresLiteral=sresNoLiteral;
   }
 
@@ -629,17 +619,6 @@ Clause* ClauseCodeTree::ClauseMatcher::next(int& resolvedQueryLit)
       //LIT_END is never the last operation in the CodeBlock,
       //so we can increase here
       CodeOp* newLitEntry=lm->op+1;
-
-      //check that we have cleared the sresLiteral value if it is no longer valid
-      ASS(!sres || sresLiteral==sresNoLiteral || sresLiteral<lms.size()-1);
-
-      if(sres && sresLiteral==sresNoLiteral) {
-	//we check whether we haven't matched only opposite literals on the previous level
-	if(lm->getILS()->noNonOppositeMatches) {
-	  sresLiteral=lms.size()-1;
-	}
-      }
-
       bool seekOnlySuccess=lms.size()==query->length();
       enterLiteral(newLitEntry, seekOnlySuccess);
     }
@@ -796,15 +775,15 @@ bool ClauseCodeTree::ClauseMatcher::checkCandidate(Clause* cl, int& resolvedQuer
     if(sres && clen==1) {
       size_t matchCnt=lms[0]->getILS()->matchCnt;
       for(size_t i=0;i<matchCnt;i++) {
-	MatchInfo* mi=lms[0]->getILS()->getMatch(i);
-	if(lInfos[mi->liIndex].opposite) {
-	  resolvedQueryLit=lInfos[mi->liIndex].litIndex;
-	}
-	else {
-	  //we prefer subsumption to subsumption resolution
-	  resolvedQueryLit=-1;
-	  break;
-	}
+        MatchInfo* mi=lms[0]->getILS()->getMatch(i);
+        if(lInfos[mi->liIndex].polarity!=lms[0]->getILS()->lit->polarity()) {
+          resolvedQueryLit=lInfos[mi->liIndex].litIndex;
+        }
+        else {
+          //we prefer subsumption to subsumption resolution
+          resolvedQueryLit=-1;
+          break;
+        }
       }
     }
     return true;
@@ -939,9 +918,9 @@ bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
     for(unsigned i=0;i<clen;i++) {
       ILStruct* ils=lms[i]->getILS();
       MatchInfo* mi=ils->getMatch(matchIndex[i]);
-      if(lInfos[mi->liIndex].opposite) {
-	resolvedQueryLit=lInfos[mi->liIndex].litIndex;
-	break;
+      if(lInfos[mi->liIndex].polarity != ils->lit->polarity()) {
+        resolvedQueryLit=lInfos[mi->liIndex].litIndex;
+        break;
       }
     }
   }
@@ -952,7 +931,7 @@ bool ClauseCodeTree::ClauseMatcher::matchGlobalVars(int& resolvedQueryLit)
 bool ClauseCodeTree::ClauseMatcher::compatible(ILStruct* bi, MatchInfo* bq, ILStruct* ni, MatchInfo* nq)
 {
   if( (/* (lInfos[bq->liIndex].opposite || lInfos[nq->liIndex].opposite || (*lInfos[bq->liIndex].ft)[0].fun%2==1 || (*lInfos[bq->liIndex].ft)[0].fun%2!=(*lInfos[nq->liIndex].ft)[0].fun%2) && */ lInfos[bq->liIndex].litIndex==lInfos[nq->liIndex].litIndex) ||
-      (lInfos[bq->liIndex].opposite && lInfos[nq->liIndex].opposite) ) {
+      (lInfos[bq->liIndex].polarity!=bi->lit->polarity() && lInfos[nq->liIndex].polarity!=ni->lit->polarity()) ) {
     return false;
   }
 

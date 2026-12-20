@@ -36,9 +36,8 @@ public:
 
     void init(const CodeTree& tree, const Literal* lit, bool complementary) {
       Base::init(tree, FlatTerm::create(TermList(lit)));
-      if (complementary) {
-        ft->changeLiteralPolarity();
-      }
+      _complementary = complementary;
+      _polarity = lit->polarity();
       _checkEqReversed = lit->isEquality();
     }
 
@@ -49,22 +48,29 @@ public:
       }
 
 MATCH:
-      Base::_matched = Base::execute();
-      if (!Base::_matched) {
-        if (_checkEqReversed) {
-          Base::init(*Base::tree, Base::ft);
-          ft->swapCommutativePredicateArguments();
-          _checkEqReversed = false;
-          goto MATCH;
+      while ((Base::_matched = Base::execute())) {
+        if (!checkPolarity()) {
+          continue;
         }
-        return nullptr;
+        ASS(Base::op->isSuccess());
+        return Base::op->template getSuccessResult<Data>();
       }
+      if (_checkEqReversed) {
+        Base::init(*Base::tree, Base::ft);
+        ft->swapCommutativePredicateArguments();
+        _checkEqReversed = false;
+        goto MATCH;
+      }
+      return nullptr;
+    }
 
-      ASS(Base::op->isSuccess());
-      return Base::op->template getSuccessResult<Data>();
+    bool checkPolarity() const {
+      return _complementary == (Base::op->template getSuccessResult<Data>()->key()->polarity() != _polarity);
     }
 
   private:
+    bool _complementary;
+    bool _polarity;
     bool _checkEqReversed;
   };
 };
