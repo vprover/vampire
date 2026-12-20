@@ -106,7 +106,7 @@ public:
    */
   struct alignas(8) ILStruct
   {
-    ILStruct(const Literal* lit, unsigned varCnt, Stack<unsigned>& gvnStack);
+    ILStruct(const Literal* lit, unsigned varCnt, unsigned assignedVarCount, Stack<unsigned>& gvnStack);
     ~ILStruct();
     void putIntoSequence(ILStruct* previous_);
 
@@ -122,6 +122,7 @@ public:
     ILStruct* previous;
 
     unsigned varCnt;
+    unsigned assignedVarCnt;
 
     unsigned* globalVarNumbers;
 
@@ -534,6 +535,7 @@ public:
     CodeStack& code;
     unsigned nextVarNum;
     unsigned nextGlobalVarNum;
+    unsigned numAssignments;
     VarMap varMap;
     VarMap globalVarMap;
   };

@@ -127,8 +127,8 @@ void CodeTree::MatchInfo::init(ILStruct* ils, unsigned liIndex_, DArray<TermList
 }
 
 
-CodeTree::ILStruct::ILStruct(const Literal* lit, unsigned varCnt, Stack<unsigned>& gvnStack)
-: varCnt(varCnt), sortedGlobalVarNumbers(0), globalVarPermutation(0), timestamp(0)
+CodeTree::ILStruct::ILStruct(const Literal* lit, unsigned varCnt, unsigned assignedVarCnt, Stack<unsigned>& gvnStack)
+: varCnt(varCnt), assignedVarCnt(assignedVarCnt), sortedGlobalVarNumbers(0), globalVarPermutation(0), timestamp(0)
 {
   ASS_EQ(matches.size(), 0); //we don't want any uninitialized pointers in the array
 
@@ -916,6 +916,7 @@ void CodeTree::Compiler<forLits>::nextLit()
 {
   ASS(forLits);
   nextVarNum = 0;
+  numAssignments = 0;
   varMap.reset();
 }
 
@@ -977,7 +978,7 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
     ASS(trm->isLiteral());  //LIT_END operation makes sense only for literals
     unsigned varCnt = nextVarNum;
     ASS_EQ(varCnt, globalCounterparts.size());
-    auto ils = new ILStruct(static_cast<const Literal*>(trm), varCnt, globalCounterparts);
+    auto ils = new ILStruct(static_cast<const Literal*>(trm), varCnt, numAssignments, globalCounterparts);
     code.push(CodeOp::getLitEnd(ils));
   }
 }
@@ -994,6 +995,7 @@ void CodeTree::Compiler<forLits>::handleVar(unsigned var, Stack<unsigned>* globa
       unsigned* globalVarNumPtr;
       if (globalVarMap.getValuePtr(var,globalVarNumPtr)) {
         *globalVarNumPtr = nextGlobalVarNum++;
+        numAssignments++;
       }
       globalCounterparts->push(*globalVarNumPtr);
     }
