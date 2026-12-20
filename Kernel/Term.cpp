@@ -600,11 +600,10 @@ std::string Term::prefixToString(bool mightNeedParens) const
         }
         return StringUtils::addParens("^[" + varList + "] : " + lambdaExp.toString(/*mightNeedParens=*/true), mightNeedParens);
       }
-      case SpecialFunctor::MATCH:
+      case SpecialFunctor::MATCH: {
         // we simply let the arguments be written out
         return "$match(";
-      case SpecialFunctor::COND:
-        return "$cond("; // likewise
+      }
       default:
         ASSERTION_VIOLATION;
     }
@@ -1133,50 +1132,6 @@ const Term *Term::createMatch(TermList sort, TermList matchedSort, unsigned int 
   return s;
 }
 
-const Term *Term::createCond(TermList sort, unsigned int arity, TermList *elements) {
-  ASS_GE(arity,3);      // at least one (condition,value) pair
-  ASS(arity % 2 == 1);  // ... and the else
-
-  Term *s = new (arity, sizeof(SpecialTermData)) Term;
-  s->makeSymbol(toNormalFunctor(SpecialFunctor::COND), arity);
-  TermList *ss = s->args();
-  s->getSpecialData()->_sort = sort; // the sort of every value argument, and of the final else
-
-  for (unsigned i = 0; i < arity; i++) {
-    ASS(!elements[i].isEmpty());
-    *ss = elements[i];
-    ss = ss->next();
-  }
-  ASS(ss->isEmpty());
-
-  return s;
-}
-
-const Term *Term::createMatchOrCond(const Term *orig, TermList sort, unsigned int arity, TermList *elements) {
-  if (orig->isCond()) {
-    return createCond(sort, arity, elements);
-  }
-  ASS(orig->isMatch());
-  return createMatch(sort, orig->getSpecialData()->getMatchedSort(), arity, elements);
-}
-
-TermList Term::condToITE(const Term *t)
-{
-  ASS_EQ(t->specialFunctor(), SpecialFunctor::COND);
-
-  TermList sort = t->getSpecialData()->getSort();
-  unsigned arity = t->arity();
-
-  TermList res = *t->nthArgument(arity-1); // the else
-  // fold the (condition,value) pairs in from the right, so that the leftmost
-  // condition ends up outermost and therefore wins
-  for (unsigned i = arity-1; i > 0; i -= 2) {
-    Formula *cond = BoolTermFormula::create(*t->nthArgument(i-2));
-    res = TermList(Term::createITE(cond,*t->nthArgument(i-1),res,sort));
-  }
-  return res;
-}
-
 /** Create clone of complex term @b t. Do not insert it into the sharing
  *  structure.
  */
@@ -1366,15 +1321,6 @@ bool Term::isBoolean() const {
       }
       case SpecialFunctor::MATCH: {
         const TermList *ts = term->nthArgument(2);
-        if (!ts->isTerm()) {
-          return false;
-        } else {
-          term = ts->term();
-          break;
-        }
-      }
-      case SpecialFunctor::COND: {
-        const TermList *ts = term->nthArgument(1); // the first value
         if (!ts->isTerm()) {
           return false;
         } else {
@@ -1736,8 +1682,7 @@ std::ostream& Kernel::operator<<(std::ostream& out, SpecialFunctor const& self)
     case SpecialFunctor::LET: return out << "LET";
     case SpecialFunctor::FORMULA: return out << "FORMULA";
     case SpecialFunctor::LAMBDA: return out << "LAMBDA";
-    case SpecialFunctor::COND: return out << "COND";
-    case SpecialFunctor::MATCH: return out << "MATCH";
+    case SpecialFunctor::MATCH: return out << "SPECIAL_FUNCTOR_LAST ";
   }
   ASSERTION_VIOLATION
 }

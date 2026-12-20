@@ -74,8 +74,7 @@ void SineSymbolExtractor::addSymIds(const Term* term, Set<SymId, FnvHash>& ids)
           break;
         case SpecialFunctor::LAMBDA:
           NOT_IMPLEMENTED;
-        case SpecialFunctor::MATCH:
-        case SpecialFunctor::COND: {
+        case SpecialFunctor::MATCH: {
           // args are handled below
           break;
         }

@@ -318,13 +318,12 @@ const Term* SubstHelper::applyImpl(const Term* trm, Applicator& applicator)
     case SpecialFunctor::LAMBDA:
       // TODO in principle this should not be so difficult to handle
       ASSERTION_VIOLATION;
-    case SpecialFunctor::MATCH:
-    case SpecialFunctor::COND: {
+    case SpecialFunctor::MATCH: {
       DArray<TermList> terms(trm->arity());
       for (unsigned i = 0; i < trm->arity(); i++) {
         terms[i] = applyImpl<ProcessSpecVars>(*trm->nthArgument(i), applicator);
       }
-      return Term::createMatchOrCond(trm, sd->getSort(), trm->arity(), terms.begin());
+      return Term::createMatch(sd->getSort(), sd->getMatchedSort(), trm->arity(), terms.begin());
     }
     }
     ASSERTION_VIOLATION;

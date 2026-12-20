@@ -5,7 +5,7 @@
 % so it is eliminated, and the model reconstruction undoes that by a flip: wherever c1 is
 % false, i.e. s holds of both arguments and r does not, make r true. The model prints r as
 % r(X0,X1) <=> ('r_$1'(X0,X1) | ~(~s(X1) | ~s(X0) | 'r_$1'(X0,X1))), 'r_$1' being r before
-% the flip, a table. Before, r was spelled out as a table, and later as a $cond listing the
+% the flip, a table. Before, r was spelled out as a table, and later as a list of the
 % tuples the flip changes -- which is what a flip needing a fixed point still is (see
 % fmb/cond-flip-fixpoint.p).
 

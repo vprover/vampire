@@ -1,10 +1,10 @@
-% FOOLElimination compiles the $cond away before FMB ever runs, but the model self-check
+% FOOLElimination compiles the $ite away before FMB ever runs, but the model self-check
 % (FMB_CHECK_MODEL_AGAINST_INPUT) evaluates the *input* units, which still contain it. So
-% this is what makes FiniteModelMultiSorted::evaluateTerm need a COND case: without one the
+% this is what makes FiniteModelMultiSorted::evaluateTerm need an ITE case: without one the
 % self-check dies with "Cannot evaluate ..., not supported".
 %
 % The conditions deliberately overlap -- some element satisfies both p and q -- so the model
-% is only consistent with the input if the evaluator lets the first match win.
+% is only consistent with the input if the evaluator takes the outer condition first.
 
 tff(a_type,type,a: $i).
 tff(b_type,type,b: $i).
@@ -17,7 +17,7 @@ tff(distinct,axiom,
     a != b & b != c & a != c ).
 
 tff(f_def,axiom,
-    ! [X: $i] : f(X) = $cond(p(X), a, q(X), b, c) ).
+    ! [X: $i] : f(X) = $ite(p(X), a, $ite(q(X), b, c)) ).
 
 tff(overlap,axiom,
     ? [X: $i] : ( p(X) & q(X) ) ).

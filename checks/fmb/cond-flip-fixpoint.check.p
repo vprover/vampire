@@ -19,9 +19,9 @@ tff('declare_p_$2',type,'p_$2': ( $i ) > $o ).
 
 tff(a_definition,axiom,a = 'fmb_$i_1').
 tff(b_definition,axiom,b = 'fmb_$i_2').
-tff(p_symbolic_definition,axiom,![X0:$i]: (p(X0) <=> $cond(
-           ((X0 = 'fmb_$i_1')), $true,
-           'p_$1'(X0)))).
+tff(p_symbolic_definition,axiom,![X0:$i]: (p(X0) <=> (
+           ((X0 = 'fmb_$i_1')) |
+           ('p_$1'(X0))))).
 tff('p_$1_symbolic_definition',axiom,![X0:$i]: ('p_$1'(X0) <=> ('p_$2'(X0) | (~('p_$2'(b)) & (b = X0))))).
 tff('p_$2_symbolic_definition',axiom,![X0:$i]: ('p_$2'(X0) <=> $false)).
 vampire(model_check,model_end).

@@ -238,8 +238,7 @@ void SymCounter::count(const Term* term, int polarity, int add)
           }
           break;
         }
-        case SpecialFunctor::MATCH:
-        case SpecialFunctor::COND: {
+        case SpecialFunctor::MATCH: {
           for (unsigned i = 0; i < term->arity(); i++) {
             TermList t = *term->nthArgument(i);
             if (t.isTerm()) {

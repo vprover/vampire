@@ -318,8 +318,6 @@ check_szs_status Unsatisfiable parse/smtlib2-mutual-recursion.smt2
 check_szs_status Unsatisfiable -newcnf on parse/let-bind-variable.smt2
 check_szs_status Unsatisfiable -qa synthesis parse/assert-synth-max5.smt2
 check_szs_status Unsatisfiable parse/define-const.smt2
-check_szs_status Theorem parse/cond.p
-check_szs_status Theorem -newcnf on parse/cond.p
 check_szs_status Unsatisfiable parse/empty-symbol-sort.smt2
 check_szs_status Unsatisfiable parse/empty-symbol-constant.smt2
 check_szs_status Unsatisfiable parse/empty-symbol-function.smt2
@@ -522,13 +520,13 @@ check_exact_output fmb/bool-unused.layered.check.out --input_syntax tptp --mode 
 check_exact_output fmb/bceflip.out --input_syntax tptp --statistics none -sa fmb -bce on fmb/bceflip.p
 check_exact_output fmb/bceflip.check.out --input_syntax tptp --mode model_check fmb/bceflip.check.p
 
-# FMB: $cond in what the model is checked against (see the comments in the two problems).
-# The self-check reads the un-preprocessed input, so it meets the $cond that FOOLElimination
+# FMB: $ite in what the model is checked against (see the comments in the two problems).
+# The self-check reads the un-preprocessed input, so it meets the $ite that FOOLElimination
 # has long since compiled away; model_check evaluates it against a loaded model.
 # Exact output for the first, because a self-check failure raises USER_ERROR only *after*
 # the SZS status line, so check_szs_status alone would not notice it
-check_exact_output fmb/cond.out --input_syntax tptp --statistics none -sa fmb fmb/cond.p
-check_exact_output fmb/cond.check.out --input_syntax tptp --mode model_check fmb/cond.check.p
+check_exact_output fmb/ite.out --input_syntax tptp --statistics none -sa fmb fmb/ite.p
+check_exact_output fmb/ite.check.out --input_syntax tptp --mode model_check fmb/ite.check.p
 
 # FMB: a sort with no domain in the model, mentioned by symbols that are printed anyway
 # (see fmb/domainless-sort.p). Exact output, because the defect was a crash while printing
@@ -564,10 +562,10 @@ check_exact_output fmb/propositional-collapsed.out --input_syntax tptp --statist
 check_exact_output fmb/propositional-collapsed.check.out --input_syntax tptp --mode model_check fmb/propositional-collapsed.check.p
 
 # FMB: -fmbmp layered prints every introduced symbol a printed definition mentions (iG1 for
-# fmb/cond.p), and model_check reads symbolic definitions back, in whatever order the file has
+# fmb/ite.p), and model_check reads symbolic definitions back, in whatever order the file has
 # them (fmb/chaindef.layered.check.p). Exact output, so that a change to the printing shows
-check_exact_output fmb/cond.layered.out --input_syntax tptp --statistics none -sa fmb -fmbmp layered fmb/cond.p
-check_exact_output fmb/cond.layered.check.out --input_syntax tptp --mode model_check fmb/cond.layered.check.p
+check_exact_output fmb/ite.layered.out --input_syntax tptp --statistics none -sa fmb -fmbmp layered fmb/ite.p
+check_exact_output fmb/ite.layered.check.out --input_syntax tptp --mode model_check fmb/ite.layered.check.p
 check_exact_output fmb/chaindef.layered.check.out --input_syntax tptp --mode model_check fmb/chaindef.layered.check.p
 # ... and a definition that is stale by printing time reads an earlier version of a symbol,
 # printed under a name of its own: 'x_$1' (see fmb/stale-definition.p), or with a longer
@@ -577,15 +575,12 @@ check_exact_output fmb/stale-definition.check.out --input_syntax tptp --mode mod
 check_exact_output fmb/version-name-clash.out --input_syntax tptp --statistics none -sa fmb -pel on -fmbmp layered fmb/version-name-clash.p
 # ... and a conditional flip is a definition over the version below it (see fmb/cond-flip.p),
 # evaluated on demand, so that a wide one over a large domain costs nothing (fmb/cond-flip-wide.p);
-# only a flip needing a fixed point is a $cond over that version (fmb/cond-flip-fixpoint.p)
+# only a flip needing a fixed point lists the tuples it sets, over that version (fmb/cond-flip-fixpoint.p)
 check_exact_output fmb/cond-flip.out --input_syntax tptp --statistics none -sa fmb -bce on -fmbmp layered fmb/cond-flip.p
 check_exact_output fmb/cond-flip.check.out --input_syntax tptp --mode model_check fmb/cond-flip.check.p
 check_exact_output fmb/cond-flip-wide.out --input_syntax tptp --statistics none -sa fmb -pel on -fmbss 41 -fmbmp layered fmb/cond-flip-wide.p
 check_exact_output fmb/cond-flip-fixpoint.out --input_syntax tptp --statistics none -sa fmb -bce on -fmbmp layered fmb/cond-flip-fixpoint.p
 check_exact_output fmb/cond-flip-fixpoint.check.out --input_syntax tptp --mode model_check fmb/cond-flip-fixpoint.check.p
-# ... which model_check loads as the flip it was printed from, a definition of the fall-back
-# with the cases on top; any other $cond stays an ordinary definition (fmb/model-cond-cases.p)
-check_exact_output fmb/model-cond-cases.out --input_syntax tptp --mode model_check fmb/model-cond-cases.p
 # ... and a function into $o, which TPTP reads back as a predicate, is printed as one
 # (see fmb/bool-function.p)
 check_exact_output fmb/bool-function.out --input_syntax tptp --statistics none -sa fmb -pel multi -fmbmp layered fmb/bool-function.p
@@ -600,7 +595,7 @@ check_exact_output fmb/no-clauses.check.out --input_syntax tptp --mode model_che
 # between the markers and read back (see fmb/no-symbols.p); no model block at all is refused
 check_exact_output fmb/no-symbols.out --input_syntax tptp --statistics none -sa fmb fmb/no-symbols.p
 check_exact_output fmb/no-symbols.check.out --input_syntax tptp --mode model_check fmb/no-symbols.check.p
-check_rejected 'No model found!' --input_syntax tptp --mode model_check fmb/cond.p
+check_rejected 'No model found!' --input_syntax tptp --mode model_check fmb/ite.p
 # model_check rejects what makes a symbolic definition unusable, when it loads the model
 check_rejected "The model's definitions are cyclic: f_symbolic_definition -> g_symbolic_definition -> h2_symbolic_definition -> f_symbolic_definition" --input_syntax tptp --mode model_check fmb/model-cycle.p
 check_rejected "The model's definitions are cyclic: f_symbolic_definition -> f_symbolic_definition" --input_syntax tptp --mode model_check fmb/model-self-reference.p

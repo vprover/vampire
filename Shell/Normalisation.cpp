@@ -471,8 +471,7 @@ Comparison Normalisation::compare(const Term* t1, const Term* t2)
         return comp;     
       }
 
-      case SpecialFunctor::MATCH:
-      case SpecialFunctor::COND: {
+      case SpecialFunctor::MATCH: {
         break; // comparison by arity and pairwise by arguments is done below
       }
 

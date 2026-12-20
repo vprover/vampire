@@ -76,8 +76,7 @@ const Term* TermTransformerCommon::transformSpecial(const Term* term)
 
     case SpecialFunctor::LAMBDA:
       NOT_IMPLEMENTED;
-    case SpecialFunctor::MATCH:
-    case SpecialFunctor::COND: {
+    case SpecialFunctor::MATCH: {
       DArray<TermList> terms(term->arity());
       bool unchanged = true;
       for (unsigned i = 0; i < term->arity(); i++) {
@@ -88,7 +87,7 @@ const Term* TermTransformerCommon::transformSpecial(const Term* term)
       if (unchanged) {
         return term;
       }
-      return Term::createMatchOrCond(term, sd->getSort(), term->arity(), terms.begin());
+      return Term::createMatch(sd->getSort(), sd->getMatchedSort(), term->arity(), terms.begin());
     }
 
   }

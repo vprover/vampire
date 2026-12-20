@@ -1,9 +1,10 @@
-% $cond in the formulas --mode model_check evaluates against a loaded model. The model
-% itself is an ordinary explicit table (that is all ModelCheck can read today); what is
-% under test is that FiniteModelMultiSorted evaluates the $cond in the *problem*.
+% $ite in the formulas --mode model_check evaluates against a loaded model. The model
+% itself is an ordinary explicit table; what is under test is that FiniteModelMultiSorted
+% evaluates the $ite in the *problem*.
 %
 % The conditions overlap on 'fmb_$i_1' and 'fmb_$i_3', where p and q both hold, so the
-% formula holds in this model only if the first match wins: there f must be a, not b.
+% formula holds in this model only if the outer condition is taken first: there f must be
+% a, not b.
 
 tff(a_type,type,a: $i).
 tff(b_type,type,b: $i).
@@ -13,11 +14,11 @@ tff(p_type,type,p: $i > $o).
 tff(q_type,type,q: $i > $o).
 
 tff(f_def,axiom,
-    ! [X: $i] : f(X) = $cond(p(X), a, q(X), b, c) ).
+    ! [X: $i] : f(X) = $ite(p(X), a, $ite(q(X), b, c)) ).
 
 % ... and once more in formula position
 tff(overlap,axiom,
-    ? [X: $i] : $cond(p(X), q(X), $false) ).
+    ? [X: $i] : $ite(p(X), q(X), $false) ).
 
 vampire(model_check,model_start).
 tff('declare_$i1',type,'fmb_$i_1':$i).

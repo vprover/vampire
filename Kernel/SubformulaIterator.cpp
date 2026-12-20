@@ -182,8 +182,7 @@ bool SubformulaIterator::hasNext ()
             }
             break;
           }
-          case SpecialFunctor::MATCH:
-          case SpecialFunctor::COND: {
+          case SpecialFunctor::MATCH: {
             delete _reserve;
             _reserve = rest;
             break;

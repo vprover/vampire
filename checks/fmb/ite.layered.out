@@ -3,8 +3,8 @@
 % Detected maximum model sizes of [max]
 % TRYING [3]
 % Finite Model Found!
-% SZS status Satisfiable for cond
-% SZS output start FiniteModel for cond
+% SZS status Satisfiable for ite
+% SZS output start FiniteModel for ite
 tff('declare_$i1',type,'fmb_$i_1':$i).
 tff('declare_$i2',type,'fmb_$i_2':$i).
 tff('declare_$i3',type,'fmb_$i_3':$i).
@@ -47,4 +47,4 @@ tff(function_iG1,axiom,
          & iG1('fmb_$i_3') = 'fmb_$i_1'
 ).
 
-% SZS output end FiniteModel for cond
+% SZS output end FiniteModel for ite

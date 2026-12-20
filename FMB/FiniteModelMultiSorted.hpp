@@ -138,9 +138,6 @@ public:
   // definitions it uses. The model keeps the definition but does not own it
   void addSymbolicDefinition(Problem::FunDef* fd);
   void addSymbolicDefinition(Problem::PredDef* pd);
-  // For a model loader: an empty conditional-flip layer on top of p's stack, for the loader to
-  // fill (CondFlipPredLayer::prescribe); a tuple it prescribes nothing for reads what is below
-  CondFlipPredLayer* addCasesLayer(unsigned p);
 
   bool evaluate(Unit* unit);
 
@@ -155,8 +152,8 @@ public:
     Stack<unsigned> preds; // equality left out: it is not in the model
     Stack<unsigned> sorts; // of the variables the body quantifies over; $o for a formula in term position
   };
-  // false if the body contains a special term other than a formula in term position, an
-  // $ite or a $cond; then out is incomplete
+  // false if the body contains a special term other than a formula in term position or an
+  // $ite; then out is incomplete
   static bool collectBodySymbols(TermList body, BodySymbols& out);
   static bool collectBodySymbols(Formula* body, BodySymbols& out);
 

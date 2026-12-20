@@ -294,15 +294,6 @@ void FiniteModelMultiSorted::addSymbolicDefinition(Problem::PredDef* pd)
   _now++;
 }
 
-CondFlipPredLayer* FiniteModelMultiSorted::addCasesLayer(unsigned p)
-{
-  ASS_G(_now,MODEL_ZERO);
-  CondFlipPredLayer* layer = new CondFlipPredLayer(_now);
-  _p_layers[p].push(layer);
-  _now++; // so that a definition added later reads it
-  return layer;
-}
-
 // how Vampire spells the i-th variable, matching TermList::var(i).toString()
 static std::string varName(unsigned i)
 {
@@ -335,8 +326,6 @@ bool FiniteModelMultiSorted::collectBodySymbols(TermList body, BodySymbols& out)
           if (!collectBodySymbols(t->getSpecialData()->getITECondition(),out)) {
             return false;
           }
-          break;
-        case SpecialFunctor::COND: // conditions and branches alike are arguments
           break;
         default:
           return false;
@@ -866,11 +855,11 @@ static unsigned layerAsOf(const Stack<Layer*>& st, Timestamp born)
 }
 
 /**
- * The body of a conditional flip of p, the layer-th of p's stack: a $cond with one case per
- * tuple the flip prescribes a value for, ((X0 = e) & ...), $true or $false -- a condition on
- * every argument, one case to a line -- and for every other tuple the version below, named
- * below. The cases are disjoint, so their order does not
- * matter; they come in the order of their tuples, for a reader's sake.
+ * The body of a conditional flip of p, the layer-th of p's stack, as a first-order formula:
+ * the tuples the flip sets to $true as a disjunction of cases, ((X0 = e) & ...), a condition
+ * on every argument, one case to a line; then the version below, named below, guarded by the
+ * negations of the cases the flip sets to $false. The cases are disjoint, so this says
+ * exactly what the flip does; they come in the order of their tuples, for a reader's sake.
  */
 void FiniteModelMultiSorted::printCases(std::ostream& out, unsigned p, unsigned layer, const std::string& below, const DomainNames& names)
 {
@@ -904,26 +893,36 @@ void FiniteModelMultiSorted::printCases(std::ostream& out, unsigned p, unsigned 
     }
     belowApplied += ")";
   }
-  auto value = [](char v) { ASS_NEQ(v,INTP_UNDEF); return v == INTP_TRUE ? "$true" : "$false"; };
-
   ASS(cases.isNonEmpty()); // a flip that would change nothing is not kept (restoreViaCondFlip)
   if (arity == 0) {
-    out << value(cases[0].second); // the one tuple there is
+    out << (cases[0].second == INTP_TRUE ? "$true" : "$false"); // the one tuple there is
     return;
   }
-  // one case to a line, as a table has one cell to a line, then the fall-back on its own
-  out << "$cond(" << endl;
-  for (unsigned i = 0; i < cases.size(); i++) {
-    const DArray<unsigned>& args = cases[i].first.args();
-    out << "           (";
+  auto printCase = [&](const DArray<unsigned>& args) {
+    out << "(";
     for (unsigned j = 0; j < arity; j++) {
       if (j) out << " & ";
       // parenthesised: our parser reads "X = $false & ..." as "X = ($false & ...)"
       out << "(" << varName(j) << " = " << names[ot->arg(j).term()->functor()][args[j]] << ")";
     }
-    out << "), " << value(cases[i].second) << "," << endl;
+    out << ")";
+  };
+  // one case to a line, as a table has one cell to a line, then the version below
+  out << "(" << endl;
+  for (unsigned i = 0; i < cases.size(); i++) {
+    if (cases[i].second != INTP_TRUE) continue;
+    out << "           ";
+    printCase(cases[i].first.args());
+    out << " |" << endl;
   }
-  out << "           " << belowApplied << ")";
+  out << "           (";
+  for (unsigned i = 0; i < cases.size(); i++) {
+    if (cases[i].second == INTP_TRUE) continue;
+    out << "~";
+    printCase(cases[i].first.args());
+    out << " &" << endl << "            ";
+  }
+  out << belowApplied << "))";
 }
 
 /**
@@ -932,10 +931,10 @@ void FiniteModelMultiSorted::printCases(std::ostream& out, unsigned p, unsigned 
  * version as that layer is: a definition as its body, over the versions of the body's
  * symbols it reads (as of its own birth, see DefFunLayer::value); a trivial value as a
  * formula; a conditional flip as a definition over the version directly below it
- * (condFlipAsDefinition), or, one needing a fixed point, as a $cond, one case per tuple the
- * flip prescribes a value for, over that version for every other tuple; a global flip as the negation of
- * the version directly below it; and a table (or a trivial value under the self-check, or a
- * function into $o) as a table of the version's values.
+ * (condFlipAsDefinition), or, one needing a fixed point, as a formula with one case per
+ * tuple the flip prescribes a value for, over that version for every other tuple (printCases);
+ * a global flip as the negation of the version directly below it; and a table (or a trivial
+ * value under the self-check, or a function into $o) as a table of the version's values.
  *
  * The final version of a symbol keeps the symbol's name. An earlier one is named by how many
  * layers lie above it: 'f_$1' is f before its last update, 'f_$2' before the one before, and
@@ -1265,17 +1264,6 @@ unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const Map<unsigned,un
         return evaluateTerm(*term->nthArgument(cond ? 0 : 1),subst,asOf);
       }
 
-      // first match wins, and only the branch that wins is evaluated
-      case SpecialFunctor::COND: {
-        unsigned arity = term->arity();
-        for (unsigned i = 0; i+1 < arity; i += 2) {
-          if (evaluateBooleanTerm(*term->nthArgument(i),subst,asOf)) {
-            return evaluateTerm(*term->nthArgument(i+1),subst,asOf);
-          }
-        }
-        return evaluateTerm(*term->nthArgument(arity-1),subst,asOf); // the else
-      }
-
       // the remaining FOOL constructs we cannot evaluate
       default:
         USER_ERROR("Cannot evaluate " + tl.toString() + ", not supported");
@@ -1297,8 +1285,8 @@ unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const Map<unsigned,un
 }
 
 /**
- * Evaluate an $o-sorted term as a truth value: a $cond condition, or a boolean term
- * standing where a formula is expected.
+ * Evaluate an $o-sorted term as a truth value: a boolean term standing where a formula is
+ * expected.
  *
  * The fallback asks boolValue for the domain element $true sits on, which a model
  * without a boolean domain does not have -- and most models have none, since only a
@@ -1318,15 +1306,6 @@ bool FiniteModelMultiSorted::evaluateBooleanTerm(TermList tl, const Map<unsigned
         Map<unsigned,unsigned, FnvHash> inner(subst);
         bool cond = evaluateFormula(t->getSpecialData()->getITECondition(),inner,asOf);
         return evaluateBooleanTerm(*t->nthArgument(cond ? 0 : 1),subst,asOf);
-      }
-      case SpecialFunctor::COND: {
-        unsigned arity = t->arity();
-        for (unsigned i = 0; i+1 < arity; i += 2) {
-          if (evaluateBooleanTerm(*t->nthArgument(i),subst,asOf)) {
-            return evaluateBooleanTerm(*t->nthArgument(i+1),subst,asOf);
-          }
-        }
-        return evaluateBooleanTerm(*t->nthArgument(arity-1),subst,asOf); // the else
       }
       default:
         break;
@@ -1899,9 +1878,6 @@ bool FiniteModelMultiSorted::evaluable(TermList tl)
       case SpecialFunctor::ITE:
         // the condition is off to the side; the branches are checked with the arguments below
         if (!evaluable(t->getSpecialData()->getITECondition())) return false;
-        break;
-      case SpecialFunctor::COND:
-        // conditions and branches alike are ordinary arguments
         break;
       default: // $let and friends
         return false;

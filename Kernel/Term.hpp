@@ -388,7 +388,6 @@ enum class SpecialFunctor {
   LET,
   FORMULA,
   LAMBDA,
-  COND,
   MATCH, // <- keep this one the last, or modify SPECIAL_FUNCTOR_LAST accordingly
 };
 static constexpr SpecialFunctor SPECIAL_FUNCTOR_LAST = SpecialFunctor::MATCH;
@@ -449,7 +448,7 @@ public:
     /** the sort of the lambda body, recovered by stripping one arrow per bound variable from the lambda's sort */
     TermList getLambdaExpSort() const;
     Formula* getFormula() const { ASS_EQ(specialFunctor(), SpecialFunctor::FORMULA); return _formulaData.formula; }
-    TermList getMatchedSort() const { ASS_EQ(specialFunctor(), SpecialFunctor::MATCH); return _matchData.matchedSort; }
+    TermList getMatchedSort() const { return _matchData.matchedSort; }
   };
 
 
@@ -475,23 +474,6 @@ public:
   static const Term* createLambda(TermList lambdaExp, VSList* vars, TermList expSort);
   static const Term* createFormula(Formula* formula);
   static const Term* createMatch(TermList sort, TermList matchedSort, unsigned int arity, TermList* elements);
-  /**
-   * Create $cond(c1,v1,...,cn,vn,e), a chained if/elif/.../else with n > 0 cases.
-   * @b elements are the 2n+1 arguments in that order: the conditions sit at the even
-   * indices and are $o-sorted terms, the values at the odd ones, and the final element
-   * is the else. First match wins.
-   */
-  static const Term* createCond(TermList sort, unsigned int arity, TermList* elements);
-  /**
-   * Rebuild @b orig -- a $match or a $cond -- over @b elements and the (possibly
-   * transformed) @b sort. These are the only two variadic special terms, and every
-   * generic transformation treats them alike: map over args(), then rebuild. This
-   * spares each of those the case split (and stops it reaching for the matched sort,
-   * which a $cond does not have).
-   */
-  static const Term* createMatchOrCond(const Term* orig, TermList sort, unsigned int arity, TermList* elements);
-  /** Unfold a $cond into the nested $ite it abbreviates */
-  static TermList condToITE(const Term* t);
   static const Term* create1(unsigned fn, TermList arg);
   static const Term* create2(unsigned fn, TermList arg1, TermList arg2);
 
@@ -871,7 +853,6 @@ public:
   bool isFormula()  const { return functor() == toNormalFunctor(SpecialFunctor::FORMULA); }
   bool isLambda()   const { return functor() == toNormalFunctor(SpecialFunctor::LAMBDA); }
   bool isMatch()    const { return functor() == toNormalFunctor(SpecialFunctor::MATCH); }
-  bool isCond()     const { return functor() == toNormalFunctor(SpecialFunctor::COND); }
   bool isBoolean() const;
   bool isSuper() const; 
   

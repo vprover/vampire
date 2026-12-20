@@ -44,7 +44,6 @@ set(UNIT_TESTS
     UnitTests/tBinaryHeap.cpp
     UnitTests/tBottomUpEvaluation.cpp
     UnitTests/tCliqueFinder.cpp
-    UnitTests/tCond.cpp
     UnitTests/tCoproduct.cpp
     UnitTests/tMapRemoval.cpp
     UnitTests/tMultiSet.cpp
@@ -120,7 +119,6 @@ set(UNIT_TESTS
     UnitTests/tStack.cpp
     UnitTests/tStringUtilsNumerals.cpp
     UnitTests/tSyntaxSugar.cpp
-    UnitTests/tTermPrinting.cpp
     UnitTests/tTermAlgebra.cpp
     UnitTests/tTermIndex.cpp
     UnitTests/tTermOutput.cpp
