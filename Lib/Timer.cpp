@@ -17,6 +17,7 @@
 #include <mutex>
 #include <thread>
 
+#include "Debug/RuntimeStatistics.hpp"
 #include "Debug/TimeProfiling.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/PerfInstructions.hpp"
@@ -236,6 +237,12 @@ void reinitialise(bool tryInitInstructionLimiting, bool enforceInstructionLimit)
 #if VAMPIRE_PERF_EXISTS
   setInstructionLimit(enforceInstructionLimit ? env.options->instructionLimit() : 0);
   simulatedInstrLimit = env.options->simulatedInstructionLimit();
+#endif
+#if RUNTIME_STATS
+  // Statistics::print reaches this singleton from limitReached(), i.e. on the timer
+  // thread, and its constructor allocates through Lib::alloc, which is not
+  // thread-safe. Build it here, on the main thread, so the timer thread only reads it.
+  Debug::RuntimeStatistics::instance();
 #endif
   std::thread(timer_thread, env.options->timeLimitInDeciseconds(), simulatedInstrLimit).detach();
 }
