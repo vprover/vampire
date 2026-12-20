@@ -15,6 +15,7 @@
  */
 
 #include <iostream>
+#include <vector>
 
 #include "Debug/RuntimeStatistics.hpp"
 
@@ -124,7 +125,12 @@ void Statistics::print(std::ostream& out)
   }
 
   if (env.options->statistics()==Options::Statistics::FULL) {
-
+    // std::vector, not Lib::Stack: on a time or instruction limit, Lib/Timer.cpp's
+    // limitReached() calls this on the timer thread while the main thread is still
+    // proving, and Lib::alloc's size classes are not thread-safe. A Stack here took
+    // free-list blocks the main thread was using at the same moment, and the run
+    // crashed after printing its result. The time trace avoids Lib::alloc for the
+    // same reason (Debug/TimeProfiling.hpp).
     struct Entry {
       Entry(string name, string total, string inproof = string())
         : name(name), total(total), inproof(inproof) {}
@@ -137,21 +143,21 @@ void Statistics::print(std::ostream& out)
       // the callers (ENTRY, IPENTRY) check the counts themselves, see the INPUT group for why
       void addEntry(string name, unsigned total, unsigned inproof = 0) {
         ASS(infGroup || inproof == 0);
-        entries.emplace(name, Int::toString(total), Int::toString(inproof));
+        entries.emplace_back(name, Int::toString(total), Int::toString(inproof));
       }
 
       string name;
-      Stack<Entry> entries;
+      std::vector<Entry> entries;
       bool infGroup;
     };
-    Stack<Group> groups;
+    std::vector<Group> groups;
 
-#define GROUP(name) groups.emplace(name);
-#define ENTRY(name, num) if (num) { groups.top().addEntry(name, num); }
+#define GROUP(name) groups.emplace_back(name);
+#define ENTRY(name, num) if (num) { groups.back().addEntry(name, num); }
 
-#define IPGROUP(name) groups.emplace(name, /*inproof=*/true);
+#define IPGROUP(name) groups.emplace_back(name, /*inproof=*/true);
 #define IPENTRY(name, statpair) ASS_GE(statpair[TOTAL_CNT], statpair[INPROOF_CNT]); \
-  if (statpair[TOTAL_CNT]) { groups.top().addEntry(name, statpair[TOTAL_CNT], statpair[INPROOF_CNT]); }
+  if (statpair[TOTAL_CNT]) { groups.back().addEntry(name, statpair[TOTAL_CNT], statpair[INPROOF_CNT]); }
 
     IPGROUP("INPUT");
     for (unsigned i : range(toNumber(MIN_AFFINITY),toNumber(MAX_AFFINITY)+1)) {
@@ -162,7 +168,7 @@ void Statistics::print(std::ostream& out)
       // check that.
       const auto& cnts = inputAffinityCnts[i];
       if (cnts[TOTAL_CNT] || cnts[INPROOF_CNT]) {
-        groups.top().addEntry(capitalize(goalAffinityName(static_cast<GoalAffinity>(i))), cnts[TOTAL_CNT], cnts[INPROOF_CNT]);
+        groups.back().addEntry(capitalize(goalAffinityName(static_cast<GoalAffinity>(i))), cnts[TOTAL_CNT], cnts[INPROOF_CNT]);
       }
     }
 
@@ -280,7 +286,7 @@ void Statistics::print(std::ostream& out)
     SEP_LINE;
 
     for (const auto& [gname, entries, infGroup] : groups) {
-      if (entries.isEmpty()) { continue; }
+      if (entries.empty()) { continue; }
       // header
       addCommentSignForSZS(out);
       out << setw(col1max) << std::left << gname;
