@@ -294,6 +294,23 @@ private:
  */
 extern SmallObjectAllocator GLOBAL_SMALL_OBJECT_ALLOCATOR;
 
+#if VDEBUG
+// `alloc` and `free` below are not thread-safe, and Vampire has one other thread:
+// Lib/Timer.cpp's timer thread, which reports from `limitReached()` while the main
+// thread is still proving. Anything it allocates here races the main thread for the
+// same free-list blocks, which shows up only as a rare crash after the result has
+// been printed. `timer_thread` sets this flag so that debug builds fail an assertion
+// on the first such allocation instead.
+extern thread_local bool ON_TIMER_THREAD;
+
+inline void assertNotOnTimerThread() {
+  if (ON_TIMER_THREAD) {
+    ON_TIMER_THREAD = false; // reporting the violation may itself allocate
+    ASSERTION_VIOLATION_REP("Lib::alloc/Lib::free used on the timer thread; use the system allocator there");
+  }
+}
+#endif
+
 // Allocate a piece of memory of at least `size`, which must be a multiple of `align`.
 // Memory is allocated from `GLOBAL_SMALL_OBJECT_ALLOCATOR`
 [[gnu::alloc_size(1)]]
@@ -302,6 +319,9 @@ extern SmallObjectAllocator GLOBAL_SMALL_OBJECT_ALLOCATOR;
 [[gnu::malloc]]
 [[nodiscard]]
 inline void *alloc(size_t size, size_t align) {
+#if VDEBUG
+  assertNotOnTimerThread();
+#endif
   return GLOBAL_SMALL_OBJECT_ALLOCATOR.alloc(size, align);
 }
 
@@ -322,6 +342,9 @@ inline void *alloc(size_t size) {
 // Deallocate a `pointer` to a memory chunk of known `size`, which must be a multiple of `align`.
 // Memory is returned to `GLOBAL_SMALL_OBJECT_ALLOCATOR`.
 inline void free(void *pointer, size_t size, size_t align) {
+#if VDEBUG
+  assertNotOnTimerThread();
+#endif
   GLOBAL_SMALL_OBJECT_ALLOCATOR.free(pointer, size, align);
 }
 

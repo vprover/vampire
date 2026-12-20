@@ -19,6 +19,7 @@
 
 #include "Debug/RuntimeStatistics.hpp"
 #include "Debug/TimeProfiling.hpp"
+#include "Lib/Allocator.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/PerfInstructions.hpp"
 #include "Shell/Statistics.hpp"
@@ -144,6 +145,10 @@ static std::chrono::time_point<std::chrono::steady_clock> START_TIME;
 // then, we could simply sleep until the time limit
 [[noreturn]] void timer_thread(unsigned timeLimit, unsigned simulatedInstrLimit)
 {
+#if VDEBUG && !defined(INDIVIDUAL_ALLOCATIONS)
+  // this thread must not use the prover's allocator, see Lib/Allocator.hpp
+  Lib::ON_TIMER_THREAD = true;
+#endif
   while(true) {
     if(timeLimit && Timer::elapsedDeciseconds() >= timeLimit) {
       limitReached(TIME_LIMIT);
