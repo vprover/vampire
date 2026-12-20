@@ -250,9 +250,26 @@ private:
 
   class DSAEnumerator { // Domain Size Assignment Enumerator - for the point-wise encoding case
   public:
-    // the initial sizes, and the maxima the detected bounds allow, come in as the sizes to start
-    // from and the sizes never to exceed; an enumerator is to stay within both
-    virtual bool init(unsigned, DArray<unsigned>&, DArray<unsigned>&, Stack<std::pair<unsigned,unsigned>>&, Stack<std::pair<unsigned,unsigned>>&) { return true; }
+    // Called once, before the first size assignment is tried.
+    // - startModelSize: the -fmb_start_size the run began from; above 1, smaller
+    //   sizes were skipped, so failing to find a model no longer proves there is
+    //   none (see isFmbComplete);
+    // - distinctSortSizes: per distinct sort, the size to start from:
+    //   startModelSize raised to the detected minimum and capped at the detected
+    //   maximum (the minimum wins where the two disagree, see SmtBasedDSAE::init);
+    // - distinctSortMaxs: per distinct sort, the detected maximum (UINT_MAX if
+    //   none); an enumerator is to stay between distinctSortSizes and this;
+    // - distinctSortConstraints: pairs (a,b) of distinct sorts whose sizes must
+    //   satisfy |a| >= |b| (from injectivity/surjectivity);
+    // - strictDistinctSortConstraints: pairs (a,b) requiring |a| > |b|.
+    // Returns false if the enumerator already knows there is no finite model
+    // (the caller then gives up).
+    virtual bool init(
+        unsigned startModelSize,
+        DArray<unsigned>& distinctSortSizes,
+        DArray<unsigned>& distinctSortMaxs,
+        Stack<std::pair<unsigned,unsigned>>& distinctSortConstraints,
+        Stack<std::pair<unsigned,unsigned>>& strictDistinctSortConstraints) { return true; }
     virtual void learnNogood(Constraint_Generator_Vals& nogood, unsigned weight) = 0;
     virtual bool increaseModelSizes(DArray<unsigned>& newSortSizes, DArray<unsigned>& sortMaxes) = 0;
     virtual bool isFmbComplete(unsigned noDomains) { return false; }
@@ -299,10 +316,15 @@ private:
   public:
     HackyDSAE(bool keepOldGenerators) : _maxWeightSoFar(0), _keepOldGenerators(keepOldGenerators) {}
 
-    bool init(unsigned _startSize, DArray<unsigned>&, DArray<unsigned>&, Stack<std::pair<unsigned,unsigned>>& dsc, Stack<std::pair<unsigned,unsigned>>& sdsc) override {
-      _skippedSomeSizes = (_startSize > 1);
-      _distinct_sort_constraints = &dsc;
-      _strict_distinct_sort_constraints = &sdsc;
+    bool init(
+        unsigned startModelSize,
+        DArray<unsigned>& distinctSortSizes,
+        DArray<unsigned>& distinctSortMaxs,
+        Stack<std::pair<unsigned,unsigned>>& distinctSortConstraints,
+        Stack<std::pair<unsigned,unsigned>>& strictDistinctSortConstraints) override {
+      _skippedSomeSizes = (startModelSize > 1);
+      _distinct_sort_constraints = &distinctSortConstraints;
+      _strict_distinct_sort_constraints = &strictDistinctSortConstraints;
       return true;
     }
 
@@ -324,7 +346,12 @@ private:
   public:
     SmtBasedDSAE() : _smtSolver(_context) {}
 
-    bool init(unsigned, DArray<unsigned>&, DArray<unsigned>&, Stack<std::pair<unsigned,unsigned>>&, Stack<std::pair<unsigned,unsigned>>&) override;
+    bool init(
+        unsigned startModelSize,
+        DArray<unsigned>& distinctSortSizes,
+        DArray<unsigned>& distinctSortMaxs,
+        Stack<std::pair<unsigned,unsigned>>& distinctSortConstraints,
+        Stack<std::pair<unsigned,unsigned>>& strictDistinctSortConstraints) override;
     void learnNogood(Constraint_Generator_Vals& nogood, unsigned weight) override;
     bool increaseModelSizes(DArray<unsigned>& newSortSizes, DArray<unsigned>& sortMaxes) override;
     bool isFmbComplete(unsigned) override { return !_skippedSomeSizes; }

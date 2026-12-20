@@ -2341,15 +2341,19 @@ bool FiniteModelBuilder::HackyDSAE::increaseModelSizes(DArray<unsigned>& newSort
 
 
 #if VZ3
-bool FiniteModelBuilder::SmtBasedDSAE::init(unsigned _startModelSize, DArray<unsigned>& _distinctSortSizes, DArray<unsigned>& _distinctSortMaxs,
-      Stack<std::pair<unsigned,unsigned>>& _distinct_sort_constraints, Stack<std::pair<unsigned,unsigned>>& _strict_distinct_sort_constraints)
+bool FiniteModelBuilder::SmtBasedDSAE::init(
+    unsigned startModelSize,
+    DArray<unsigned>& distinctSortSizes,
+    DArray<unsigned>& distinctSortMaxs,
+    Stack<std::pair<unsigned,unsigned>>& distinctSortConstraints,
+    Stack<std::pair<unsigned,unsigned>>& strictDistinctSortConstraints)
 {
-  _skippedSomeSizes = (_startModelSize > 1);
+  _skippedSomeSizes = (startModelSize > 1);
 
   try {
-    _sizeConstants.ensure(_distinctSortSizes.size());
+    _sizeConstants.ensure(distinctSortSizes.size());
     _lastWeight = 0;
-    // _distinctSortSizes.size() - many int variables
+    // distinctSortSizes.size() - many int variables
     for(unsigned i=0;i<_sizeConstants.size();i++) {
       _sizeConstants[i] = new z3::expr(_context);
       *_sizeConstants[i] = _context.int_const((std::string("s")+Int::toString(i)).c_str());
@@ -2363,30 +2367,31 @@ bool FiniteModelBuilder::SmtBasedDSAE::init(unsigned _startModelSize, DArray<uns
       // then just never grow that sort, so neither do we: it stays where it starts, rather
       // than the two bounds together leaving no size at all -- which increaseModelSizes
       // would report as "no model", and a complete run as Unsatisfiable.
-      unsigned start = _distinctSortSizes[i];
+      unsigned start = distinctSortSizes[i];
       _smtSolver.add(*_sizeConstants[i] >= _context.int_val(start));
-      if (_distinctSortMaxs[i] != UINT_MAX) {
-        _smtSolver.add(*_sizeConstants[i] <= _context.int_val(max(start,_distinctSortMaxs[i])));
+      if (distinctSortMaxs[i] != UINT_MAX) {
+        _smtSolver.add(*_sizeConstants[i]
+                       <= _context.int_val(max(start,distinctSortMaxs[i])));
       }
       // the weight of the first assignment tried, which is where minimizing starts from
-      _lastWeight += _distinctSortSizes[i];
+      _lastWeight += distinctSortSizes[i];
     }
 
-    // also add (_strict)_distinct_sort_constraints
-    Stack<std::pair<unsigned,unsigned>>::Iterator it1(_distinct_sort_constraints);
+    // also add (strict)DistinctSortConstraints
+    Stack<std::pair<unsigned,unsigned>>::Iterator it1(distinctSortConstraints);
     while (it1.hasNext()) {
       std::pair<unsigned,unsigned> constr = it1.next();
       _smtSolver.add(*_sizeConstants[constr.first] >= *_sizeConstants[constr.second]);
     }
 
-    Stack<std::pair<unsigned,unsigned>>::Iterator it2(_strict_distinct_sort_constraints);
+    Stack<std::pair<unsigned,unsigned>>::Iterator it2(strictDistinctSortConstraints);
     while (it2.hasNext()) {
       std::pair<unsigned,unsigned> constr = it2.next();
       _smtSolver.add(*_sizeConstants[constr.first] > *_sizeConstants[constr.second]);
     }
 
     // if UNSAT now, we know this is "infinox-gaveup"
-    if (_strict_distinct_sort_constraints.size() > 0) {
+    if (strictDistinctSortConstraints.size() > 0) {
       if (_smtSolver.check() == z3::check_result::unsat) {
        if(outputAllowed()){
           cout << "Problem does not have a finite model." <<endl;
