@@ -949,9 +949,12 @@ bool ClauseCodeTree::ClauseMatcher::compatible(ILStruct* bi, MatchInfo* bq, ILSt
     return false;
   }
 
-  unsigned bvars=bi->varCnt;
-  unsigned* bgvn=bi->sortedGlobalVarNumbers;
-  TermList* bb=bq->bindings();
+  ASS_L(bi->depth, ni->depth);
+
+  size_t checkedVarCnt = bi->varCnt - bi->assignedVarCnt;
+  unsigned bvars=bi->assignedVarCnt;
+  unsigned* bgvn=bi->sortedGlobalVarNumbers + checkedVarCnt;
+  TermList* bb=bq->bindings() + checkedVarCnt;
 
   unsigned nvars=ni->varCnt;
   unsigned* ngvn=ni->sortedGlobalVarNumbers;
@@ -991,7 +994,7 @@ bool ClauseCodeTree::ClauseMatcher::existsCompatibleMatch(ILStruct* si, MatchInf
 {
   size_t tcnt=targets->matchCnt;
   for(size_t i=0;i<tcnt;i++) {
-    if(compatible(si,sq,targets,targets->getMatch(i))) {
+    if(compatible(targets,targets->getMatch(i),si,sq)) {
       return true;
     }
   }
