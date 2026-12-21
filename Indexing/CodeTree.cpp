@@ -124,7 +124,7 @@ void CodeTree::MatchInfo::destroy(unsigned bindCnt)
 void CodeTree::MatchInfo::init(ILStruct* ils, unsigned liIndex_, DArray<TermList>& bindingArray)
 {
   liIndex=liIndex_;
-  size_t bindCnt=ils->varCnt;
+  size_t bindCnt=ils->varCnt();
   if(bindCnt) {
     unsigned* perm=ils->globalVarPermutation;
     for(size_t i=0;i<bindCnt;i++) {
@@ -134,13 +134,13 @@ void CodeTree::MatchInfo::init(ILStruct* ils, unsigned liIndex_, DArray<TermList
 }
 
 
-CodeTree::ILStruct::ILStruct(const Literal* lit, unsigned varCnt, unsigned assignedVarCnt, Stack<unsigned>& gvnStack)
-: varCnt(varCnt), assignedVarCnt(assignedVarCnt), sortedGlobalVarNumbers(0), globalVarPermutation(0), timestamp(0)
+CodeTree::ILStruct::ILStruct(const Literal* lit, unsigned checkedVarCnt, unsigned assignedVarCnt, Stack<unsigned>& gvnStack)
+: checkedVarCnt(checkedVarCnt), assignedVarCnt(assignedVarCnt), sortedGlobalVarNumbers(0), globalVarPermutation(0), timestamp(0)
 {
   ASS_EQ(matches.size(), 0); //we don't want any uninitialized pointers in the array
 
-  if(varCnt) {
-    size_t gvnSize=sizeof(unsigned)*varCnt;
+  if(varCnt()) {
+    size_t gvnSize=sizeof(unsigned)*varCnt();
     globalVarNumbers=static_cast<unsigned*>(
       ALLOC_KNOWN(gvnSize, "CodeTree::ILStruct::globalVarNumbers"));
     memcpy(globalVarNumbers, gvnStack.begin(), gvnSize);
@@ -155,7 +155,7 @@ CodeTree::ILStruct::~ILStruct()
   size_t msize=matches.size();
   for(size_t i=0;i<msize;i++) {
     if(matches[i]) {
-      matches[i]->destroy(varCnt);
+      matches[i]->destroy(varCnt());
     }
     else {
       //non-zero entries are only in the beginning of the matches array
@@ -164,7 +164,7 @@ CodeTree::ILStruct::~ILStruct()
   }
 
   if(globalVarNumbers) {
-    size_t gvSize=sizeof(unsigned)*varCnt;
+    size_t gvSize=sizeof(unsigned)*varCnt();
     DEALLOC_KNOWN(globalVarNumbers, gvSize,
       "CodeTree::ILStruct::globalVarNumbers");
     if(sortedGlobalVarNumbers) {
@@ -200,23 +200,23 @@ void CodeTree::ILStruct::putIntoSequence(ILStruct* previous_)
   previous=previous_;
   depth=previous ? (previous->depth+1) : 0;
 
-  if(!varCnt) { return; }
+  if(!varCnt()) { return; }
 
   static DArray<pair<unsigned,unsigned> > gvArr;
-  gvArr.ensure(varCnt);
-  for(unsigned i=0;i<varCnt;i++) {
+  gvArr.ensure(varCnt());
+  for(unsigned i=0;i<varCnt();i++) {
     gvArr[i].first=globalVarNumbers[i];
     gvArr[i].second=i;
   }
   gvArr.sort(GVArrComparator());
 
-  size_t gvSize=sizeof(unsigned)*varCnt;
+  size_t gvSize=sizeof(unsigned)*varCnt();
   sortedGlobalVarNumbers=static_cast<unsigned*>(
     ALLOC_KNOWN(gvSize, "CodeTree::ILStruct::sortedGlobalVarNumbers"));
   globalVarPermutation=static_cast<unsigned*>(
     ALLOC_KNOWN(gvSize, "CodeTree::ILStruct::globalVarPermutation"));
 
-  for(unsigned i=0;i<varCnt;i++) {
+  for(unsigned i=0;i<varCnt();i++) {
     sortedGlobalVarNumbers[i]=gvArr[i].first;
     globalVarPermutation[gvArr[i].second]=i;
   }
@@ -227,19 +227,19 @@ bool CodeTree::ILStruct::equalsForOpMatching(const ILStruct& o) const
   //LIT_END is always at the end of the term and we ask for op matching only
   //if the prefixes were equal. In this case the number of variables and the fact
   //the literal is an equality between variables should be the same on both literals.
-  ASS_EQ(varCnt,o.varCnt);
+  ASS_EQ(varCnt(),o.varCnt());
 
-  if(varCnt!=o.varCnt) {
+  if(varCnt()!=o.varCnt()) {
     return false;
   }
   // avoids passing nullptr to memcmp below,
   // which is technically UB
-  if(!varCnt)
+  if(!varCnt())
     return true;
 
   ASS(globalVarNumbers)
   ASS(o.globalVarNumbers)
-  return std::memcmp(globalVarNumbers, o.globalVarNumbers, varCnt * sizeof(unsigned)) == 0;
+  return std::memcmp(globalVarNumbers, o.globalVarNumbers, varCnt() * sizeof(unsigned)) == 0;
 }
 
 void CodeTree::ILStruct::ensureFreshness(unsigned globalTimestamp)
@@ -264,7 +264,7 @@ void CodeTree::ILStruct::addMatch(unsigned liIndex, DArray<TermList>& bindingArr
   }
   ASS_L(matchCnt,matches.size());
   if(!matches[matchCnt]) {
-    matches[matchCnt]=MatchInfo::alloc(varCnt);
+    matches[matchCnt]=MatchInfo::alloc(varCnt());
   }
   matches[matchCnt]->init(this, liIndex, bindingArray);
   matchCnt++;
@@ -985,7 +985,7 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
     ASS(trm->isLiteral());  //LIT_END operation makes sense only for literals
     unsigned varCnt = nextVarNum;
     ASS_EQ(varCnt, globalCounterparts.size());
-    auto ils = new ILStruct(static_cast<const Literal*>(trm), varCnt, numAssignments, globalCounterparts);
+    auto ils = new ILStruct(static_cast<const Literal*>(trm), varCnt-numAssignments, numAssignments, globalCounterparts);
     code.push(CodeOp::getLitEnd(ils));
   }
 }

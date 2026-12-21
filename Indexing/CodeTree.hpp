@@ -111,6 +111,7 @@ public:
     void putIntoSequence(ILStruct* previous_);
 
     bool equalsForOpMatching(const ILStruct& o) const;
+    unsigned varCnt() const { return checkedVarCnt+assignedVarCnt; }
 
     void ensureFreshness(unsigned globalTimestamp);
 
@@ -121,7 +122,7 @@ public:
     unsigned depth;
     ILStruct* previous;
 
-    unsigned varCnt;
+    unsigned checkedVarCnt;
     unsigned assignedVarCnt;
 
     unsigned* globalVarNumbers;

@@ -659,13 +659,13 @@ inline bool ClauseCodeTree::ClauseMatcher::canEnterLiteral(CodeOp* op)
   if(lms.size()>1) {
     //we have already matched and entered some index literals, so we
     //will check for compatibility of variable assignments
-    if(ils->varCnt && !lms.top()->eagerlyMatched()) {
+    if(ils->varCnt() && !lms.top()->eagerlyMatched()) {
       lms.top()->doEagerMatching();
       RSTAT_MST_INC("match count", lms.size()-1, lms.top()->getILS()->matchCnt);
     }
     for(size_t ilIndex=0;ilIndex<lms.size()-1;ilIndex++) {
       ILStruct* prevILS=lms[ilIndex]->getILS();
-      if(prevILS->varCnt && !lms[ilIndex]->eagerlyMatched()) {
+      if(prevILS->varCnt() && !lms[ilIndex]->eagerlyMatched()) {
 	lms[ilIndex]->doEagerMatching();
 	RSTAT_MST_INC("match count", ilIndex, lms[ilIndex]->getILS()->matchCnt);
       }
@@ -828,7 +828,7 @@ bool ClauseCodeTree::ClauseMatcher::checkCandidate(Clause* cl, int& resolvedQuer
     if(lm->eagerlyMatched()) {
       break;
     }
-    if(lm->getILS()->varCnt==0) {
+    if(lm->getILS()->varCnt()==0) {
       //If the index term is ground, at most two literals can be matched on
       //it (the second one is the opposite one in case we're performing the
       //subsumption resolution) We are here, so we have matched one already,
@@ -951,12 +951,11 @@ bool ClauseCodeTree::ClauseMatcher::compatible(ILStruct* bi, MatchInfo* bq, ILSt
 
   ASS_L(bi->depth, ni->depth);
 
-  size_t checkedVarCnt = bi->varCnt - bi->assignedVarCnt;
-  unsigned bvars=bi->assignedVarCnt;
-  unsigned* bgvn=bi->sortedGlobalVarNumbers + checkedVarCnt;
-  TermList* bb=bq->bindings() + checkedVarCnt;
+  unsigned bvars = bi->assignedVarCnt;
+  unsigned* bgvn=bi->sortedGlobalVarNumbers + bi->checkedVarCnt;
+  TermList* bb=bq->bindings() + bi->checkedVarCnt;
 
-  unsigned nvars=ni->varCnt;
+  unsigned nvars = ni->checkedVarCnt;
   unsigned* ngvn=ni->sortedGlobalVarNumbers;
   TermList* nb=nq->bindings();
 
