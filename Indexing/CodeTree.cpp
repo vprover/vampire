@@ -70,7 +70,7 @@ void CodeTree::LitInfo::dispose()
 
 CodeTree::LitInfo CodeTree::LitInfo::getReversed(const LitInfo& li)
 {
-  FlatTerm* ft=FlatTerm::copy(li.ft);
+  FlatTerm* ft=FlatTerm::lazyCopy(li.ft);
   ft->swapCommutativePredicateArguments();
 
   LitInfo res=li;

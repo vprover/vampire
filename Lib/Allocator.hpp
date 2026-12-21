@@ -182,6 +182,30 @@ public:
       return FSA6.alloc();
     if(size <= 8 * sizeof(void *))
       return FSA8.alloc();
+    if(size <= 10 * sizeof(void *))
+      return FSA10.alloc();
+    if(size <= 12 * sizeof(void *))
+      return FSA12.alloc();
+    if(size <= 16 * sizeof(void *))
+      return FSA16.alloc();
+    if(size <= 20 * sizeof(void *))
+      return FSA20.alloc();
+    if(size <= 24 * sizeof(void *))
+      return FSA24.alloc();
+    if(size <= 32 * sizeof(void *))
+      return FSA32.alloc();
+    if(size <= 40 * sizeof(void *))
+      return FSA40.alloc();
+    if(size <= 48 * sizeof(void *))
+      return FSA48.alloc();
+    if(size <= 64 * sizeof(void *))
+      return FSA64.alloc();
+    if(size <= 80 * sizeof(void *))
+      return FSA80.alloc();
+    if(size <= 96 * sizeof(void *))
+      return FSA96.alloc();
+    if(size <= 128 * sizeof(void *))
+      return FSA128.alloc();
 
     // fall back to the system allocator for larger allocations
     return ::operator new(size, (std::align_val_t)align);
@@ -207,6 +231,30 @@ public:
       return FSA6.free(pointer);
     if(size <= 8 * sizeof(void *))
       return FSA8.free(pointer);
+    if(size <= 10 * sizeof(void *))
+      return FSA10.free(pointer);
+    if(size <= 12 * sizeof(void *))
+      return FSA12.free(pointer);
+    if(size <= 16 * sizeof(void *))
+      return FSA16.free(pointer);
+    if(size <= 20 * sizeof(void *))
+      return FSA20.free(pointer);
+    if(size <= 24 * sizeof(void *))
+      return FSA24.free(pointer);
+    if(size <= 32 * sizeof(void *))
+      return FSA32.free(pointer);
+    if(size <= 40 * sizeof(void *))
+      return FSA40.free(pointer);
+    if(size <= 48 * sizeof(void *))
+      return FSA48.free(pointer);
+    if(size <= 64 * sizeof(void *))
+      return FSA64.free(pointer);
+    if(size <= 80 * sizeof(void *))
+      return FSA80.free(pointer);
+    if(size <= 96 * sizeof(void *))
+      return FSA96.free(pointer);
+    if(size <= 128 * sizeof(void *))
+      return FSA128.free(pointer);
 
     ::operator delete(pointer, (std::align_val_t)align);
   }
@@ -214,12 +262,26 @@ public:
 private:
   // sizes tuned somewhat based on real allocation data, but I don't claim they couldn't be better!
   // when tuning, bear in mind that the larger the gap between sizes, the more memory is wasted
+  // the classes above 64 bytes catch clauses, flat terms and hash tables, which are allocated
+  // and freed all the time; going beyond 1 KB made no difference
   FixedSizeAllocator<1 * sizeof(void *)> FSA1;
   FixedSizeAllocator<2 * sizeof(void *)> FSA2;
   FixedSizeAllocator<3 * sizeof(void *)> FSA3;
   FixedSizeAllocator<4 * sizeof(void *)> FSA4;
   FixedSizeAllocator<6 * sizeof(void *)> FSA6;
   FixedSizeAllocator<8 * sizeof(void *)> FSA8;
+  FixedSizeAllocator<10 * sizeof(void *)> FSA10;
+  FixedSizeAllocator<12 * sizeof(void *)> FSA12;
+  FixedSizeAllocator<16 * sizeof(void *)> FSA16;
+  FixedSizeAllocator<20 * sizeof(void *)> FSA20;
+  FixedSizeAllocator<24 * sizeof(void *)> FSA24;
+  FixedSizeAllocator<32 * sizeof(void *)> FSA32;
+  FixedSizeAllocator<40 * sizeof(void *)> FSA40;
+  FixedSizeAllocator<48 * sizeof(void *)> FSA48;
+  FixedSizeAllocator<64 * sizeof(void *)> FSA64;
+  FixedSizeAllocator<80 * sizeof(void *)> FSA80;
+  FixedSizeAllocator<96 * sizeof(void *)> FSA96;
+  FixedSizeAllocator<128 * sizeof(void *)> FSA128;
 };
 
 /*
@@ -232,6 +294,23 @@ private:
  */
 extern SmallObjectAllocator GLOBAL_SMALL_OBJECT_ALLOCATOR;
 
+#if VDEBUG
+// `alloc` and `free` below are not thread-safe, and Vampire has one other thread:
+// Lib/Timer.cpp's timer thread, which reports from `limitReached()` while the main
+// thread is still proving. Anything it allocates here races the main thread for the
+// same free-list blocks, which shows up only as a rare crash after the result has
+// been printed. `timer_thread` sets this flag so that debug builds fail an assertion
+// on the first such allocation instead.
+extern thread_local bool ON_TIMER_THREAD;
+
+inline void assertNotOnTimerThread() {
+  if (ON_TIMER_THREAD) {
+    ON_TIMER_THREAD = false; // reporting the violation may itself allocate
+    ASSERTION_VIOLATION_REP("Lib::alloc/Lib::free used on the timer thread; use the system allocator there");
+  }
+}
+#endif
+
 // Allocate a piece of memory of at least `size`, which must be a multiple of `align`.
 // Memory is allocated from `GLOBAL_SMALL_OBJECT_ALLOCATOR`
 [[gnu::alloc_size(1)]]
@@ -240,6 +319,9 @@ extern SmallObjectAllocator GLOBAL_SMALL_OBJECT_ALLOCATOR;
 [[gnu::malloc]]
 [[nodiscard]]
 inline void *alloc(size_t size, size_t align) {
+#if VDEBUG
+  assertNotOnTimerThread();
+#endif
   return GLOBAL_SMALL_OBJECT_ALLOCATOR.alloc(size, align);
 }
 
@@ -260,6 +342,9 @@ inline void *alloc(size_t size) {
 // Deallocate a `pointer` to a memory chunk of known `size`, which must be a multiple of `align`.
 // Memory is returned to `GLOBAL_SMALL_OBJECT_ALLOCATOR`.
 inline void free(void *pointer, size_t size, size_t align) {
+#if VDEBUG
+  assertNotOnTimerThread();
+#endif
   GLOBAL_SMALL_OBJECT_ALLOCATOR.free(pointer, size, align);
 }
 
