@@ -674,7 +674,8 @@ private:
   inline char getChar(int pos)
   {
     while (_cend <= pos) {
-      int c = currentFile.in->get();
+      // straight from the stream buffer: istream::get() builds a sentry for every character
+      int c = currentFile.in->rdbuf()->sbumpc();
       //      if (c == -1) { std::cout << "<EOF>"; } else {std::cout << char(c);}
       _chars[_cend++] = c == -1 ? 0 : c;
     }
