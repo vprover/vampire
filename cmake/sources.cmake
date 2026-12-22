@@ -176,6 +176,7 @@ set(SOURCES
     FMB/FiniteModelMultiSorted.hpp
     FMB/FunctionRelationshipInference.cpp
     FMB/FunctionRelationshipInference.hpp
+    FMB/ModelCheck.cpp
     FMB/ModelCheck.hpp
     FMB/ModelLayer.cpp
     FMB/ModelLayer.hpp
