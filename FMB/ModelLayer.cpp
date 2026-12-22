@@ -81,6 +81,7 @@ char DefPredLayer::value(const DArray<unsigned>& args, FiniteModelMultiSorted& m
 char GlobalFlipPredLayer::value(const DArray<unsigned>& args, FiniteModelMultiSorted& m)
 {
   // exactly the opposite of what stood below us, and nothing else changes anywhere
+  // (evalPred throws on an undefined value, so partiality passes through)
   return (m.evalPred(_pred,args,_born) == INTP_TRUE) ? INTP_FALSE : INTP_TRUE;
 }
 
