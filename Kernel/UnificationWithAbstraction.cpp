@@ -236,24 +236,6 @@ bool AbstractionOracle::canAbstract(AbstractingUnifier* au, TermSpec const& t1, 
   ASSERTION_VIOLATION;
 }
 
-Option<TermSpec> appHead(AbstractingUnifier* au, TermSpec t)
-{
-  for (;;) {
-    t = au->subs().derefBound(t);
-    // we don't deal with lambdas yet
-    if (t.term.isLambdaTerm()) {
-      return Option<TermSpec>();
-    }
-    // if term is application, recurse
-    if (t.term.isApplication()) {
-      t = t.termArg(0);
-      continue;
-    }
-    break;
-  }
-  return some(t);
-}
-
 Option<AbstractionOracle::AbstractionResult> hol(AbstractingUnifier* au, TermSpec t1, TermSpec t2, bool funcExt)
 {
   DEBUG_UNIFY(0, "hol uwa unifying ", t1, " =?= ", t2, " w.r.t. ", *au);
@@ -268,47 +250,50 @@ Option<AbstractionOracle::AbstractionResult> hol(AbstractingUnifier* au, TermSpe
     return Option<AbstractionOracle::AbstractionResult>();
   }
 
-  if (funcExt) {
-    if (t1.sort().term.isArrowSort()) {
-      return some(AbstractionOracle::AbstractionResult(AbstractionOracle::EqualIf().constr(UnificationConstraint(t1, t2, t1.sort()))));
+  const auto sort = t1.sort();
+  auto constrain = [&]() {
+    return some(AbstractionOracle::AbstractionResult(
+        AbstractionOracle::EqualIf().constr(UnificationConstraint(t1, t2, sort))));
+  };
+
+  if (funcExt && sort.term.isArrowSort()) {
+    return constrain();
+  }
+
+  // Both roots are already dereferenced. Follow bindings along the application spine.
+  auto appHead = [au](TermSpec t) {
+    while (t.term.isApplication()) {
+      t = au->subs().derefBound(t.termArg(0));
     }
-  }
-
-  // TODO deal with lambdas
-  if (t1.term.isLambdaTerm() || t2.term.isLambdaTerm()) {
-    return some(AbstractionOracle::AbstractionResult(AbstractionOracle::EqualIf().constr(UnificationConstraint(t1, t2, t1.sort()))));
-  }
-
-  auto h1 = appHead(au, t1);
-  auto h2 = appHead(au, t2);
-  if (h1.isNone() || h2.isNone()) {
-    return some(AbstractionOracle::AbstractionResult(AbstractionOracle::EqualIf().constr(UnificationConstraint(t1, t2, t1.sort()))));
-  }
+    return t;
+  };
+  auto h1 = appHead(t1);
+  auto h2 = appHead(t2);
   DEBUG_UNIFY(0, "app heads ", h1, ", ", h2);
 
-  // we abstract flex-rigid and flex-flex pairs
-  if (h1->isVar() || h2->isVar()) {
-    return some(AbstractionOracle::AbstractionResult(AbstractionOracle::EqualIf().constr(UnificationConstraint(t1, t2, t1.sort()))));
+  // Abstract flex-rigid and flex-flex pairs, and leave lambdas as constraints.
+  if (h1.isVar() || h2.isVar() || h1.term.isLambdaTerm() || h2.term.isLambdaTerm()) {
+    return constrain();
   }
 
   // they cannot be DB indices as we are not dealing with lambdas
-  ASS(!h1->term.deBruijnIndex());
-  ASS(!h2->term.deBruijnIndex());
+  ASS(!h1.term.deBruijnIndex());
+  ASS(!h2.term.deBruijnIndex());
 
-  if (t1.sort().term.isBoolSort() && (h1->term.isProxy() || h2->term.isProxy())) {
+  if (sort.term.isBoolSort() && (h1.term.isProxy() || h2.term.isProxy())) {
     DEBUG_UNIFY(0, "bool constraint abstracted ", t1, " =?= ", t2);
-    return some(AbstractionOracle::AbstractionResult(AbstractionOracle::EqualIf().constr(UnificationConstraint(t1, t2, t1.sort()))));
+    return constrain();
   }
 
   // if functors are different, don't abstract
-  if (h1->functor() != h2->functor()) {
+  if (h1.functor() != h2.functor()) {
     return some(AbstractionOracle::AbstractionResult(AbstractionOracle::NeverEqual()));
   }
-  ASS_EQ(h1->nTermArgs(), 0);
+  ASS_EQ(h1.nTermArgs(), 0);
   // assert that there are no term args, but to be sure unify all args
-  for (unsigned i = 0; i < h1->nAllArgs(); i++) {
-    auto h1s = h1->anyArg(i);
-    auto h2s = h2->anyArg(i);
+  for (unsigned i = 0; i < h1.nAllArgs(); i++) {
+    auto h1s = h1.anyArg(i);
+    auto h2s = h2.anyArg(i);
     if (!au->subs().unify(h1s.term, h1s.index, h2s.term, h2s.index)) {
       return some(AbstractionOracle::AbstractionResult(AbstractionOracle::NeverEqual()));
     }
@@ -1443,12 +1428,11 @@ bool AbstractingUnifier::unify(TermSpec t1, TermSpec t2, bool& progress)
 
   auto impl = [&]() -> bool {
 
-    Recycled<Stack<std::pair<TermSpec, TermSpec>>> toDo;
-    toDo->push(std::make_pair(t1, t2));
-
-    // Save encountered unification pairs to avoid
-    // recomputing their unification
-    Recycled<Set<std::pair<TermSpec,TermSpec>, PairHash<TermSpecHash,TermSpecHash>>> encountered;
+    using TermPair = std::pair<TermSpec, TermSpec>;
+    using Seen = Set<TermPair, PairHash<TermSpecHash, TermSpecHash>>;
+    Scratch<std::tuple<Stack<TermPair>, Seen>> scratch;
+    auto& [toDo, encountered] = *scratch;
+    toDo.emplace(t1, t2);
 
     Option<AbstractionOracle::AbstractionResult> absRes;
     auto doAbstract = [&](auto& l, auto& r) -> bool
@@ -1461,25 +1445,21 @@ bool AbstractingUnifier::unify(TermSpec t1, TermSpec t2, bool& progress)
       return absRes.isSome();
     };
 
-    auto pushTodo = [&](auto pair) {
-        // we unify each subterm pair at most once, to avoid worst-case exponential runtimes
-        // in order to safe memory we do ot do this for variables.
-        // (Note by joe:  didn't make this decision, but just keeping the implemenntation
-        // working as before. i.e. as described in the paper "Comparing Unification
-        // Algorithms in First-Order Theorem Proving", by Krystof and Andrei)
-        // TODO restore this branch?
-        // if (std::pair.first.isVar() && isUnbound(std::pair.first.varSpec()) &&
-        //     pair.second.isVar() && isUnbound(std::pair.second.varSpec())) {
-        //   todo.push(std::pair);
-        // } else
-        if (encountered->insert(pair)) {
-          toDo->push(std::move(pair));
-        }
+    // The same pair of shared subterms can be reached along exponentially many paths.
+    auto pushTodo = [&](TermPair pair) {
+      if (encountered.insert(pair)) {
+        toDo.push(std::move(pair));
+      }
     };
 
-    auto occurs = [this](auto& var, auto& term) {
-      Recycled<Stack<TermSpec>> todo;
-      todo->push(term);
+    auto occurs = [this](const TermSpec& var, const TermSpec& term) {
+      // The loop below has already dereferenced both sides and ruled out equality.
+      ASS_NEQ(var, term)
+      if (term.isVar() || term.definitelyGround()) {
+        return false;
+      }
+      Scratch<Stack<TermSpec>> todo;
+      todo->loadFromIterator(term.allArgs());
       while (todo->isNonEmpty()) {
         auto t = todo->pop();
         auto& dt = subs().derefBound(t);
@@ -1487,17 +1467,16 @@ bool AbstractingUnifier::unify(TermSpec t1, TermSpec t2, bool& progress)
           if (dt == var) {
             return true;
           }
-        } else {
+        } else if (!dt.definitelyGround()) {
           todo->loadFromIterator(dt.allArgs());
         }
       }
       return false;
     };
 
-
-    while (toDo->isNonEmpty()) {
+    while (toDo.isNonEmpty()) {
       DEBUG_UNIFY(2, "todo:   ", toDo);
-      auto cur = toDo->pop();
+      auto cur = toDo.pop();
       DEBUG_UNIFY(2, "popped: ", cur)
       auto dt1 = subs().derefBound(cur.first);
       auto dt2 = subs().derefBound(cur.second);

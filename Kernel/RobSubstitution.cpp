@@ -186,15 +186,12 @@ unsigned RobSubstitution::findOrIntroduceOutputVariable(VarSpec v) const
     }
   }
   ASS(_bindings.find(v).isNone());
-  auto found = _outputVarBindings.find(v);
-  if (found.isSome()) {
-    return *found;
-  } else {
-    auto newVar = _nextUnboundAvailable++;
-    _outputVarBindings.set(v, newVar);
-    _applyMemo.reset();
-    return newVar;
+  unsigned output;
+  if (_outputVarBindings.findOrInsert(v, output, _nextUnboundAvailable)) {
+    // A fresh output number leaves all previously applied terms unchanged.
+    ++_nextUnboundAvailable;
   }
+  return output;
 }
 
 VarSpec RobSubstitution::introGlueVar(TermSpec forTerm)
@@ -511,23 +508,31 @@ const Literal* RobSubstitution::apply(const Literal* lit, int index) const
 
 TermList RobSubstitution::apply(TermList trm, int index) const
 {
-  return BottomUpEvaluation<AutoDerefTermSpec, TermList>()
-    .function([&](auto const& orig, TermList* args) -> TermList {
-        TermList tout;
-        if (orig.term.isVar()) {
-          tout = TermList::var(findOrIntroduceOutputVariable(orig.term.varSpec()));
+  auto leaf = [this](const AutoDerefTermSpec& t) -> Option<TermList> {
+    if (t.term.isVar()) {
+      return some(TermList::var(findOrIntroduceOutputVariable(t.term.varSpec())));
+    }
+    return someIf(t.term.definitelyGround(), [&]() { return t.term.term; });
+  };
 
-        } else {
-          tout = TermList(orig.term.isSort() ? AtomicSort::create(orig.term.functor(), orig.term.nAllArgs(), args)
-                                             : Term::create(orig.term.functor(), orig.term.nAllArgs(), args));
-        }
-        return tout;
+  // BottomUpEvaluation only calls evNonRec on children.
+  AutoDerefTermSpec root(TermSpec(trm, index), this);
+  if (auto result = leaf(root)) {
+    return *result;
+  }
+  if (auto cached = _applyMemo.get(root)) {
+    return *cached;
+  }
+  return BottomUpEvaluation<AutoDerefTermSpec, TermList>()
+    .function([](auto const& orig, TermList* args) -> TermList {
+        const auto& t = orig.term;
+        return TermList(t.isSort() ? AtomicSort::create(t.functor(), t.nAllArgs(), args)
+                                   : Term::create(t.functor(), t.nAllArgs(), args));
     })
-    .evNonRec([](auto& t) { return someIf(t.term.definitelyGround(), 
-                                          [&]() { return t.term.term; }); })
+    .evNonRec(leaf)
     .memo<decltype(_applyMemo)&>(_applyMemo)
     .context(AutoDerefTermSpec::Context { .subs = this, })
-    .apply(AutoDerefTermSpec(TermSpec(trm, index), this));
+    .apply(root);
 }
 
 TermList RobSubstitution::applyGlue(TermList trm, int index)
