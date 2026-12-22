@@ -75,11 +75,6 @@ private:
   // Creates the model output
   void onModelFound();
 
-#if FMB_CHECK_MODEL_AGAINST_INPUT
-  // the temporary in-run sanity check (see FiniteModelMultiSorted.hpp for the macro)
-  void checkModelAgainstOriginalInput(FiniteModelMultiSorted& model);
-#endif
-
   // Adds constraints from ground clauses (same constraints for each model size)
   void addGroundClauses();
   // Adds constraints from grounding the non-ground clauses

@@ -2104,7 +2104,7 @@ void FiniteModelBuilder::onModelFound()
   }
 
   // the replay evaluates as it goes (materializing symbols, testing a flip's condition),
-  // and so do the self-check and the printing below (which asks about the fool constants);
+  // and so does the printing below (which asks about the fool constants);
   // unlike a model read from a file, one we built ourselves has no business being partial,
   // so an undefined value here is a bug on our side
   try {
@@ -2121,12 +2121,6 @@ void FiniteModelBuilder::onModelFound()
     model.restoreEliminatedDefinitions(env.getMainProblem());
     reportPhase("construction",constructionStart);
 
-#if FMB_CHECK_MODEL_AGAINST_INPUT
-    PhaseStart checkStart = phaseStart();
-    checkModelAgainstOriginalInput(model);
-    reportPhase("self-check",checkStart);
-#endif
-
     PhaseStart printStart = phaseStart();
     env.statistics->model = model.toString();
     reportPhase("printing",printStart);
@@ -2134,45 +2128,6 @@ void FiniteModelBuilder::onModelFound()
     INVALID_OPERATION("FMB constructed a partial model: " + e.msg());
   }
 }
-
-#if FMB_CHECK_MODEL_AGAINST_INPUT
-
-/**
- * The temporary in-run sanity check: evaluate every unit of the original (parsed,
- * un-preprocessed) input in the restored model. Every unit must hold -- note that
- * the parser negates conjectures on the fly (see the CONJECTURE case in Parse::TPTP::tag),
- * so the snapshot contains the negated conjecture, which the model witnesses.
- * A violation raises USER_ERROR (exit code 4).
- */
-void FiniteModelBuilder::checkModelAgainstOriginalInput(FiniteModelMultiSorted& model)
-{
-  UnitList* original = env.getMainProblem()->originalInputUnits();
-  if (!original) {
-    cout << "% FMB model self-check skipped (no snapshot of the parsed input; not running in single-strategy mode?)" << endl;
-    return;
-  }
-
-  unsigned checked = 0, skipped = 0;
-  UnitList::Iterator uit(original);
-  while (uit.hasNext()) {
-    Unit* u = uit.next();
-    if (!u->isClause() && !FiniteModelMultiSorted::evaluable(u->getFormula())) {
-      skipped++;
-      continue;
-    }
-    if (!model.evaluate(u)) {
-      USER_ERROR("FMB model self-check FAILED on: " + u->toString());
-    }
-    checked++;
-  }
-  cout << "% FMB model self-check passed (" << checked << " units checked";
-  if (skipped > 0) {
-    cout << ", " << skipped << " skipped as not evaluable";
-  }
-  cout << ")" << endl;
-}
-#endif
-
 
 void FiniteModelBuilder::HackyDSAE::learnNogood(Constraint_Generator_Vals& nogood, unsigned weight)
 {

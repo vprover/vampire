@@ -1,5 +1,5 @@
-% The model FMB prints for fmb/bceflip.p under -bce on, read back: this is what checks the model
-% now that the in-run self-check (FMB_CHECK_MODEL_AGAINST_INPUT) is off.
+% The model FMB prints for fmb/bceflip.p under -bce on, read back: this is what checks the
+% model.
 %
 % A predicate that blocked clause elimination makes disappear *entirely*: all three
 % clauses of complement(X,Y) <=> (meet(X,Y) = n0 & join(X,Y) = n1) are blocked, so

@@ -3,10 +3,10 @@
 % or model_check cannot evaluate f. (The explicit printing, fmb/ite.out, needs no iG1: it
 % spells f out as a table.)
 %
-% FOOLElimination compiles the $ite away before FMB ever runs, but the model self-check
-% (FMB_CHECK_MODEL_AGAINST_INPUT) evaluates the *input* units, which still contain it. So
-% this is what makes FiniteModelMultiSorted::evaluateTerm need an ITE case: without one the
-% self-check dies with "Cannot evaluate ..., not supported".
+% FOOLElimination compiles the $ite away before FMB ever runs, but model_check evaluates the
+% *input* units, which still contain it. So this is what makes
+% FiniteModelMultiSorted::evaluateTerm need an ITE case: without one model_check dies with
+% "Cannot evaluate ..., not supported".
 %
 % The conditions deliberately overlap -- some element satisfies both p and q -- so the model
 % is only consistent with the input if the evaluator takes the outer condition first.

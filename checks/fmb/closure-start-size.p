@@ -6,8 +6,8 @@
 % that, rather than keep the tighter 3. With -fmbss 4 FMB then searched at size 4, where
 % only_abc is grounded over elements 1..3 alone and the constants' values are capped at 3 too:
 % element 4 occurred in no clause, and the model found was reported with a fourth k that none
-% of a, b, c denotes. The FMB model self-check rejected it. Now the maximum stays 3, and the
-% start size is clamped to it.
+% of a, b, c denotes -- a wrong model, which reading it back rejects. Now the maximum stays
+% 3, and the start size is clamped to it.
 %
 % Found on Problems/PUZ/PUZ134_20.p with --decode fmb+10_1_fmbss=10_60.
 

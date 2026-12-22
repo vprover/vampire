@@ -1,5 +1,5 @@
 % The model FMB prints for fmb/distinct.p, read back: model_check evaluates the problem's
-% $distinct markers with the same evaluator as the FMB self-check.
+% $distinct markers.
 
 tff(a_type,type,a: $i).
 tff(b_type,type,b: $i).

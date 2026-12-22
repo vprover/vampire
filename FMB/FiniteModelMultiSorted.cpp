@@ -29,7 +29,6 @@
 #include "Kernel/SubstHelper.hpp"
 
 #include "Lib/Environment.hpp"
-#include "Lib/Random.hpp"
 #include "Lib/Map.hpp"
 
 #include "Shell/Options.hpp"
@@ -189,22 +188,13 @@ void FiniteModelMultiSorted::installTrivialLayers()
 
   for(unsigned f=0; f<env.signature->functions();f++){
     if (_f_layers[f].isEmpty()) {
-#if FMB_CHECK_MODEL_AGAINST_INPUT
-      unsigned srt = env.signature->getFunction(f)->type()->result().term()->functor();
-      _f_layers[f].push(new TrivialFunLayer(srt,Random::getInteger(INT_MAX),MODEL_ZERO));
-#else
       _f_layers[f].push(new TrivialFunLayer(MODEL_ZERO));
-#endif
     }
   }
   // predicate 0 is equality, which evaluateLiteral answers without consulting the model
   for(unsigned p=1; p<env.signature->predicates();p++){
     if (_p_layers[p].isEmpty()) {
-#if FMB_CHECK_MODEL_AGAINST_INPUT
-      _p_layers[p].push(new TrivialPredLayer(Random::getInteger(INT_MAX),MODEL_ZERO));
-#else
       _p_layers[p].push(new TrivialPredLayer(MODEL_ZERO));
-#endif
     }
   }
 
@@ -409,9 +399,9 @@ static bool predPrintable(unsigned p)
 /**
  * A sort with no domain in this model (size 0, see the comment on _sizes) still needs one
  * in print as soon as a printed symbol mentions it -- an unused symbol can, and every one
- * is printed, if only with its trivial value. Print it as the singleton the evaluation, and
- * hence the self-check, has used for it all along (domainSize), so that what we print is
- * the model that was checked. A sort that no printed symbol mentions stays unprinted.
+ * is printed, if only with its trivial value. Print it as the singleton the evaluation has
+ * used for it all along (domainSize), so that what we print is the model that was
+ * evaluated. A sort that no printed symbol mentions stays unprinted.
  */
 static void mentionSortsOf(DArray<bool>& sortPrinted, OperatorType* ot, bool withResult)
 {
@@ -933,8 +923,8 @@ void FiniteModelMultiSorted::printCases(std::ostream& out, unsigned p, unsigned 
  * formula; a conditional flip as a definition over the version directly below it
  * (condFlipAsDefinition), or, one needing a fixed point, as a formula with one case per
  * tuple the flip prescribes a value for, over that version for every other tuple (printCases);
- * a global flip as the negation of the version directly below it; and a table (or a trivial
- * value under the self-check, or a function into $o) as a table of the version's values.
+ * a global flip as the negation of the version directly below it; and a table (or a function
+ * into $o) as a table of the version's values.
  *
  * The final version of a symbol keeps the symbol's name. An earlier one is named by how many
  * layers lie above it: 'f_$1' is f before its last update, 'f_$2' before the one before, and
@@ -996,10 +986,9 @@ std::string FiniteModelMultiSorted::toStringLayered()
         return Rendering::DEFINITION;
       }
     }
-    // A trivial value has a formula rendering only while it is a constant; under the
-    // self-check it is pseudo-random junk instead. A symbol of arity 0 goes the same way
-    // regardless: it has a single value, and printing that *is* the formula
-    if (kind == LayerKind::TRIVIAL && !FMB_CHECK_MODEL_AGAINST_INPUT && arity > 0) {
+    // A trivial value is a constant, so it prints as a formula. A symbol of arity 0 goes the
+    // same way through the table: it has a single value, and printing that *is* the formula
+    if (kind == LayerKind::TRIVIAL && arity > 0) {
       return Rendering::TRIVIAL;
     }
     if (kind == LayerKind::COND_FLIP) {
@@ -1329,7 +1318,7 @@ bool FiniteModelMultiSorted::evaluateLiteral(const Literal* lit, const Map<unsig
   }
 
   // A $distinct marker (cf. Signature::getDistinctPredicate) only occurs in the parsed input,
-  // which the self-check reads: preprocessing replaces it by disequalities or a distinct
+  // which model_check reads: preprocessing replaces it by disequalities or a distinct
   // group, so the model has nothing to say about the marker predicate itself. It holds iff
   // the arguments denote pairwise different elements.
   if(env.signature->getPredicate(p)->distinctPred()){
@@ -1869,7 +1858,7 @@ bool FiniteModelMultiSorted::evaluable(TermList tl)
   if (t->isSpecial()) {
     // keep this in step with the special-term switch in evaluateTerm: anything admitted
     // here must be evaluable there, and anything evaluable there is worth admitting here,
-    // or the self-check and the model loader skip or reject the unit instead of checking it
+    // or model_check rejects the unit instead of checking it
     switch (t->specialFunctor()) {
       // a formula in term position -- that is where $true and $false at term level, and a
       // p(a) for a p declared with an $o result sort, end up

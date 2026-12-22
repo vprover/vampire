@@ -2,9 +2,9 @@
 %
 % The parser turns $distinct(a,b,c,d) into a marker literal over a "$distinct" predicate
 % (Signature::getDistinctPredicate), and preprocessing expands it into disequalities, which FMB
-% always does in full. The FMB self-check, however, reads the parsed input, marker and all,
-% and evaluated the marker as an ordinary predicate the model knew nothing about: a correct
-% model "FAILED" on $distinct(a,b,c,d). It is now evaluated as pairwise distinctness of its
+% always does in full. Checking a model against the input, however, reads the parsed input,
+% marker and all, and evaluated the marker as an ordinary predicate the model knew nothing
+% about: a correct model "FAILED" on $distinct(a,b,c,d). It is now evaluated as pairwise distinctness of its
 % arguments, also under a negation (not_all_distinct), and the marker is not printed as a
 % symbol of the model.
 

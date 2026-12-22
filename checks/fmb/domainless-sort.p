@@ -3,7 +3,7 @@
 % Only c and d occur in a clause, so FMB models t alone; s is mentioned by no clause and gets
 % size 0, "this model says nothing about s". But f, g, k and p are declared, and every
 % declared symbol is printed, if only with its trivial value, which means naming elements of s.
-% The evaluation (and the self-check with it) treats a domain-less sort as a singleton, so
+% The evaluation (and model_check with it) treats a domain-less sort as a singleton, so
 % the model has to print s as one, too; it used to print no domain for s and then
 % crash looking up a name for its element: f as an argument sort, g as a result sort, k as
 % a constant, p as a predicate argument. Each of the four crashed on its own.

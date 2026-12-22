@@ -42,41 +42,6 @@ char TablePredLayer::value(const DArray<unsigned>& args, FiniteModelMultiSorted&
 
 // --- trivial values, for a symbol nothing constrains ---
 
-#if FMB_CHECK_MODEL_AGAINST_INPUT
-
-// splitmix64's finalizer: cheap, stateless, and it scatters the low bits well enough that
-// taking the result modulo a small domain size is not obviously biased
-static uint64_t mix(uint64_t x)
-{
-  x += 0x9e3779b97f4a7c15ull;
-  x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
-  x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
-  return x ^ (x >> 31);
-}
-
-// a value determined by the arguments and the symbol's own salt, and by nothing else --
-// a trivial layer has to be a function of its arguments like any other interpretation
-static uint64_t tupleHash(const DArray<unsigned>& args, unsigned salt)
-{
-  uint64_t h = salt;
-  for(unsigned i=0;i<args.size();i++) {
-    h = mix(h ^ args[i]);
-  }
-  return mix(h);
-}
-
-unsigned TrivialFunLayer::value(const DArray<unsigned>& args, FiniteModelMultiSorted& m)
-{
-  return 1 + tupleHash(args,_salt) % m.domainSizeOf(_resultSort);
-}
-
-char TrivialPredLayer::value(const DArray<unsigned>& args, FiniteModelMultiSorted& m)
-{
-  return (tupleHash(args,_salt) & 1) ? INTP_TRUE : INTP_FALSE;
-}
-
-#else
-
 unsigned TrivialFunLayer::value(const DArray<unsigned>& args, FiniteModelMultiSorted& m)
 {
   return 1; // an unconstrained symbol may take any value; take the first domain element
@@ -86,8 +51,6 @@ char TrivialPredLayer::value(const DArray<unsigned>& args, FiniteModelMultiSorte
 {
   return INTP_FALSE;
 }
-
-#endif
 
 // --- recorded definitions, and the global flip ---
 
