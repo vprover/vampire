@@ -480,17 +480,17 @@ check_szs_status Satisfiable -sa fmb -updr off -bce on fmb/sortelim.p
 # it used to depend on how the unconstrained markers happened to be assigned.
 # NB: unlike above, check_szs_status cannot see this defect -- a model of the wrong
 # size still reports Satisfiable -- hence the exact output.
-check_exact_output fmb/monotonic-contour.out --input_syntax tptp --statistics none -sa fmb -sas cadical -fmbes contour fmb/monotonic-contour.p
-check_exact_output fmb/monotonic-contour.out --input_syntax tptp --statistics none -sa fmb -sas minisat -fmbes contour fmb/monotonic-contour.p
+check_exact_output fmb/monotonic-contour.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit -sas cadical -fmbes contour fmb/monotonic-contour.p
+check_exact_output fmb/monotonic-contour.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit -sas minisat -fmbes contour fmb/monotonic-contour.p
 
 # FMB: $o as an ordinary modelled sort (see the comment in fmb/bool.p). Exact output,
 # because the point is how the boolean domain and its two elements are printed -- and
 # because the printed model has to be re-readable, which the round-trip below checks
-check_exact_output fmb/bool.out --input_syntax tptp --statistics none -sa fmb fmb/bool.p
+check_exact_output fmb/bool.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit fmb/bool.p
 check_exact_output fmb/bool.check.out --input_syntax tptp --mode model_check fmb/bool.check.p
 # ... and a model that leaves out the domain of $o is read with the built-in one, while one
 # that gives a different domain for it is refused (see fmb/bool-builtin.p)
-check_exact_output fmb/bool-builtin.out --input_syntax tptp --statistics none -sa fmb -newcnf on fmb/bool-builtin.p
+check_exact_output fmb/bool-builtin.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit -newcnf on fmb/bool-builtin.p
 check_exact_output fmb/bool-builtin.check.out --input_syntax tptp --mode model_check fmb/bool-builtin.check.p
 check_rejected 'the domain of $o is $false and $true' --input_syntax tptp --mode model_check fmb/model-bool-domain.p
 # ... and FMB gives $o its two elements also when the clauses never meet it, so that
@@ -508,44 +508,44 @@ check_exact_output fmb/bool-unused.layered.check.out --input_syntax tptp --mode 
 # Exact output again, for the reason given above and because the defect showed as a crash
 # *after* the SZS status line -- which neither check_szs_status nor the stderr grep in
 # run_vampire can see
-check_exact_output fmb/bceflip.out --input_syntax tptp --statistics none -sa fmb -bce on fmb/bceflip.p
+check_exact_output fmb/bceflip.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit -bce on fmb/bceflip.p
 check_exact_output fmb/bceflip.check.out --input_syntax tptp --mode model_check fmb/bceflip.check.p
 
 # FMB: $ite in what the model is checked against (see the comments in the two problems).
 # model_check reads the un-preprocessed input, so it meets the $ite that FOOLElimination
 # has long since compiled away, and evaluates it against the model FMB printed
-check_exact_output fmb/ite.out --input_syntax tptp --statistics none -sa fmb fmb/ite.p
+check_exact_output fmb/ite.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit fmb/ite.p
 check_exact_output fmb/ite.check.out --input_syntax tptp --mode model_check fmb/ite.check.p
 
 # FMB: a sort with no domain in the model, mentioned by symbols that are printed anyway
 # (see fmb/domainless-sort.p). Exact output, because the defect was a crash while printing
 # the model, i.e. after the SZS status line; and the round-trip, because the singleton
 # printed for that sort is what makes the model readable at all
-check_exact_output fmb/domainless-sort.out --input_syntax tptp --statistics none -sa fmb fmb/domainless-sort.p
+check_exact_output fmb/domainless-sort.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit fmb/domainless-sort.p
 check_exact_output fmb/domainless-sort.check.out --input_syntax tptp --mode model_check fmb/domainless-sort.check.p
 
 # FMB: $o has exactly two elements, and fmb_start_size is only a suggestion against a
 # detected maximum (see fmb/bool-start-size.p). Exact output, because the defect was a
 # crash while printing a model with three booleans, after the SZS status line; and a start
 # size above every maximum must still find bool.p's model rather than give up
-check_exact_output fmb/bool-start-size.out --input_syntax tptp --statistics none -sa fmb -fmbss 3 fmb/bool-start-size.p
+check_exact_output fmb/bool-start-size.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit -fmbss 3 fmb/bool-start-size.p
 check_szs_status Satisfiable -sa fmb -fmbss 16 fmb/bool.p
 
 # FMB: a sort bound by a domain-closure axiom must not be raised by the EPR rule's constant
 # count (see fmb/closure-start-size.p). The defect was a wrong model, which the round trip
 # rejects
-check_exact_output fmb/closure-start-size.out --input_syntax tptp --statistics none -sa fmb -fmbss 4 fmb/closure-start-size.p
+check_exact_output fmb/closure-start-size.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit -fmbss 4 fmb/closure-start-size.p
 check_exact_output fmb/closure-start-size.check.out --input_syntax tptp --mode model_check fmb/closure-start-size.check.p
 
 # FMB: $distinct in the input, which model_check reads before preprocessing has expanded it
 # (see fmb/distinct.p); it used to stop on the marker as a missing symbol
-check_exact_output fmb/distinct.out --input_syntax tptp --statistics none -sa fmb fmb/distinct.p
+check_exact_output fmb/distinct.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit fmb/distinct.p
 check_exact_output fmb/distinct.check.out --input_syntax tptp --mode model_check fmb/distinct.check.p
 
 # FMB: a propositional problem under -fmbas predicate, whose one collapsed sort stands for
 # no vampire sort (see fmb/propositional-collapsed.p). Exact output, because the defect was an
 # assertion while printing the "% Sorts in the size vectors:" line
-check_exact_output fmb/propositional-collapsed.out --input_syntax tptp --statistics none -sa fmb -fmbas predicate fmb/propositional-collapsed.p
+check_exact_output fmb/propositional-collapsed.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit -fmbas predicate fmb/propositional-collapsed.p
 # ... and read back, although such a model has no finite_domain axiom at all
 check_exact_output fmb/propositional-collapsed.check.out --input_syntax tptp --mode model_check fmb/propositional-collapsed.check.p
 
@@ -580,7 +580,7 @@ check_exact_output fmb/no-clauses.explicit.out --input_syntax tptp --statistics 
 check_exact_output fmb/no-clauses.check.out --input_syntax tptp --mode model_check fmb/no-clauses.check.p
 # ... and on one without symbols at all, whose model is empty but still a model, printed
 # between the markers and read back (see fmb/no-symbols.p); no model block at all is refused
-check_exact_output fmb/no-symbols.out --input_syntax tptp --statistics none -sa fmb fmb/no-symbols.p
+check_exact_output fmb/no-symbols.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit fmb/no-symbols.p
 check_exact_output fmb/no-symbols.check.out --input_syntax tptp --mode model_check fmb/no-symbols.check.p
 check_rejected 'No model found!' --input_syntax tptp --mode model_check fmb/ite.p
 # model_check rejects what makes a symbolic definition unusable, when it loads the model
@@ -594,7 +594,7 @@ check_rejected 'mentions g, which the model neither tabulates nor defines' --inp
 # FMB with $let in the input (see fmb/let.p): printing the model used to assert on :=, the
 # parser's polymorphic $let binding predicate, after the SZS status line -- hence exact
 # output. model_check refuses such a unit by name rather than as "polymorphic"
-check_exact_output fmb/let.out --input_syntax tptp --statistics none -sa fmb fmb/let.p
+check_exact_output fmb/let.out --input_syntax tptp --statistics none -sa fmb -fmbmp explicit fmb/let.p
 check_rejected 'it contains a construct the model checker does not support (such as $let)' --input_syntax tptp --mode model_check fmb/let.check.p
 
 
