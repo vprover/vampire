@@ -208,10 +208,8 @@ class DefFunLayer : public FunLayer {
   Problem::FunDef* _fd;
   // Evaluating a body is not cheap -- bodies nest, and an eliminated predicate's body is a
   // disjunction with existential prefixes -- while the answer never changes: everything the
-  // body reads is born before this layer and so is already fixed. Remembering the answers is
-  // what materialization used to provide as a side effect of writing a table, except that
-  // this costs one entry per argument tuple actually asked about rather than per tuple that
-  // exists.
+  // body reads is born before this layer and so is already fixed. So for efficiency reasons,
+  // we cache our results here.
   Map<ArgsKey,unsigned, ArgsKeyHash> _memo;
 public:
   DefFunLayer(Problem::FunDef* fd, Timestamp born) : FunLayer(LayerKind::DEF,born), _fd(fd) {}
