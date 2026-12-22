@@ -50,8 +50,10 @@ private:
 };
 
 /**
- *
- *
+ * A finite multi-sorted model: a domain size per sort and, per symbol, a stack of layers
+ * (see ModelLayer.hpp) that together give its interpretation. FMB builds one from the SAT
+ * model and then replays what preprocessing eliminated on top of it; model_check builds
+ * one from a model read from a file. Either way it can evaluate formulas and print itself.
  */
 class FiniteModelMultiSorted {
   // the domain size of each vampire sort; 0 means this model has nothing to say about that

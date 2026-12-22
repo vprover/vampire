@@ -936,7 +936,8 @@ void FiniteModelMultiSorted::printCases(std::ostream& out, unsigned p, unsigned 
  * Which versions are needed, and the order to print them in, comes from a breadth-first
  * search: from the final versions of the input's own symbols (functions, then predicates,
  * each in signature order), on to the versions each printed definition reads, and the
- * version below each printed flip of either kind, in the order met. That is how an introduced symbol, or an earlier version, gets printed: only when a
+ * version below each printed flip of either kind, in the order met. That is how
+ * an introduced symbol, or an earlier version, gets printed: only when a
  * printed definition needs it. All of it is settled first, because every type declaration
  * comes before every definition; a definition may then mention a version whose own
  * definition comes later.
@@ -1228,9 +1229,8 @@ unsigned FiniteModelMultiSorted::boolValue(bool isTrue, Timestamp asOf)
 unsigned FiniteModelMultiSorted::evaluateTerm(TermList tl, const Map<unsigned,unsigned, FnvHash>& subst, Timestamp asOf)
 {
   if (tl.isVar()) {
-    // TODO: maybe error, if the variable is not in the map?
-
-    // cout << "looking up for " << tl.var() << " returning " << subst.get(tl.var()) << endl;
+    // always bound by now (get asserts it): the parser rejects free variables in formulas,
+    // evaluate() closes clauses, and a definition binds its head before its body is read
     return subst.get(tl.var());
   }
 
