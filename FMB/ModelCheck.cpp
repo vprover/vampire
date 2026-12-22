@@ -728,8 +728,7 @@ void ModelCheck::doCheck(UnitList* units)
       sortSizesArray[sort] = curModelSize;
     }
   }
-  // TODO can we pass a reference here instead of clone()ing?
-  FiniteModelMultiSorted model(sortSizesArray.clone(),std::move(usedFunctions),std::move(usedPredicates));
+  FiniteModelMultiSorted model(std::move(sortSizesArray),std::move(usedFunctions),std::move(usedPredicates));
 
   // a pure lookup, never enumerated, so hashing it by address is harmless here
   Map<const Term*,unsigned, FnvHash> domainConstantNumber;
