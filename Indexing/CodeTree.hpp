@@ -67,13 +67,14 @@ public:
     void dispose();
 
     static LitInfo getReversed(const LitInfo& li);
+    static LitInfo getOpposite(const LitInfo& li);
 
     /** Index of this LitInfo in the ClauseMatcher object */
     unsigned liIndex;
     /** Index of the literal in the query clause */
     unsigned litIndex;
     FlatTerm* ft;
-    bool polarity;
+    bool opposite;
   };
 
   struct MatchInfo : public FlexibleTail<MatchInfo, TermList>
@@ -117,7 +118,6 @@ public:
 
     struct GVArrComparator;
 
-    const Literal* lit;
     unsigned depth;
     ILStruct* previous;
 
@@ -145,6 +145,7 @@ public:
     /** all possible lits were tried to match */
     bool visited;
     bool finished;
+    bool noNonOppositeMatches;
   private:
     DArray<MatchInfo*> matches;
   };

@@ -56,6 +56,8 @@ public:
   inline const Entry& operator[](size_t i) const { ASS_L(i,_length); return _data[i]; }
 
   void swapCommutativePredicateArguments();
+  void changeLiteralPolarity()
+  { _data[0].fun = _data[0].fun^1; _data[0].term.setTerm(Literal::complementaryLiteral(static_cast<const Literal*>(_data[0].term.term()))); }
 
 private:
   template<bool mightBeLiteral>
@@ -70,7 +72,13 @@ private:
       // for variables set something that doesn't match any function
       fun = std::numeric_limits<uint32_t>::max();
     } else {
-      fun = t.term()->functor();
+      auto trm = t.term();
+      if constexpr (mightBeLiteral) {
+        fun = trm->isLiteral() ? static_cast<const Literal*>(trm)->header() : trm->functor();
+      } else {
+        ASS(!trm->isLiteral());
+        fun = trm->functor();
+      }
     }
     e[pos] = {
       .term = t,

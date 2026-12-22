@@ -58,7 +58,7 @@ using namespace Kernel;
 //////////////// general datastructures ////////////////////
 
 CodeTree::LitInfo::LitInfo(Clause* cl, unsigned litIndex)
-: litIndex(litIndex), polarity((*cl)[litIndex]->polarity())
+: litIndex(litIndex), opposite(false)
 {
   ft=FlatTerm::create(TermList((*cl)[litIndex]));
 }
@@ -70,17 +70,33 @@ void CodeTree::LitInfo::dispose()
 
 CodeTree::LitInfo CodeTree::LitInfo::getReversed(const LitInfo& li)
 {
+  ASS(!li.opposite);
   FlatTerm* ft=FlatTerm::lazyCopy(li.ft);
   ft->swapCommutativePredicateArguments();
 
   LitInfo res=li;
   res.ft=ft;
-  res.polarity = li.polarity;
 #if VDEBUG
   res.liIndex=-1; //the liIndex has to be updated by caller
 #endif
   return res;
 }
+
+CodeTree::LitInfo CodeTree::LitInfo::getOpposite(const LitInfo& li)
+{
+  ASS(!li.opposite);
+  FlatTerm* ft=FlatTerm::lazyCopy(li.ft);
+  ft->changeLiteralPolarity();
+
+  LitInfo res=li;
+  res.ft=ft;
+  res.opposite=true;
+#if VDEBUG
+  res.liIndex=-1; //the liIndex has to be updated by caller
+#endif
+  return res;
+}
+
 
 /**
  * Allocate a MatchInfo object having @b bindCnt binding positions.
@@ -114,7 +130,7 @@ void CodeTree::MatchInfo::init(ILStruct* ils, unsigned liIndex_, DArray<TermList
 
 
 CodeTree::ILStruct::ILStruct(const Literal* lit, unsigned varCnt, unsigned assignedVarCnt, Stack<unsigned>& gvnStack)
-: lit(lit), varCnt(varCnt), assignedVarCnt(assignedVarCnt), sortedGlobalVarNumbers(0), globalVarPermutation(0), timestamp(0)
+: varCnt(varCnt), assignedVarCnt(assignedVarCnt), sortedGlobalVarNumbers(0), globalVarPermutation(0), timestamp(0)
 {
   ASS_EQ(matches.size(), 0); //we don't want any uninitialized pointers in the array
 
@@ -208,10 +224,6 @@ bool CodeTree::ILStruct::equalsForOpMatching(const ILStruct& o) const
   //the literal is an equality between variables should be the same on both literals.
   ASS_EQ(varCnt,o.varCnt);
 
-  if (lit->polarity()!=o.lit->polarity()) {
-    return false;
-  }
-
   if(varCnt!=o.varCnt) {
     return false;
   }
@@ -231,6 +243,7 @@ void CodeTree::ILStruct::ensureFreshness(unsigned globalTimestamp)
     timestamp=globalTimestamp;
     visited=false;
     finished=false;
+    noNonOppositeMatches=false;
     matchCnt=0;
   }
 }
@@ -938,7 +951,12 @@ void CodeTree::Compiler<forLits>::handleTerm(const Term* trm)
   }
 #endif
 
-  code.push(CodeOp::getTermOp(CHECK_FUN, trm->functor()));
+  if (trm->isLiteral()) {
+    auto lit = static_cast<const Literal*>(trm);
+    code.push(CodeOp::getTermOp(CHECK_FUN, lit->header()));
+  } else {
+    code.push(CodeOp::getTermOp(CHECK_FUN, trm->functor()));
+  }
 
   handleSubterms(trm, globalCounterparts);
 
