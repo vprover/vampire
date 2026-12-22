@@ -4818,24 +4818,19 @@ bool TPTP::findInterpretedPredicate(std::string name, unsigned arity) {
 Formula* TPTP::makeJunction (Connective c,Formula* lhs,Formula* rhs)
 {
   if (lhs->connective() == c) {
-    FormulaList* largs = lhs->args();
-
+    auto ljun = static_cast<JunctionFormula*>(lhs);
     if (rhs->connective() == c) {
-      FormulaList::concat(largs,rhs->args());
+      ljun->appendArgs(static_cast<JunctionFormula*>(rhs));
       delete static_cast<JunctionFormula*>(rhs);
-      return lhs;
+    } else {
+      ljun->pushBackArg(rhs);
     }
-    // only lhs has c as the main connective
-    FormulaList::concat(largs,new FormulaList(rhs));
     return lhs;
   }
-  // lhs' connective is not c
   if (rhs->connective() == c) {
-    static_cast<JunctionFormula*>(rhs)->setArgs(new FormulaList(lhs,
-								rhs->args()));
+    static_cast<JunctionFormula*>(rhs)->pushFrontArg(lhs);
     return rhs;
   }
-  // both connectives are not c
   return new JunctionFormula(c,
 			     new FormulaList(lhs,
 					     new FormulaList(rhs)));
