@@ -858,7 +858,7 @@ Options::Options ()
       {.short_name = "fmbuss",
        .description = "Allow the SAT solver to internally simplify the instance.",
        .tag = OptionTag::FMB})
-  , _fmbModelPrinting("fmb_model_printing",this,FMBModelPrinting::EXPLICIT,{"explicit","layered"},
+  , _fmbModelPrinting("fmb_model_printing",this,FMBModelPrinting::LAYERED,{"explicit","layered"},
       {.short_name = "fmbmp",
        .description = "How a found model is printed. With <explicit>, every symbol of the input is spelled out as a"
        " table, which may be large, but needs nothing else to be read back. With <layered>, each step of the"
