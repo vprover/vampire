@@ -18,9 +18,10 @@
  *
  * So a symbol's interpretation is not a single object that gets overwritten; it is a stack of
  * layers, one per replay step that had something to say about that symbol. Reading the model
- * means walking the stack from the top and taking the first layer that has a value for the
- * arguments at hand -- a layer with nothing to say (an explicit table with a hole, a
- * conditional flip that does not cover these arguments) simply falls through to the one below.
+ * means asking the top layer. Almost every layer has a value everywhere; the exception is a
+ * conditional flip that needs a fixed point, which only lists the tuples it sets, and for
+ * any other arguments falls through to the layer below. At the bottom, a table from the SAT
+ * model or a trivial value makes model_0 total.
  */
 
 #ifndef __FMB_ModelLayer__

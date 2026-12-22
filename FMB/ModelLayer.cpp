@@ -30,14 +30,14 @@ unsigned TableFunLayer::value(const DArray<unsigned>& args, FiniteModelMultiSort
 {
   size_t idx = m.tableIndexOf(_sig,args);
   ASS_L(idx,_tbl.size());
-  return _tbl[idx]; // FUNV_UNDEF here means the model does not say, and falls through
+  return _tbl[idx]; // FUNV_UNDEF here means the model does not say, and falls through (currently possible only in a partial table read back by model_check)
 }
 
 char TablePredLayer::value(const DArray<unsigned>& args, FiniteModelMultiSorted& m)
 {
   size_t idx = m.tableIndexOf(_sig,args);
   ASS_L(idx,_tbl.size());
-  return _tbl[idx]; // INTP_UNDEF here means the model does not say, and falls through
+  return _tbl[idx]; // INTP_UNDEF here means the model does not say, and falls through (currently possible only in a partial table read back by model_check)
 }
 
 // --- trivial values, for a symbol nothing constrains ---
