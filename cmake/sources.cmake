@@ -43,6 +43,7 @@ set(UNIT_TESTS
     UnitTests/tArithCompare.cpp
     UnitTests/tBinaryHeap.cpp
     UnitTests/tBottomUpEvaluation.cpp
+    UnitTests/tCliqueFinder.cpp
     UnitTests/tCoproduct.cpp
     UnitTests/tMapRemoval.cpp
     UnitTests/tMultiSet.cpp
@@ -164,6 +165,7 @@ set(SOURCES
     Debug/TimeProfiling.hpp
     Debug/Tracer.cpp
     Debug/Tracer.hpp
+    FMB/ArgsEnumerator.hpp
     FMB/ClauseFlattening.cpp
     FMB/ClauseFlattening.hpp
     FMB/CliqueFinder.hpp
@@ -174,7 +176,10 @@ set(SOURCES
     FMB/FiniteModelMultiSorted.hpp
     FMB/FunctionRelationshipInference.cpp
     FMB/FunctionRelationshipInference.hpp
+    FMB/ModelCheck.cpp
     FMB/ModelCheck.hpp
+    FMB/ModelLayer.cpp
+    FMB/ModelLayer.hpp
     FMB/Monotonicity.cpp
     FMB/Monotonicity.hpp
     FMB/SortInference.cpp

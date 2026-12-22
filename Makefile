@@ -413,6 +413,8 @@ VFMB_OBJ = FMB/ClauseFlattening.o\
 	   FMB/Monotonicity.o\
 	   FMB/FunctionRelationshipInference.o\
 	   FMB/FiniteModelMultiSorted.o\
+	   FMB/ModelLayer.o\
+	   FMB/ModelCheck.o\
            FMB/FiniteModelBuilder.o
 
 # testing procedures
