@@ -56,10 +56,6 @@ using DomainConstantSet = Set<const Term*,SharedTermHash>;
 /**
  * Mark every function and predicate the model definitions among @b units mention.
  *
- * Deliberately not a Property scan: symbol usage is no longer recorded on the signature,
- * and the question here is narrower anyway -- which symbols this *model* speaks about,
- * not which ones the whole file mentions.
- *
  * Model formulas are read as parsed, so they may contain unshared terms and FOOL special
  * terms; hence no visited set (which would want Term::getId()) and an explicit descent
  * into a formula sitting in term position.
