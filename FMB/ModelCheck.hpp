@@ -61,7 +61,7 @@ public:
  *
  * Called before anything else looks at the problem -- in particular before the refusal of
  * polymorphic input, which a $let would otherwise trip over with a misleading message, as
- * the parser writes its bindings with the polymorphic := (Signature::getDefPred).
+ * the parser writes the $let bindings with the polymorphic symbol ":=" (Signature::getDefPred).
  */
 static void refuseUnsupported(UnitList* units)
 {
