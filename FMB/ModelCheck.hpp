@@ -82,7 +82,7 @@ static void doCheck(UnitList* units)
   Map<unsigned,unsigned, FnvHash> sortSizes;
   Map<unsigned,std::unique_ptr<DomainConstantSet>, FnvHash> domainConstantsPerSort;
 
-  // first just search for finite_domain axiom (TODO: do this for every sort!)
+  // first just search for finite_domain axiom (doing this for every sort)
   {
     UnitList::Iterator uit(units);
     while(uit.hasNext()){
@@ -130,10 +130,11 @@ static void doCheck(UnitList* units)
   }
 
   // $o is interpreted: its domain is {$false,$true} in every model, so a model does not have
-  // to spell it out. FMB's own leaves it out when the solving never met $o -- under
-  // -newcnf on, ![X:$o]: (X | ~X) is expanded over the two values and nothing of $o is left
-  // (checks/fmb/bool-builtin.p). So when the formulas need it and the model is silent, it is
-  // built in here; a model that does give a domain for $o has to give exactly this one.
+  // to spell it out. FMB's own models now always do when $o matters, but a model from
+  // another prover, or from an older Vampire, may not -- e.g. the empty model older FMB
+  // printed for ![X:$o]: (X | ~X) under -newcnf on (checks/fmb/bool-builtin.check.p). So
+  // when the formulas need it and the model is silent, it is built in here; a model that
+  // does give a domain for $o has to give exactly this one.
   {
     TermList boolSort = AtomicSort::boolSort();
     unsigned boolCon = boolSort.term()->functor();
