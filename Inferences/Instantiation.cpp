@@ -171,9 +171,12 @@ public:
        candidates.insert(item.first,array);
        current.insert(item.first,0);
     }
-    variables = candidates.domain();
-    finished = !variables.hasNext();
-    if(!finished) currently = variables.next();
+    // keep the keys, not an iterator into `candidates`: this object is moved into the
+    // result iterator, which would leave such an iterator pointing at the old map
+    variables.loadFromIterator(candidates.domain());
+    nextVar = 0;
+    finished = nextVar == variables.size();
+    if(!finished) currently = variables[nextVar++];
   }
 
   bool hasNext(){ return !finished; }
@@ -195,7 +198,7 @@ public:
     // now update points and set finished if we are
     if(!candidates.find(currently) || candidates.get(currently)->size()==0 || 
        candidates.get(currently)->size() == current.get(currently)+1){
-      if(variables.hasNext()) currently = variables.next();
+      if(nextVar < variables.size()) currently = variables[nextVar++];
       else finished=true;
     }
     else{
@@ -208,7 +211,8 @@ public:
 private:
   Map<unsigned,DArray<const Term*>*, FnvHash> candidates;
   Map<unsigned,unsigned, FnvHash> current;
-  VirtualIterator<unsigned> variables;
+  Stack<unsigned> variables;
+  unsigned nextVar;
   unsigned currently;
   bool finished;
 };
