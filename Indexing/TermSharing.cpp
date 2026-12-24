@@ -120,7 +120,8 @@ void TermSharing::computeAndSetSharedTermData(Term* t)
       }
     }
     t->markShared();
-    t->setId(_terms.size());
+    // IDs start at one. The set counts the new entry after the callback returns.
+    t->setId(_terms.size() + 1);
     t->setNumVarOccs(vars);
     t->setWeight(weight);
     if (env.colorUsed) {
@@ -174,7 +175,7 @@ void TermSharing::computeAndSetSharedSortData(AtomicSort* sort)
     }
   }
   sort->markShared();
-  sort->setId(_sorts.size());
+  sort->setId(_sorts.size() + 1);
   sort->setNumVarOccs(vars);
   sort->setWeight(weight);
 
@@ -237,7 +238,7 @@ void TermSharing::computeAndSetSharedLiteralData(Literal* t)
       }
     }
     t->markShared();
-    t->setId(_literals.size());
+    t->setId(_literals.size() + 1);
     t->setNumVarOccs(vars);
     t->setWeight(weight);
     if (env.colorUsed) {
@@ -277,7 +278,7 @@ void TermSharing::computeAndSetSharedVarEqData(Literal* t, TermList sort)
   t->setTwoVarEqSort(sort);
 
     t->markShared();
-    t->setId(_literals.size());
+    t->setId(_literals.size() + 1);
     // 3 since we have two variables and the equality symbol itself.
     // Additionally, we need sort.weight() in the polymorphic case since
     // the sort may contain variables and Vampire assumes the invariant

@@ -107,14 +107,14 @@ public:
   const RecursionTemplate* getRecursionTemplate(const Term* t) const {
     auto fn = t->functor();
     auto st = t->isLiteral() ? SymbolType::PRED : SymbolType::FUNC;
-    return _templates.findPtr(std::make_pair(fn, st));
+    return _templates.getPtr(std::make_pair(fn, st));
   }
 
   const InductionTemplate* matchesTerm(const Term* t, Stack<const Term*>& inductionTerms) const;
 
 private:
   ScopedPtr<CodeTreeTIS<TermLiteralClause>> _is;
-  DHMap<std::pair<unsigned, SymbolType>, RecursionTemplate, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash>> _templates;
+  Map<std::pair<unsigned, SymbolType>, RecursionTemplate, PairHash<FnvHash,FnvHash>> _templates;
 };
 
 /**

@@ -23,7 +23,7 @@ class SortHelper {
 public:
   static TermList getResultSort(const Term* t);
   static TermList getResultSortMono(const Term* t);
-  static TermList getResultSort(TermList t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts);
+  static TermList getResultSort(TermList t, Map<unsigned,TermList, FnvHash>& varSorts);
   static TermList getArgSort(Term const* t, unsigned argIndex);
   static TermList getTermArgSort(Term const* t, unsigned argIndex);
 
@@ -36,9 +36,9 @@ public:
   // DEPRECATED: this function eventually calls tryGetVariableSort above
   static TermList getVariableSort(TermList var, const Term* t);
 
-  static void collectVariableSorts(const Unit* u, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound = false);
-  static void collectVariableSorts(const Term* t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map);
-  static void collectVariableSorts(Formula* f, DHMap<unsigned,TermList, FnvHash, IdentityHash>& map, bool ignoreBound = false);
+  static void collectVariableSorts(const Unit* u, Map<unsigned,TermList, FnvHash>& map, bool ignoreBound = false);
+  static void collectVariableSorts(const Term* t, Map<unsigned,TermList, FnvHash>& map);
+  static void collectVariableSorts(Formula* f, Map<unsigned,TermList, FnvHash>& map, bool ignoreBound = false);
 
   static bool areImmediateSortsValidPoly(const Term* t);
   static bool areImmediateSortsValidMono(const Term* t);
@@ -73,7 +73,7 @@ public:
 
   static bool areSortsValid(Clause* cl);
   static bool areSortsValid(const Term* t);
-  static bool areSortsValid(const Term* t, DHMap<unsigned,TermList, FnvHash, IdentityHash>& varSorts);
+  static bool areSortsValid(const Term* t, Map<unsigned,TermList, FnvHash>& varSorts);
 private:
   static bool tryGetVariableSortTerm(TermList var, const Term* t, TermList& result, bool recurseToSubformulas);
 };

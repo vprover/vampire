@@ -188,11 +188,6 @@ protected:
     { return TupleHash<FnvHash, StackHash<PairHash<FnvHash,FnvHash>>>::hash(p.asTuple()); }
   };
 
-  struct PolynomialHash2 {
-    static unsigned hash(Polynomial const& p)
-    { return TupleHash<IdentityHash, LengthHash>::hash(p.asTuple()); }
-  };
-
   friend std::ostream& operator<<(std::ostream& out, const Node::Tag& t);
   friend std::ostream& operator<<(std::ostream& out, const Node& node);
   friend std::ostream& operator<<(std::ostream& out, const Polynomial& poly);

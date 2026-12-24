@@ -412,7 +412,7 @@ Formula* Formula::createDefinition(const Term* lhs, TermList rhs, VList* uVars)
   auto lit = Literal::create(env.signature->getDefPred(), /*polarity*/true, { sort, TermList(lhs), rhs });
   Formula* res = new AtomicFormula(lit);
   if (uVars) {
-    DHMap<unsigned,TermList, FnvHash, IdentityHash> varSortMap;
+    Map<unsigned,TermList, FnvHash> varSortMap;
     SortHelper::collectVariableSorts(res, varSortMap);
     VSList::FIFO vsfifo;
     VList::Iterator vit(uVars);
@@ -428,13 +428,13 @@ Formula* Formula::createDefinition(const Term* lhs, TermList rhs, VList* uVars)
 Formula* Formula::quantify(Formula* f)
 {
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> tMap;
+  Map<unsigned,TermList, FnvHash> tMap;
   SortHelper::collectVariableSorts(f,tMap,/*ignoreBound=*/true);
 
   //we have to quantify the formula
   VSList::FIFO quantifiedVarsWithSorts;
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash>::Iterator tmit(tMap);
+  Map<unsigned,TermList, FnvHash>::Iterator tmit(tMap);
   while(tmit.hasNext()) {
     unsigned v;
     TermList s;

@@ -544,7 +544,7 @@ Clause* ClauseCodeTree::ClauseMatcher::next(int& resolvedQueryLit)
   if(lms.isEmpty()) {
     return 0;
   }
-  static DHSet<Clause*, UnitHash, UnitNumberHash> seenCandidates;
+  static Set<Clause*, UnitHash> seenCandidates;
   seenCandidates.reset();
 
   for(;;) {

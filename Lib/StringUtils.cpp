@@ -13,7 +13,7 @@
  */
 
 #include "DArray.hpp"
-#include "DHMap.hpp"
+#include "Map.hpp"
 #include "Stack.hpp"
 
 #include "StringUtils.hpp"
@@ -128,7 +128,7 @@ bool StringUtils::readEquality(const char* str, char eqChar, std::string& lhs, s
 /**
  * If str doesn't contain equalities, false is returned and the content of pairs is undefined.
  */
-bool StringUtils::readEqualities(const char* str, char delimiter, char eqChar, DHMap<std::string,std::string, FnvHash, LengthHash>& pairs)
+bool StringUtils::readEqualities(const char* str, char delimiter, char eqChar, Map<std::string,std::string, FnvHash>& pairs)
 {
   static Stack<std::string> parts;
   parts.reset();

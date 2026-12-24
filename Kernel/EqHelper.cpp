@@ -187,9 +187,9 @@ template<bool higherOrder>
 VirtualIterator<const Term*> EqHelper::getSubtermIterator(const Literal* lit, const Ordering& ord)
 {
   if constexpr (higherOrder) {
-    return getRewritableSubtermIterator<FirstOrderSubtermIterator</*insideLambdasToo=*/false>, FnvHash, PtrIdentityHash>(lit, ord);
+    return getRewritableSubtermIterator<FirstOrderSubtermIterator</*insideLambdasToo=*/false>, FnvHash>(lit, ord);
   } else {
-    return getRewritableSubtermIterator<NonVariableNonTypeIterator, FnvHash, PtrIdentityHash>(lit, ord);
+    return getRewritableSubtermIterator<NonVariableNonTypeIterator, FnvHash>(lit, ord);
   }
 }
 
@@ -198,14 +198,14 @@ template VirtualIterator<const Term*> EqHelper::getSubtermIterator<true>(const L
 
 TermIterator EqHelper::getBooleanSubtermIterator(const Literal* lit, const Ordering& ord)
 {
-  return getRewritableSubtermIterator<BooleanSubtermIterator, TermListHash, TermListHash2>(lit, ord);
+  return getRewritableSubtermIterator<BooleanSubtermIterator, TermListHash>(lit, ord);
 }
 
 /**
  * Return iterator on subterms of a literal, that can be rewritten by
  * superposition.
  */
-template<class SubtermIterator, class Hash1, class Hash2>
+template<class SubtermIterator, class Hash>
 VirtualIterator<typename SubtermIterator::ElementType> EqHelper::getRewritableSubtermIterator(const Literal* lit, const Ordering& ord)
 {
   if (lit->isEquality()) {
@@ -213,7 +213,7 @@ VirtualIterator<typename SubtermIterator::ElementType> EqHelper::getRewritableSu
     switch(ord.getEqualityArgumentOrder(lit)) {
     case Ordering::INCOMPARABLE: {
       SubtermIterator si(lit);
-      return getUniquePersistentIteratorFromPtr<Hash1, Hash2>(&si);
+      return getUniquePersistentIteratorFromPtr<Hash>(&si);
     }
     case Ordering::EQUAL:
     case Ordering::GREATER:
@@ -230,11 +230,11 @@ VirtualIterator<typename SubtermIterator::ElementType> EqHelper::getRewritableSu
     if (!sel.isTerm()) {
       return VirtualIterator<typename SubtermIterator::ElementType>::getEmpty();
     }
-    return getUniquePersistentIterator<Hash1, Hash2>(vi(new SubtermIterator(sel.term(), true)));
+    return getUniquePersistentIterator<Hash>(vi(new SubtermIterator(sel.term(), true)));
   }
 
   SubtermIterator si(lit);
-  return getUniquePersistentIteratorFromPtr<Hash1, Hash2>(&si);
+  return getUniquePersistentIteratorFromPtr<Hash>(&si);
 
 }
 

@@ -16,11 +16,10 @@
 #include <climits>
 
 #include "Lib/Deque.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/List.hpp"
 #include "Lib/Metaiterators.hpp"
-#include "Lib/Set.hpp"
 #include "Debug/TimeProfiling.hpp"
 #include "Lib/VirtualIterator.hpp"
 
@@ -58,7 +57,7 @@ SineSymbolExtractor::SymId SineSymbolExtractor::getSymIdBound()
          max(env.signature->functions()*3, env.signature->typeCons()*3));
 }
 
-void SineSymbolExtractor::addSymIds(const Term* term, DHSet<SymId, FnvHash, IdentityHash>& ids)
+void SineSymbolExtractor::addSymIds(const Term* term, Set<SymId, FnvHash>& ids)
 {
   if (!term->shared()) {
     if (term->isSpecial()) {
@@ -113,7 +112,7 @@ void SineSymbolExtractor::addSymIds(const Term* term, DHSet<SymId, FnvHash, Iden
  * @since 04/05/2013 Manchester, argument polarity removed
  * @author Andrei Voronkov
  */
-void SineSymbolExtractor::addSymIds(const Literal* lit,DHSet<SymId, FnvHash, IdentityHash>& ids)
+void SineSymbolExtractor::addSymIds(const Literal* lit,Set<SymId, FnvHash>& ids)
 {
   SymId predId=lit->functor()*3;
   ids.insert(predId);
@@ -165,7 +164,7 @@ bool SineSymbolExtractor::validSymId(SymId s)
  * @since 04/05/2013 Manchester, argument polarity removed, made non-recursive
  * @author Andrei Voronkov
  */
-void SineSymbolExtractor::extractFormulaSymbols(Formula* f,DHSet<SymId, FnvHash, IdentityHash>& itms)
+void SineSymbolExtractor::extractFormulaSymbols(Formula* f,Set<SymId, FnvHash>& itms)
 {
   Stack<Formula*> fs;
   fs.push(f);
@@ -220,7 +219,7 @@ void SineSymbolExtractor::extractFormulaSymbols(Formula* f,DHSet<SymId, FnvHash,
  */
 SineSymbolExtractor::SymIdIterator SineSymbolExtractor::extractSymIds(Unit* u)
 {
-  static DHSet<SymId, FnvHash, IdentityHash> itms;
+  static Set<SymId, FnvHash> itms;
   itms.reset();
 
   if (u->isClause()) {
@@ -235,7 +234,7 @@ SineSymbolExtractor::SymIdIterator SineSymbolExtractor::extractSymIds(Unit* u)
     extractFormulaSymbols(fu->formula(),itms);
   }
   Stack<SymId> ids(itms.size());
-  DHSet<SymId, FnvHash, IdentityHash>::Iterator iter(itms);
+  Set<SymId, FnvHash>::Iterator iter(itms);
   ids.loadFromIterator(iter);
   std::sort(ids.begin(), ids.end()); // <- make order deterministic
   return pvi(arrayIter(std::move(ids)));

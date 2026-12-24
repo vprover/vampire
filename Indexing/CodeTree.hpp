@@ -21,7 +21,7 @@
 
 #include "Lib/Allocator.hpp"
 #include "Lib/DArray.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/FlexibleTail.hpp"
 #include "Lib/Stack.hpp"
 #include "Lib/Vector.hpp"
@@ -362,7 +362,7 @@ public:
   struct RemovingBase {
     Stack<CodeOp*>* firstsInBlocks;
     size_t initFIBDepth;
-    DHSet<unsigned, FnvHash, IdentityHash> range;
+    Set<unsigned, FnvHash> range;
   };
 
   struct NonRemovingBase {};
@@ -513,7 +513,7 @@ public:
 
   //////////// insertion //////////////
 
-  typedef DHMap<unsigned,unsigned, FnvHash, IdentityHash> VarMap;
+  typedef Map<unsigned,unsigned, FnvHash> VarMap;
 
   template<bool forLits>
   struct Compiler

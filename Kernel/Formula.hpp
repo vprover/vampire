@@ -49,7 +49,6 @@ public:
 
   const FormulaList* args() const;
   FormulaList* args();
-  FormulaList** argsPtr();
   const Formula* left() const;
   Formula* left();
   const Formula* right() const;
@@ -291,22 +290,26 @@ class JunctionFormula
   }
 
   /** set arguments to args */
-  void setArgs(FormulaList* args) { _args = args; }
+  void setArgs(FormulaList* args) { _args = FormulaList::FIFO(args); }
+  /** add an argument at the end, in constant time */
+  void pushBackArg(Formula* arg) { _args.pushBack(arg); }
+  /** add an argument at the front */
+  void pushFrontArg(Formula* arg) { _args.pushFront(arg); }
+  /** move the arguments of @b other to the end of ours, in constant time */
+  void appendArgs(JunctionFormula* other) { _args.append(other->_args); }
 
   /** Return the list of immediate subformulas */
-  const FormulaList* getArgs() const { return _args; }
+  const FormulaList* getArgs() const { return _args.list(); }
   /** Return the list of immediate subformulas */
-  FormulaList* getArgs() { return _args; }
-  /** Return a pointer to the list of immediate subformulas */
-  FormulaList** getArgsPtr() { return &_args; }
+  FormulaList* getArgs() { return _args.list(); }
 
   static Formula* generalJunction(Connective c, FormulaList* args);
 
   // use allocator to (de)allocate objects of this class
   USE_ALLOCATOR(JunctionFormula);
  protected:
-  /** list of immediate subformulas */
-  FormulaList* _args;
+  /** list of immediate subformulas; a FIFO, so that the parser can extend long junctions in constant time */
+  FormulaList::FIFO _args;
 }; // class JunctionFormula
 
 
@@ -410,14 +413,6 @@ FormulaList* Formula::args()
 {
   ASS(_connective == AND || _connective == OR);
   return static_cast<JunctionFormula*>(this)->getArgs();
-}
-
-/** Return a pointer to the list of immediate subformulas of a junction formula */
-inline
-FormulaList** Formula::argsPtr()
-{
-  ASS(_connective == AND || _connective == OR);
-  return static_cast<JunctionFormula*>(this)->getArgsPtr();
 }
 
 /** Return the literal of an atomic formula */

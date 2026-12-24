@@ -70,7 +70,8 @@ void CodeTree::LitInfo::dispose()
 
 CodeTree::LitInfo CodeTree::LitInfo::getReversed(const LitInfo& li)
 {
-  FlatTerm* ft=FlatTerm::copy(li.ft);
+  ASS(!li.opposite);
+  FlatTerm* ft=FlatTerm::lazyCopy(li.ft);
   ft->swapCommutativePredicateArguments();
 
   LitInfo res=li;
@@ -83,7 +84,13 @@ CodeTree::LitInfo CodeTree::LitInfo::getReversed(const LitInfo& li)
 
 CodeTree::LitInfo CodeTree::LitInfo::getOpposite(const LitInfo& li)
 {
-  FlatTerm* ft=FlatTerm::copy(li.ft);
+  ASS(!li.opposite);
+  FlatTerm* ft=FlatTerm::lazyCopy(li.ft);
+  if ((*li.ft)[0].expanded) {
+    // this can only happen if the arguments are flipped
+    ASS_EQ((*li.ft)[1].term, (*li.ft)[0].term.term()->termArg(1));
+    ft->swapCommutativePredicateArguments();
+  }
   ft->changeLiteralPolarity();
 
   LitInfo res=li;

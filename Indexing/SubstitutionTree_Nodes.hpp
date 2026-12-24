@@ -13,7 +13,7 @@
  */
 
 
-#include "Lib/DHMultiset.hpp"
+#include "Lib/MultiSet.hpp"
 #include "Lib/Exception.hpp"
 #include "Lib/List.hpp"
 #include "Lib/Metaiterators.hpp"

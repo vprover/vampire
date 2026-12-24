@@ -97,7 +97,7 @@ TEST_FUN(defaultEqualityWithCollisionsAndResizing)
 {
   Set<unsigned, HashOnlyWithCollisions> set;
   for (unsigned i = 0; i < 96; ++i) {
-    ASS_EQ(set.insert(i), i);
+    ASS_EQ(set.findOrInsert(i), i);
   }
   ASS_EQ(set.size(), 96);
   for (unsigned i = 0; i < 96; ++i) {
@@ -110,7 +110,7 @@ TEST_FUN(defaultEqualityWithCollisionsAndResizing)
   }
   ASS_EQ(set.size(), 0);
   for (unsigned i = 0; i < 96; ++i) {
-    ASS_EQ(set.insert(i), i);
+    ASS_EQ(set.findOrInsert(i), i);
   }
   ASS_EQ(set.size(), 96);
 }
@@ -120,10 +120,10 @@ TEST_FUN(customEqualityAndHeterogeneousLookup)
   using CustomSet = Set<SetKey, HashOnlyWithCollisions, SetModuloEqual>;
   CustomSet set;
   for (unsigned i = 0; i < 96; ++i) {
-    ASS_EQ(set.insert({i}).value, i);
+    ASS_EQ(set.findOrInsert({i}).value, i);
   }
   for (unsigned i = 0; i < 96; ++i) {
-    ASS_EQ(set.insert({i + 256}).value, i);
+    ASS_EQ(set.findOrInsert({i + 256}).value, i);
     ALWAYS(set.contains({i + 256}));
     SetKey found;
     ALWAYS(set.find(SetProbe{i + 512}, found));
@@ -135,7 +135,7 @@ TEST_FUN(customEqualityAndHeterogeneousLookup)
     NEVER(set.contains({i}));
   }
   for (unsigned i = 0; i < 96; i += 2) {
-    ASS_EQ(set.insert({i + 512}).value, i + 512);
+    ASS_EQ(set.findOrInsert({i + 512}).value, i + 512);
   }
   CustomSet moved(std::move(set));
   ASS_EQ(set.size(), 0);
@@ -165,10 +165,10 @@ TEST_FUN(structuralPointerEqualityAfterResizing)
   Set<int*, DerefPtrHash<FnvHash>, DerefPtrEqual> set;
   for (unsigned i = 0; i < values.size(); ++i) {
     values[i] = copies[i] = i;
-    ASS_EQ(set.insert(&values[i]), &values[i]);
+    ASS_EQ(set.findOrInsert(&values[i]), &values[i]);
   }
   for (unsigned i = 0; i < values.size(); ++i) {
-    ASS_EQ(set.insert(&copies[i]), &values[i]);
+    ASS_EQ(set.findOrInsert(&copies[i]), &values[i]);
     int* found = nullptr;
     ALWAYS(set.find(&copies[i], found));
     ASS_EQ(found, &values[i]);
@@ -199,4 +199,46 @@ TEST_FUN(sharingEqualityAfterResizing)
   ASS_EQ(env.sharing->tryGetOpposite(positive), negative);
   ASS_EQ(env.sharing->tryGetOpposite(negative), positive);
   ASS_EQ(env.sharing->tryGetOpposite(other), nullptr);
+}
+
+TEST_FUN(lazyInsertionAfterDeletion)
+{
+  Set<unsigned, HashOnlyWithCollisions> set;
+  unsigned calls = 0;
+  bool inserted;
+  auto intern = [&](unsigned key) {
+    return set.rawFindOrInsert([&]() { ++calls; return key; },
+        HashOnlyWithCollisions::hash(key), [=](unsigned stored) { return stored == key; }, inserted);
+  };
+  ASS_EQ(intern(1), 1u);
+  ASS(inserted);
+  ASS_EQ(intern(2), 2u);
+  ALWAYS(set.remove(1));
+  ASS_EQ(intern(2), 2u);
+  ASS(!inserted);
+  ASS_EQ(calls, 2u);
+  ASS_EQ(intern(3), 3u);
+  ASS(inserted);
+  ASS_EQ(calls, 3u);
+  ASS_EQ(set.size(), 2u);
+}
+
+TEST_FUN(lazyInsertionCountsOnlyCompletedEntries)
+{
+  Set<unsigned, HashOnlyWithCollisions> set;
+  auto insert = [&] {
+    return set.rawFindOrInsert([&] { return set.size() + 1; }, 0,
+        [](unsigned) { return false; });
+  };
+  ASS_EQ(insert(), 1u);
+  ASS_EQ(insert(), 2u);
+  ASS_EQ(set.size(), 2u);
+}
+
+TEST_FUN(defaultSetHash)
+{
+  Set<std::string> set;
+  ALWAYS(set.insert("x"));
+  NEVER(set.insert("x"));
+  ASS(set.contains("x"));
 }

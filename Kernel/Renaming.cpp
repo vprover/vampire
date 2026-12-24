@@ -58,7 +58,7 @@ TermList Renaming::apply(TermList trm)
 bool Renaming::identity() const
 {
 #if VDEBUG
-  VariableMap::Iterator mit(_data);
+  VariableMap::ConstIterator mit(_data);
   bool shouldBeIdentity = true;
   while(mit.hasNext()) {
     unsigned from, to;
@@ -111,7 +111,7 @@ void Renaming::normalizeVariables(TermList t)
 void Renaming::makeInverse(const Renaming& orig)
 {
   ASS_EQ(_nextVar,0);
-  VariableMap::Iterator mit(orig._data);
+  VariableMap::ConstIterator mit(orig._data);
   while(mit.hasNext()) {
     unsigned from, to;
     mit.next(from, to);

@@ -20,7 +20,7 @@
 #define __Substitution__
 
 #include "Lib/Allocator.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Term.hpp"
 
@@ -113,7 +113,7 @@ public:
   }
 
 private:
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> _map;
+  Map<unsigned,TermList, FnvHash> _map;
 }; // class Substitution
 } // namespace Kernel
 

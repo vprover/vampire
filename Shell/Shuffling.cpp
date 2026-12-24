@@ -201,7 +201,9 @@ void Shuffling::shuffleIter(Shufflable sh) {
         case OR:
         {
           // multi-ary; shuffling subformula list
-          shuffleList(*fla->argsPtr());
+          FormulaList* args = fla->args();
+          shuffleList(args);
+          static_cast<JunctionFormula*>(fla)->setArgs(args);
 
           // recurse to subformulas
           FormulaList::Iterator fs(fla->args());

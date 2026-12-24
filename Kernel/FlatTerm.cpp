@@ -15,7 +15,6 @@
 #include <cstring>
 
 #include "Lib/Allocator.hpp"
-#include "Lib/DArray.hpp"
 
 #include "SortHelper.hpp"
 #include "Term.hpp"
@@ -105,14 +104,6 @@ FlatTerm* FlatTerm::create(TermStack ts)
   return res;
 }
 
-FlatTerm* FlatTerm::copy(const FlatTerm* ft)
-{
-  size_t entries=ft->_length;
-  FlatTerm* res=new(entries) FlatTerm(entries);
-  memcpy(res->_data, ft->_data, entries*sizeof(Entry));
-  return res;
-}
-
 void FlatTerm::swapCommutativePredicateArguments()
 {
   // expand the top-level to get rid of unknown arguments
@@ -125,31 +116,12 @@ void FlatTerm::swapCommutativePredicateArguments()
   ASS(lit->isEquality())
   );
 
-  size_t firstStart = 1;
-  size_t firstLen = _data[firstStart].cnt;
-
-  size_t secStart = firstStart+firstLen;
-  size_t secLen = _data[secStart].cnt;
-
-  static DArray<Entry> buf;
-  if(firstLen>secLen) {
-    buf.ensure(firstLen);
-    memcpy(buf.array(), &_data[firstStart], firstLen*sizeof(Entry));
-    memcpy(&_data[firstStart], &_data[secStart], secLen*sizeof(Entry));
-    memcpy(&_data[firstStart+secLen], buf.array(), firstLen*sizeof(Entry));
-  }
-  else {
-    buf.ensure(secLen);
-    memcpy(buf.array(), &_data[secStart], secLen*sizeof(Entry));
-    memcpy(&_data[firstStart+secLen], &_data[firstStart], firstLen*sizeof(Entry));
-    memcpy(&_data[firstStart], buf.array(), secLen*sizeof(Entry));
-  }
-
-  DEBUG_CODE(
-    auto sort = SortHelper::getEqualityArgumentSort(lit);
-    secLen += getEntryCount</*mightBeLiteral=*/false>(sort);
-  )
-  ASS_EQ(secStart+secLen,_length);
+  auto lhsEntry = _data[1];
+  lhsEntry.expanded = false;
+  auto rhsEntry = _data[1+lhsEntry.cnt];
+  rhsEntry.expanded = false;
+  _data[1] = rhsEntry;
+  _data[1+rhsEntry.cnt] = lhsEntry;
 }
 
 void FlatTerm::expand(Entry& e)

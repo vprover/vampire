@@ -739,6 +739,15 @@ public:
   class FIFO {
   public:
     explicit FIFO() : _first(0), _last(0) {}
+    /** a FIFO holding the list @b l; finding its last cell takes linear time */
+    explicit FIFO(List* l) : _first(l), _last(l)
+    {
+      if (_last) {
+        while (_last->tail()) {
+          _last = _last->tail();
+        }
+      }
+    }
 
     bool empty() const {
       return !_first;
@@ -767,6 +776,21 @@ public:
     List* list() const
     {
       return _first;
+    }
+
+    /** move the elements of @b other to the end of this FIFO in constant time, leaving @b other empty */
+    void append(FIFO& other)
+    {
+      if (other.empty()) {
+        return;
+      }
+      if (_last) {
+        _last->setTail(other._first);
+      } else {
+        _first = other._first;
+      }
+      _last = other._last;
+      other._first = other._last = 0;
     }
 
     /**

@@ -401,7 +401,7 @@ namespace Shell
     void Interpolants::removeConjectureNodesFromRefutation(Unit* refutation)
     {
         Stack<Unit*> todo;
-        DHSet<unsigned, FnvHash, IdentityHash> seen;
+        Set<unsigned, FnvHash> seen;
 
         todo.push(refutation);
         while (todo.isNonEmpty()) {
@@ -437,7 +437,7 @@ namespace Shell
     Unit* Interpolants::formulifyRefutation(Unit* refutation)
     {
     Stack<Unit*> todo;
-    DHMap<unsigned,Unit*, FnvHash, IdentityHash> translate; // for caching results (we deal with a DAG in general), but also to distinguish the first call from the next
+    Map<unsigned,Unit*, FnvHash> translate; // for caching results (we deal with a DAG in general), but also to distinguish the first call from the next
 
     todo.push(refutation);
     while (todo.isNonEmpty()) {

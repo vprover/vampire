@@ -28,7 +28,7 @@
 #include "Kernel/Formula.hpp"
 #include "Kernel/TermTransformer.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 #include "Saturation/SaturationAlgorithm.hpp"
 
@@ -114,11 +114,11 @@ public:
   const bool _squashSkolems;
   unsigned& _nextVar; // fresh variable counter supported by caller
 
-  DHMap<const Term*, unsigned, SharedTermHash, PtrIdentityHash> _skolemToVarMap; // maps terms to their variable replacement
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> _varsReplacingSkolems;
+  Map<const Term*, unsigned, SharedTermHash> _skolemToVarMap; // maps terms to their variable replacement
+  Map<unsigned,TermList, FnvHash> _varsReplacingSkolems;
 
-  DHMap<unsigned,unsigned, FnvHash, IdentityHash> _renaming; // for renaming free variables
-  DHSet<unsigned, FnvHash, IdentityHash> _renamedFreeVars;
+  Map<unsigned,unsigned, FnvHash> _renaming; // for renaming free variables
+  Set<unsigned, FnvHash> _renamedFreeVars;
 };
 
 /**

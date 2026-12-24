@@ -27,7 +27,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/ProofExtra.hpp"
 #include "Lib/Stack.hpp"
 #include "Kernel/Unit.hpp"
@@ -80,7 +80,7 @@ private:
   void checkDefinitions(Def* t);
   void assignArgOccursData(Def* d);
 
-  typedef DHMap<int, Def*, IdentityHash, FnvHash> Fn2DefMap;
+  typedef Map<int, Def*, IdentityHash> Fn2DefMap;
   Fn2DefMap _defs;
 
   /** stack where definitions are put when they're marked as blocked */

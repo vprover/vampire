@@ -48,8 +48,8 @@ private:
   void tryMakeLiteralFalse(const Literal*, Stack<Substitution>& subs);
   const Term* tryGetDifferentValue(const Term* t);
 
-  DHMap<TermList,Lib::Set<const Term*, FnvHash>*, TermListHash, TermListHash2> sorted_candidates_check;
-  DHMap<TermList,Lib::Stack<const Term*>*, TermListHash, TermListHash2> sorted_candidates;
+  Map<TermList,Lib::Set<const Term*, FnvHash>*, TermListHash> sorted_candidates_check;
+  Map<TermList,Lib::Stack<const Term*>*, TermListHash> sorted_candidates;
 
 };
 

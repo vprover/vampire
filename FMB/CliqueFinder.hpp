@@ -15,13 +15,13 @@
 #ifndef __CliqueFinder__
 #define __CliqueFinder__
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 
 namespace FMB {
 
   class CliqueFinder {
   public:
-    static unsigned findMaxCliqueSize(DHMap<unsigned,DHSet<unsigned, FnvHash, IdentityHash>*, FnvHash, IdentityHash>* Ngraph)
+    static unsigned findMaxCliqueSize(Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>* Ngraph)
     {
       //std::cout << "findMaxCliqueSize with " << Ngraph->size() << std::endl;
 
@@ -29,15 +29,15 @@ namespace FMB {
       DArray<Stack<unsigned>> atleast;
       atleast.ensure(Ngraph->size()+1); // the +1 is to protect against a self-loop sneaking in
 
-      DHMap<unsigned,DHSet<unsigned, FnvHash, IdentityHash>*, FnvHash, IdentityHash>::Iterator miter(*Ngraph);
+      Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>::Iterator miter(*Ngraph);
       while(miter.hasNext()){
         unsigned c;
-        DHSet<unsigned, FnvHash, IdentityHash>* nbs;
+        Set<unsigned, FnvHash>* nbs;
         miter.next(c,nbs);
         unsigned size = nbs->size();
         //std::cout << ">> " << c << ": " << size << std::endl;
 
-        //DHSet<unsigned>::Iterator dit(*nbs);
+        //Set<unsigned>::Iterator dit(*nbs);
         //while(dit.hasNext()){ std::cout << dit.next() << std::endl; }
 
         for(;size>0;size--){
@@ -89,7 +89,7 @@ namespace FMB {
   private:
 
     // check if a clique is a clique
-    static bool checkClique(DHMap<unsigned,DHSet<unsigned, FnvHash, IdentityHash>*, FnvHash, IdentityHash>* Ngraph, Stack<unsigned>& clique)
+    static bool checkClique(Map<unsigned,Set<unsigned, FnvHash>*, FnvHash>* Ngraph, Stack<unsigned>& clique)
     {
       //std::cout << "CHECK "; for(unsigned j=0;j<clique.size();j++){ std::cout << clique[j] << " ";}; std::cout << std::endl;
 
@@ -97,7 +97,7 @@ namespace FMB {
         unsigned c1 = clique[i];
         auto ns = Ngraph->get(c1);
         //std::cout << c1 << " neighbours: "; 
-        //DHSet<unsigned>::Iterator pit(*ns);while(pit.hasNext()){std::cout << pit.next() << " ";};std::cout<<std::endl;
+        //Set<unsigned>::Iterator pit(*ns);while(pit.hasNext()){std::cout << pit.next() << " ";};std::cout<<std::endl;
         for(unsigned j=i+1;j<clique.size();j++){
           unsigned c2 = clique[j];
           //std::cout << "checking " << c2 << " is a neighbour of " << c1 << std::endl;

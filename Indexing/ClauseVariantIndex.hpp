@@ -18,7 +18,8 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
+#include "Lib/Set.hpp"
 #include "Indexing/LiteralSubstitutionTree.hpp"
 
 #include "Kernel/Term.hpp"
@@ -58,6 +59,9 @@ public:
 private:
   struct VariableIgnoringComparator;
 
+  /** a cheap hash that is the same for all variants of a clause */
+  static unsigned shape(const Literal* const * lits, unsigned length);
+
   /** occurrences of each variable, indexed by its number; hashed as unsigned char (overflows allowed) */
   struct VarCounts {
     Stack<unsigned> counts;
@@ -93,7 +97,10 @@ private:
 
   unsigned computeHash(const Literal* const * lits, unsigned length);
 
-  DHMap<unsigned, ClauseList*, FnvHash, IdentityHash> _entries;
+  Map<unsigned, ClauseList*, FnvHash> _entries;
+
+  /** shapes of the inserted clauses, see shape() */
+  Set<unsigned, FnvHash> _shapes;
 };
 
 };

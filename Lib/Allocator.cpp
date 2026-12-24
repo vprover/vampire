@@ -23,6 +23,9 @@
 
 #ifndef INDIVIDUAL_ALLOCATIONS
 Lib::SmallObjectAllocator Lib::GLOBAL_SMALL_OBJECT_ALLOCATOR;
+#if VDEBUG
+thread_local bool Lib::ON_TIMER_THREAD = false;
+#endif
 #endif
 
 #if __has_include(<sys/resource.h>)

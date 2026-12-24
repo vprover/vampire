@@ -266,8 +266,8 @@ struct NormalizedLinearComparatorByWeight : public LiteralComparator
       }
     }
 
-    static DHMap<unsigned, unsigned, FnvHash, IdentityHash> firstNums;
-    static DHMap<unsigned, unsigned, FnvHash, IdentityHash> secondNums;
+    static Map<unsigned, unsigned, FnvHash> firstNums;
+    static Map<unsigned, unsigned, FnvHash> secondNums;
     firstNums.reset();
     secondNums.reset();
 

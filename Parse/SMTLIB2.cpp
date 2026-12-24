@@ -535,7 +535,7 @@ TermList SMTLIB2::parseSort(LExpr* sExpr)
 
 TermStack SMTLIB2::normalizeFunctionSorts(TermStack& argSorts, TermList& resSort)
 {
-  DHSet<TermList, TermListHash, TermListHash2> varsSeen;
+  Set<TermList, TermListHash> varsSeen;
   for (auto sort : argSorts) {
     varsSeen.loadFromIterator(VariableIterator(sort));
   }
@@ -1389,7 +1389,7 @@ void SMTLIB2::parseLetPrepareLookup(LExpr* exp)
     }
 
     ASS(t.isTerm());
-    DHMap<unsigned,TermList, FnvHash, IdentityHash> vs;
+    Map<unsigned,TermList, FnvHash> vs;
     SortHelper::collectVariableSorts(t.term(),vs);
     TermStack args;
     TermStack varSorts;
@@ -1818,7 +1818,7 @@ bool SMTLIB2::parseAsScopeLookup(const std::string& id)
 bool SMTLIB2::parseAsSortDefinition(const std::string& id, LExpr* exp)
 {
   std::string pId = id;
-  auto def = _sortDefinitions.findPtr(pId);
+  auto def = _sortDefinitions.getPtr(pId);
   if (!def) {
     return false;
   }

@@ -20,7 +20,7 @@
 
 #include "Lib/Allocator.hpp"
 #include "Lib/ArrayMap.hpp"
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Hash.hpp"
 #include "Lib/Stack.hpp"
 #include "Lib/ScopedPtr.hpp"
@@ -284,7 +284,7 @@ private:
    * Definitions of ground components C and ~C are shared and placed at the slot of C.
    * (So the key here is never odd!)
    **/
-  DHMap<SplitLevel,Unit*, FnvHash, IdentityHash> _defs;
+  Map<SplitLevel,Unit*, FnvHash> _defs;
 
   /** true if there was a clause added to the SAT solver since last call to onAllProcessed */
   bool _clausesAdded;

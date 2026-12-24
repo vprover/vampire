@@ -61,9 +61,9 @@ static VSList* zipVarsSorts(VList* vars, SList* sorts) {
 
 #define DEBUG_SHOW_UNITS 0
 #define DEBUG_SOURCE 0
-DHMap<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash, IdentityHash> TPTP::_axiomNames;
-DHSet<unsigned, FnvHash, IdentityHash> TPTP::_modelDefinitionUnits;
-DHMap<unsigned, Map<unsigned,std::string, FnvHash>, FnvHash, IdentityHash> TPTP::_questionVariableNames;
+Map<unsigned, std::pair<std::string, std::filesystem::path>, FnvHash> TPTP::_axiomNames;
+Set<unsigned, FnvHash> TPTP::_modelDefinitionUnits;
+Map<unsigned, Map<unsigned,std::string, FnvHash>, FnvHash> TPTP::_questionVariableNames;
 
 //Numbers chosen to avoid clashing with connectives.
 //Unlikely to ever have 100 connectives, so this should be ok.
@@ -1730,7 +1730,7 @@ void TPTP::holTerm()
       break;
     }
     case T_VAR:{
-      unsigned var = _vars.insert(name, _vars.size());
+      unsigned var = _vars.findOrInsert(name, _vars.size());
       _termLists.push(TermList(var, false)); // dummy arity to indicate a variable
       break;
     }
@@ -2554,7 +2554,7 @@ void TPTP::endLetTypes()
   std::string name = _strings.pop();
   Type* t = _types.pop();
   // Implicit type variables may appear in $let declarations, see below.
-  DHSet<unsigned, FnvHash, IdentityHash> iTypeVars;
+  Set<unsigned, FnvHash> iTypeVars;
   OperatorType* type = constructOperatorType(t, nullptr, &iTypeVars);
 
   unsigned arity = type->arity();
@@ -2709,7 +2709,7 @@ void TPTP::symbolDefinition()
     resetToks();
     for (;;) {
       if (getTok(0).tag == T_VAR) {
-        unsigned var = _vars.insert(getTok(0).content, _vars.size());
+        unsigned var = _vars.findOrInsert(getTok(0).content, _vars.size());
         vars.push(var);
         resetToks();
       } else {
@@ -3081,7 +3081,7 @@ void TPTP::varList()
     if (tok.tag != T_VAR) {
       PARSE_ERROR_TOK("variable expected",tok);
     }
-    unsigned var = _vars.insert(tok.content, _vars.size());
+    unsigned var = _vars.findOrInsert(tok.content, _vars.size());
     if (_isQuestion) {
       _curQuestionVarNames.insert(var,tok.content);
     }
@@ -3244,7 +3244,7 @@ void TPTP::endTerm()
 
   if (arity == -1) {
     // it was a variable
-    unsigned var = _vars.insert(name, _vars.size());
+    unsigned var = _vars.findOrInsert(name, _vars.size());
     _termLists.push(TermList(var, false));
     return;
   }
@@ -3320,7 +3320,7 @@ void TPTP::formulaInfix()
 
   if (arity == -1) {
     // that was a variable
-    unsigned var = _vars.insert(name, _vars.size());
+    unsigned var = _vars.findOrInsert(name, _vars.size());
     _termLists.push(TermList(var, false));
     _states.push(END_TERM_AS_FORMULA);
     return;
@@ -3934,7 +3934,7 @@ void TPTP::endFof()
 #if DEBUG_SOURCE
   else{
     // create fake map
-    _unitSources = new DHMap<unsigned,SourceRecord*, FnvHash, IdentityHash>();
+    _unitSources = new Map<unsigned,SourceRecord*, FnvHash>();
     source = getSource();
   }
 #endif
@@ -4202,7 +4202,7 @@ void TPTP::endTff()
 } // endTff
 
 
-OperatorType* TPTP::constructOperatorType(Type* t, VList* vars, DHSet<unsigned, FnvHash, IdentityHash>* ivars)
+OperatorType* TPTP::constructOperatorType(Type* t, VList* vars, Set<unsigned, FnvHash>* ivars)
 {
   TermList resultSort;
   Stack<TermList> argumentSorts;
@@ -4709,7 +4709,7 @@ TermList TPTP::readSort()
   case T_VAR:
     {
       std::string vname = tok.content;
-      unsigned var = _vars.insert(vname, _vars.size());
+      unsigned var = _vars.findOrInsert(vname, _vars.size());
       return  TermList(var, false);
     }
 
@@ -4818,24 +4818,19 @@ bool TPTP::findInterpretedPredicate(std::string name, unsigned arity) {
 Formula* TPTP::makeJunction (Connective c,Formula* lhs,Formula* rhs)
 {
   if (lhs->connective() == c) {
-    FormulaList* largs = lhs->args();
-
+    auto ljun = static_cast<JunctionFormula*>(lhs);
     if (rhs->connective() == c) {
-      FormulaList::concat(largs,rhs->args());
+      ljun->appendArgs(static_cast<JunctionFormula*>(rhs));
       delete static_cast<JunctionFormula*>(rhs);
-      return lhs;
+    } else {
+      ljun->pushBackArg(rhs);
     }
-    // only lhs has c as the main connective
-    FormulaList::concat(largs,new FormulaList(rhs));
     return lhs;
   }
-  // lhs' connective is not c
   if (rhs->connective() == c) {
-    static_cast<JunctionFormula*>(rhs)->setArgs(new FormulaList(lhs,
-								rhs->args()));
+    static_cast<JunctionFormula*>(rhs)->pushFrontArg(lhs);
     return rhs;
   }
-  // both connectives are not c
   return new JunctionFormula(c,
 			     new FormulaList(lhs,
 					     new FormulaList(rhs)));

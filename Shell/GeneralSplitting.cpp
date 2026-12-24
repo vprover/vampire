@@ -14,7 +14,7 @@
 
 #include "GeneralSplitting.hpp"
 
-#include "Lib/DHMultiset.hpp"
+#include "Lib/MultiSet.hpp"
 #include "Lib/Environment.hpp"
 #include "Lib/Set.hpp"
 
@@ -116,8 +116,8 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
 
   Set<unsigned, FnvHash> vars;
   //only edges from lower to higher variable are included
-  DHMultiset<pair<unsigned, unsigned>, PairHash<FnvHash,FnvHash>, PairHash<IdentityHash,IdentityHash> > connections;
-  DHMultiset<unsigned, FnvHash, IdentityHash> degrees;
+  Lib::Set<pair<unsigned, unsigned>, PairHash<FnvHash,FnvHash>> connections;
+  Lib::MultiSet<unsigned, FnvHash> degrees;
 
 
   for(unsigned i=0;i<clen;i++) {
@@ -143,9 +143,9 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
   ASS_NEQ(v1,v2);
   bool inserted;
   if(v1>v2) {
-    inserted= connections.insert(make_pair(v2,v1))==1;
+    inserted = connections.insert(make_pair(v2,v1));
   } else {
-    inserted= connections.insert(make_pair(v1,v2))==1;
+    inserted = connections.insert(make_pair(v1,v2));
   }
   if(inserted) {
     degrees.insert(v1);
@@ -202,10 +202,10 @@ bool GeneralSplitting::apply(Clause*& cl, UnitList*& resultStack)
   static TermStack argSorts;
   argSorts.reset();
 
-  DHMap<unsigned,TermList, FnvHash, IdentityHash> varSorts;
+  Map<unsigned,TermList, FnvHash> varSorts;
   SortHelper::collectVariableSorts(cl, varSorts);
 
-  DHMultiset<unsigned, FnvHash, IdentityHash>::SetIterator nivit(degrees); //iterating just over non-isolated vars
+  Lib::MultiSet<unsigned, FnvHash>::SetIterator nivit(degrees); //iterating just over non-isolated vars
   while(nivit.hasNext()) {
     unsigned var=nivit.next();
     if(minDegVar==var) {

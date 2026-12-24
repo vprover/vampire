@@ -42,7 +42,7 @@ inline std::ostream& operator<<(std::ostream& os, MLMatchStats const& stats)
   return os;
 }
 
-typedef DHMap<unsigned,unsigned, IdentityHash, FnvHash> UUMap;
+typedef Map<unsigned,unsigned, IdentityHash> UUMap;
 
 /**
  * Binder that stores bindings into a specified array. To be used

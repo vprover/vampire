@@ -23,7 +23,7 @@
 #include "Forwards.hpp"
 #include "Lib/DArray.hpp"
 #include "Lib/Array.hpp"
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "Kernel/Term.hpp"
 #include "Kernel/Theory.hpp"
 #include "SMTLIBLogic.hpp"
@@ -158,7 +158,7 @@ public:
   std::string toString() const;
   std::string toSpider(const std::string& problemName) const;
 
-  DHMap<std::string,std::string, FnvHash, LengthHash> toDict() const;
+  Map<std::string,std::string, FnvHash> toDict() const;
 
   /** Total number of clauses in the problem. */
   int clauses() const { return _goalClauses + _axiomClauses; }
@@ -289,7 +289,7 @@ public:
   unsigned _maxTypeConArity;
 
   /** shared terms the clause walk has already been through; see Property::scan(Clause*) */
-  Lib::DHSet<const Kernel::Term*, Kernel::SharedTermHash, Lib::PtrIdentityHash> _scannedTerms;
+  Lib::Set<const Kernel::Term*, Kernel::SharedTermHash> _scannedTerms;
 
   /** Bitwise OR of all properties of this problem */
   uint64_t _props;

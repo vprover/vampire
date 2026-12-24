@@ -15,7 +15,7 @@
 #ifndef __BackwardSubsumptionAndResolution__
 #define __BackwardSubsumptionAndResolution__
 
-#include "Lib/DHSet.hpp"
+#include "Lib/Set.hpp"
 #include "InferenceEngine.hpp"
 #include "Indexing/LiteralIndex.hpp"
 #include "SATSubsumption/SATSubsumptionAndResolution.hpp"
@@ -46,7 +46,7 @@ private:
   /// @brief SAT-based subsumption and subsumption resolution engine
   SATSubsumption::SATSubsumptionAndResolution _satSubs;
   /// @brief Set of clauses that have already been checked for subsumption and/or subsumption resolution
-  Lib::DHSet<unsigned, FnvHash, IdentityHash> _checked;
+  Lib::Set<unsigned, FnvHash> _checked;
 
 };
 

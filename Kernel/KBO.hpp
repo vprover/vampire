@@ -202,7 +202,7 @@ private:
   {
     int _weightDiff;
     /** The variable counters */
-    DHMap<unsigned, int, IdentityHash, FnvHash> _varDiffs;
+    Map<unsigned, int, IdentityHash> _varDiffs;
     /** Number of variables, that occur more times in the first literal */
     int _posNum;
     /** Number of variables, that occur more times in the second literal */

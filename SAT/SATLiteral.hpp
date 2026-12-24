@@ -58,17 +58,11 @@ private:
   int _lit = 0;
 
   friend struct SATLiteralHash;
-  friend struct SATLiteralHash2;
 };
 
 // hash a SATLiteral by FNV-1a of the signed integer it wraps
 struct SATLiteralHash {
   static unsigned hash(SATLiteral l) { return FnvHash::hash(l._lit); }
-};
-
-// cheap secondary hash: that integer itself
-struct SATLiteralHash2 {
-  static unsigned hash(SATLiteral l) { return l._lit; }
 };
 
 inline std::ostream& operator<<(std::ostream &out, const SAT::SATLiteral &lit)

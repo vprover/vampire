@@ -15,10 +15,14 @@
 #include <atomic>
 #include <iostream>
 #include <mutex>
+#include <system_error>
 #include <thread>
 
+#include "Debug/RuntimeStatistics.hpp"
 #include "Debug/TimeProfiling.hpp"
+#include "Lib/Allocator.hpp"
 #include "Lib/Environment.hpp"
+#include "Lib/Exception.hpp"
 #include "Lib/PerfInstructions.hpp"
 #include "Shell/Statistics.hpp"
 #include "Shell/UIHelper.hpp"
@@ -143,6 +147,10 @@ static std::chrono::time_point<std::chrono::steady_clock> START_TIME;
 // then, we could simply sleep until the time limit
 [[noreturn]] void timer_thread(unsigned timeLimit, unsigned simulatedInstrLimit)
 {
+#if VDEBUG && !defined(INDIVIDUAL_ALLOCATIONS)
+  // this thread must not use the prover's allocator, see Lib/Allocator.hpp
+  Lib::ON_TIMER_THREAD = true;
+#endif
   while(true) {
     if(timeLimit && Timer::elapsedDeciseconds() >= timeLimit) {
       limitReached(TIME_LIMIT);
@@ -237,7 +245,20 @@ void reinitialise(bool tryInitInstructionLimiting, bool enforceInstructionLimit)
   setInstructionLimit(enforceInstructionLimit ? env.options->instructionLimit() : 0);
   simulatedInstrLimit = env.options->simulatedInstructionLimit();
 #endif
-  std::thread(timer_thread, env.options->timeLimitInDeciseconds(), simulatedInstrLimit).detach();
+#if RUNTIME_STATS
+  // Statistics::print reaches this singleton from limitReached(), i.e. on the timer
+  // thread, and its constructor allocates through Lib::alloc, which is not
+  // thread-safe. Build it here, on the main thread, so the timer thread only reads it.
+  Debug::RuntimeStatistics::instance();
+#endif
+  try {
+    std::thread(timer_thread, env.options->timeLimitInDeciseconds(), simulatedInstrLimit).detach();
+  } catch (const std::system_error& error) {
+    // Thread creation is a system operation that can fail under resource
+    // pressure or permissions (e.g. EAGAIN, ENOMEM, EPERM). Report it like
+    // other system failures instead of letting the exception abort the process.
+    SYSTEM_FAIL("Could not start timer thread", error.code().value());
+  }
 }
 
 void setInstructionLimit(unsigned limit) {

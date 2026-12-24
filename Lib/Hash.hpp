@@ -58,7 +58,6 @@ struct HashUtils
 // not a great idea in general: things usually distribute badly in some way
 // for example, pointers are usually aligned to e.g. multiples of 4
 // however, for e.g. variables (evenly distributed close to 0) it's very effective
-// also OK for secondary hashes in some cases
 struct IdentityHash
 {
   template<typename T>
@@ -153,10 +152,10 @@ struct FnvHash
   static unsigned hash(T* ptr, unsigned hash = FNV32_OFFSET_BASIS) {
     static_assert(
       !std::is_base_of<Kernel::Unit, T>::value,
-      "Units are hashed by their number: use UnitHash or UnitNumberHash");
+      "Units are hashed by their number: use UnitHash");
     static_assert(
       !std::is_same<const char, T>::value,
-      "careful - this will use pointer equality in DHMap, are you sure?"
+      "careful - this will use pointer equality in Map, are you sure?"
     );
     return hashWord(reinterpret_cast<std::uintptr_t>(ptr), hash);
   }
@@ -173,35 +172,6 @@ struct UnitHash
 {
   static unsigned hash(const Kernel::Unit* unit)
   { return FnvHash::hash(unit ? unit->number() : 0); }
-};
-
-// hash a Unit (or descendant, e.g. Clause) by its unique incrementing number directly:
-// cheap secondary hash
-struct UnitNumberHash
-{
-  static unsigned hash(const Kernel::Unit* unit)
-  { return unit ? unit->number() : 0; }
-};
-
-// hash a pointer by its address cast to unsigned: cheap secondary hash
-// not great as a primary hash, since pointers are usually aligned to e.g. multiples of 4
-struct PtrIdentityHash
-{
-  template<typename T>
-  static unsigned hash(T* ptr) {
-    static_assert(
-      !std::is_base_of<Kernel::Unit, T>::value,
-      "Units are hashed by their number: use UnitHash or UnitNumberHash");
-    return static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(ptr));
-  }
-};
-
-// hash strings and containers by their length: cheap secondary hash
-struct LengthHash
-{
-  template<typename T>
-  static unsigned hash(const T& val)
-  { return val.length(); }
 };
 
 // wrapper around std::hash

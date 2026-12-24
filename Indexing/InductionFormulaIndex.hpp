@@ -18,7 +18,7 @@
 
 #include "Forwards.hpp"
 
-#include "Lib/DHMap.hpp"
+#include "Lib/Map.hpp"
 #include "Lib/Stack.hpp"
 
 #include "Kernel/Clause.hpp"
@@ -71,7 +71,7 @@ public:
 
   bool findOrInsert(const Inferences::InductionContext& context, Entry*& e, const Literal* bound1 = nullptr, const Literal* bound2 = nullptr);
 private:
-  DHMap<Key,Entry, PairHash<StackHash<StackHash<FnvHash>>,PairHash<FnvHash,FnvHash>>, PairHash<LengthHash,PairHash<PtrIdentityHash,PtrIdentityHash>>> _map;
+  Map<Key,Entry, PairHash<StackHash<StackHash<FnvHash>>,PairHash<FnvHash,FnvHash>>> _map;
 };
 
 }
