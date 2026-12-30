@@ -61,6 +61,7 @@ void Formula::destroy ()
 
   case BOOL_TERM:
     delete static_cast<BoolTermFormula*>(this);
+    return;
 
   case TRUE:
   case FALSE:
