@@ -974,6 +974,61 @@ TEST_FUN(literal_indexing)
 
 }
 
+TEST_FUN(hol_occurs_through_binding)
+{
+  DECL_SORT(s)
+  DECL_VAR_SORTED(x, 0, s)
+  DECL_CONST(a, s)
+  DECL_CONST(f, arrow({s, s}, s))
+  AbstractingUnifier au{AbstractionOracle(Options::UnificationWithAbstraction::HOL)};
+
+  // After linking the two banks, binding X1 to f(a, X0) would create a cycle.
+  ASS(au.unifyOnce(x, 0, x, 1))
+  ASS(!au.unifyOnce(x, 1, ap(f, {a, x}), 0))
+  auto ground = ap(f, {a, a});
+  ASS(au.unifyOnce(x, 1, ground, 0))
+  ASS_EQ(au.subs().apply(TermList(x), 0), TermList(ground))
+}
+
+TEST_FUN(hol_retry_after_clash)
+{
+  DECL_SORT(s)
+  DECL_VAR_SORTED(x, 0, s)
+  DECL_CONST(a, s)
+  DECL_CONST(b, s)
+  DECL_CONST(f, arrow({s, s}, s))
+  AbstractingUnifier au{AbstractionOracle(Options::UnificationWithAbstraction::HOL)};
+
+  // The second attempt must process the pair (x, a) again.
+  auto lhs = ap(f, {a, x});
+  ASS(!au.unifyOnce(lhs, 0, ap(f, {b, a}), 0))
+  ASS(au.isEmpty())
+  ASS(au.unifyOnce(lhs, 0, ap(f, {a, a}), 0))
+  ASS_EQ(au.subs().apply(TermList(x), 0), TermList(a))
+}
+
+TEST_FUN(hol_bound_application_head)
+{
+  DECL_SORT(s)
+  DECL_VAR_SORTED(h, 0, arrow(s, s))
+  DECL_CONST(f, arrow(s, s))
+  DECL_CONST(a, s)
+  AbstractingUnifier au{AbstractionOracle(Options::UnificationWithAbstraction::HOL)};
+  auto ha = ap(h, a);
+
+  BacktrackData bd;
+  au.bdRecord(bd);
+  ASS(au.unifyOnce(h, 0, f, 0))
+  ASS(!au.unifyOnce(ha, 0, a, 0))
+  au.bdDone();
+  bd.backtrack();
+
+  // A lambda at the head leaves a constraint instead of a rigid clash.
+  ASS(au.unifyOnce(h, 0, lam(s, db(0, s)), 0))
+  ASS(au.unifyOnce(ha, 0, a, 0))
+  ASS_EQ(au.maxNumberOfConstraints(), 1u)
+}
+
 TEST_FUN(higher_order)
 {
 

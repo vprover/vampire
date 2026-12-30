@@ -29,6 +29,54 @@ TEST_FUN(test_match1) {
 
 }
 
+TEST_FUN(applyReusesOutputVariablesUntilBacktracking) {
+  DECL_DEFAULT_VARS
+  DECL_SORT(s)
+  DECL_FUNC(f, {s, s}, s)
+  RobSubstitution subs;
+  BacktrackData bd;
+  subs.bdRecord(bd);
+  ASS_EQ(subs.apply(TermList(f(z, z)), 0), TermList(f(x, x)))
+  ASS_EQ(subs.apply(TermList(z), 0), TermList(x))
+  ASS_EQ(subs.apply(TermList(z), 1), TermList(y))
+  ASS_EQ(subs.apply(TermList(f(z, z)), 0), TermList(f(x, x)))
+  subs.bdDone();
+  bd.backtrack();
+
+  // Visit the banks in reverse order. The old result for f(z, z) is now stale.
+  ASS_EQ(subs.apply(TermList(z), 1), TermList(x))
+  ASS_EQ(subs.apply(TermList(f(z, z)), 0), TermList(f(y, y)))
+}
+
+TEST_FUN(applyReflectsBindingsAndTheirRemoval) {
+  DECL_DEFAULT_VARS
+  DECL_SORT(s)
+  DECL_FUNC(f, {s}, s)
+  DECL_CONST(a, s)
+  RobSubstitution subs;
+  BacktrackData bd;
+  ASS_EQ(subs.apply(TermList(f(z)), 0), TermList(f(x)))
+  subs.bdRecord(bd);
+  ALWAYS(subs.unify(z, 0, f(a), 1))
+  ASS_EQ(subs.apply(TermList(z), 0), TermList(f(a)))
+  ASS_EQ(subs.apply(TermList(f(z)), 0), TermList(f(f(a))))
+  subs.bdDone();
+  bd.backtrack();
+  ASS_EQ(subs.apply(TermList(f(z)), 0), TermList(f(x)))
+}
+
+TEST_FUN(applyRevisitsNonSharedTerms) {
+  DECL_DEFAULT_VARS
+  DECL_SORT(s)
+  DECL_FUNC(f, {s}, s)
+  RobSubstitution subs;
+  auto* tmp = const_cast<Term*>(Term::cloneNonShared(TermList(f(z)).term()));
+  ASS_EQ(subs.apply(TermList(tmp), 0), TermList(f(x)))
+  *tmp->nthArgument(0) = TermList(y);
+  ASS_EQ(subs.apply(TermList(tmp), 0), TermList(f(y)))
+  tmp->destroyNonShared();
+}
+
 /*
  * Syntactic unification inside lambda bodies (what -uwa off relies on in higher-order logic).
  * Lambdas are decomposed like any other term, but an ordinary variable must never be bound to a

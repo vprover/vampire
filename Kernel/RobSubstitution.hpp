@@ -222,19 +222,20 @@ struct AutoDerefTermSpec
   { RobSubstitution const* subs; };
 };
 
-/* a Memo to be used with BottomUpEvaluation and AutoDerefTermSpec that only memorizes the result for non-variable subterms. */
+// Only shared terms have stable contents for the lifetime of the substitution.
 template<class Result>
-class OnlyMemorizeNonVar 
+class SharedTermMemo
 {
   Map<TermSpec, Result, TermSpecHash> _memo;
 public:
-  OnlyMemorizeNonVar(OnlyMemorizeNonVar &&) = default;
-  OnlyMemorizeNonVar& operator=(OnlyMemorizeNonVar &&) = default;
-  OnlyMemorizeNonVar() : _memo() {}
+  SharedTermMemo(SharedTermMemo &&) = default;
+  SharedTermMemo& operator=(SharedTermMemo &&) = default;
+  SharedTermMemo() : _memo() {}
 
   auto memoKey(AutoDerefTermSpec const& arg) -> Option<TermSpec>
   { 
-    if (arg.term.term.isTerm()) {
+    const auto t = arg.term.term;
+    if (t.isTerm() && t.term()->shared()) {
       return some(arg.term);
     } else {
       return {};
@@ -300,7 +301,7 @@ class RobSubstitution
   mutable unsigned _nextUnboundAvailable;
   mutable unsigned _nextGlueAvailable;
   Map<TermSpec, unsigned, TermSpecHash> _gluedTerms;
-  mutable OnlyMemorizeNonVar<TermList> _applyMemo;
+  mutable SharedTermMemo<TermList> _applyMemo;
 
 public:
   USE_ALLOCATOR(RobSubstitution);
