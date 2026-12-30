@@ -18,74 +18,162 @@
 #ifndef __Inferences_ProofExtra__
 #define __Inferences_ProofExtra__
 
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "Kernel/Substitution.hpp"
 #include "Kernel/Term.hpp"
 #include "Lib/ProofExtra.hpp"
 
 namespace Inferences {
 
-// inferences that use one literal from their main premise
-struct LiteralInferenceExtra : public InferenceExtra {
-  LiteralInferenceExtra(const Kernel::Literal *selected) : selectedLiteral(selected) {}
-
-  void output(std::ostream &out) const override;
-
-  // the literal from the main premise
-  const Kernel::Literal *selectedLiteral;
+/** Abstraction constraints in goal variables, in recorded order. */
+struct ConstraintInformation {
+  std::vector<const Kernel::Literal*> literals;
+  void output(std::ostream& out) const;
 };
 
-// inferences that use one literal from their side premise
-struct TwoLiteralInferenceExtra : public InferenceExtra {
+/** Proof clauses and substitutions, ordered by parent bank.
+ * Repeated parents have separate banks. Maps translate parent variables into
+ * the goal's namespace, freshening variables absent from the conclusion. */
+struct InferenceReplayInformation {
+  Kernel::Clause* conclusion;
+  std::vector<Kernel::Clause*> premises;
+  std::vector<Kernel::Substitution> substitutionForBanksSub;
+  std::optional<ConstraintInformation> constraints;
 
-  struct SynthesisExtra {
-    SynthesisExtra(const Kernel::Literal *conditionLiteral, const Kernel::Literal *thenLiteral, const Kernel::Literal* elseLiteral) : condition(conditionLiteral), thenLit(thenLiteral), elseLit(elseLiteral) {}
-    const Kernel::Literal *condition;
-    const Kernel::Literal *thenLit;
-    const Kernel::Literal *elseLit;
-  };
-
-  TwoLiteralInferenceExtra(const Kernel::Literal *selected, const Kernel::Literal *other,
-    const Kernel::Literal *condition = nullptr, const Kernel::Literal* thenLit = nullptr, const Kernel::Literal* elseLit = nullptr)
-    : selectedLiteral(selected), otherLiteral(other), synthesisExtra(condition, thenLit, elseLit) {}
-
-  void output(std::ostream &out) const override;
-
-  // selected literal
-  LiteralInferenceExtra selectedLiteral;
-  // the literal from the side premise
-  const Kernel::Literal *otherLiteral;
-  // synthesis information: condition and branch literals for if-then-else
-  SynthesisExtra synthesisExtra;
+  void output(std::ostream& out) const;
 };
 
-struct RewriteInferenceExtra : public InferenceExtra {
+/** Search extras acquire replay metadata when the recorded step is replayed. */
+struct ReplayableInferenceExtra : InferenceExtra {
+  std::unique_ptr<InferenceReplayInformation> replay;
+
+  const InferenceReplayInformation* replayInformation() const override {
+    return replay.get();
+  }
+
+protected:
+  void outputReplay(std::ostream& out) const;
+};
+
+/** Main uses bank 0; Other uses bank 1, or bank 0 for unary inferences. */
+enum class ReferenceTag { Main, Other };
+
+/** Parent literal with an optional zero-based index in its clause. */
+template<ReferenceTag Tag>
+struct LiteralReference {
+  explicit LiteralReference(const Kernel::Literal* reference,
+      std::optional<unsigned> position = std::nullopt)
+    : reference(reference), position(position) {}
+
+  const Kernel::Literal* literal() const { return reference; }
+  void output(std::ostream& out) const {
+    out << (Tag == ReferenceTag::Main ? "main" : "other")
+        << "=(" << reference->toString() << ')';
+    if (position) { out << '@' << *position; }
+  }
+
+  const Kernel::Literal* reference;
+  std::optional<unsigned> position;
+};
+
+/** Parent term with an optional index of its containing literal.
+ * Main is the rewrite target; Other is the equality LHS. */
+template<ReferenceTag Tag>
+struct TermListReference {
+  explicit TermListReference(Kernel::TermList reference,
+      std::optional<unsigned> position = std::nullopt)
+    : reference(reference), position(position) {}
+
+  Kernel::TermList term() const { return reference; }
+  void output(std::ostream& out) const {
+    out << (Tag == ReferenceTag::Main ? "main" : "other") << "=(" << reference << ')';
+    if (position) { out << '@' << *position; }
+  }
+
+  Kernel::TermList reference;
+  std::optional<unsigned> position;
+};
+
+/** Main/other denote retained/removed literals in factoring, rewritten/equality
+ * literals in superposition, and left/right resolved literals in resolution. */
+struct LiteralPairInformation {
+  LiteralPairInformation(const Kernel::Literal* main, const Kernel::Literal* other)
+    : main(main), other(other) {}
+
+  LiteralReference<ReferenceTag::Main> main;
+  LiteralReference<ReferenceTag::Other> other;
+  void output(std::ostream& out) const;
+};
+
+/** Rewrite operands retain their original parent variables. */
+struct RewriteInformation {
+  RewriteInformation(Kernel::TermList lhs, Kernel::TermList target)
+    : target(target),lhs(lhs) {}
+
+  TermListReference<ReferenceTag::Main> target;
+  TermListReference<ReferenceTag::Other> lhs;
+  void output(std::ostream& out) const;
+};
+
+/** Condition and answer literals for synthesis's if-then-else answer. */
+struct SynthesisInferenceExtra {
+  const Kernel::Literal* condition = nullptr;
+  const Kernel::Literal* thenLit = nullptr;
+  const Kernel::Literal* elseLit = nullptr;
+
+  void output(std::ostream& out) const;
+};
+
+struct LiteralInferenceExtra : ReplayableInferenceExtra {
+  explicit LiteralInferenceExtra(const Kernel::Literal* selected) : selectedLiteral(selected) {}
+
+  LiteralReference<ReferenceTag::Main> selectedLiteral;
+  void output(std::ostream& out) const override;
+};
+
+struct TwoLiteralInferenceExtra : ReplayableInferenceExtra {
+  TwoLiteralInferenceExtra(const Kernel::Literal* main, const Kernel::Literal* other,
+      std::unique_ptr<SynthesisInferenceExtra> synthesis = nullptr)
+    : literals(main, other), synthesisExtra(std::move(synthesis)) {}
+
+  const SynthesisInferenceExtra* synthesisInformation() const override {
+    return synthesisExtra.get();
+  }
+
+  LiteralPairInformation literals;
+  std::unique_ptr<SynthesisInferenceExtra> synthesisExtra;
+  void output(std::ostream& out) const override;
+};
+
+struct RewriteInferenceExtra : ReplayableInferenceExtra {
   RewriteInferenceExtra(Kernel::TermList lhs, Kernel::TermList target)
-    : lhs(lhs), rewritten(target) {}
+    : rewrite(lhs, target) {}
 
-  void output(std::ostream &out) const override;
-
-  // the LHS used to rewrite with
-  Kernel::TermList lhs;
-  // the rewritten term
-  Kernel::TermList rewritten;
+  RewriteInformation rewrite;
+  void output(std::ostream& out) const override;
 };
 
-struct TwoLiteralRewriteInferenceExtra : public InferenceExtra {
-  TwoLiteralRewriteInferenceExtra(
-    const Kernel::Literal *selected,
-    const Kernel::Literal *other,
-    Kernel::TermList lhs,
-    Kernel::TermList rewritten,
-    const Kernel::Literal *condition = nullptr,
-    const Kernel::Literal *thenLit = nullptr,
-    const Kernel::Literal *elseLit = nullptr)
-    : selected(selected, other, condition, thenLit, elseLit), rewrite(lhs, rewritten) {}
-  void output(std::ostream &out) const override;
+struct TwoLiteralRewriteInferenceExtra : ReplayableInferenceExtra {
+  TwoLiteralRewriteInferenceExtra(const Kernel::Literal* main, const Kernel::Literal* other,
+      Kernel::TermList lhs, Kernel::TermList target,
+      std::unique_ptr<SynthesisInferenceExtra> synthesis = nullptr)
+    : literals(main, other), rewrite(lhs, target),
+      synthesisExtra(std::move(synthesis)) {}
 
-  // selected literals
-  TwoLiteralInferenceExtra selected;
-  // rewrite information
-  RewriteInferenceExtra rewrite;
+  const SynthesisInferenceExtra* synthesisInformation() const override {
+    return synthesisExtra.get();
+  }
+
+  LiteralPairInformation literals;
+  RewriteInformation rewrite;
+  std::unique_ptr<SynthesisInferenceExtra> synthesisExtra;
+  void output(std::ostream& out) const override;
 };
+
 }
 
 #endif
