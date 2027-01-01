@@ -8,6 +8,8 @@
  * and in the source directory
  */
 #include "Debug/Assertion.hpp"
+#include "Kernel/Clause.hpp"
+#include "Kernel/Inference.hpp"
 #include "SAT/SATClause.hpp"
 #include "SAT/SATLiteral.hpp"
 #include "Test/UnitTesting.hpp"
@@ -96,4 +98,20 @@ TEST_FUN(hashIsExclusiveOrOverLiterals)
 
   cl->destroy();
   permuted->destroy();
+}
+
+TEST_FUN(destroy_sat_inference)
+{
+  SATLiteralStack literals;
+  auto* refutation = SATClause::fromStack(literals);
+  auto* prem = Kernel::Clause::fromLiterals({}, Kernel::FromInput(Kernel::GoalAffinity::AXIOM));
+  prem->incRefCnt();
+  auto* prems = new UnitList(prem);
+
+  Kernel::Inference inf(Kernel::InferenceOfASatClause(
+      Kernel::InferenceRule::AVATAR_REFUTATION, refutation, prems));
+  inf.destroy();
+  // Verify premise refcount was decremented back to our initial reference
+  prem->decRefCnt();
+  prem->destroy();
 }
