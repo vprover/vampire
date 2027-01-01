@@ -218,6 +218,10 @@ Signature::~Signature ()
   for (int i = _typeCons.length()-1;i >= 0;i--) {
     _typeCons[i]->destroyTypeConSymbol();
   }
+  auto tas = _termAlgebras.range();
+  while (tas.hasNext()) {
+    delete tas.next();
+  }
 } // Signature::~Signature
 
 /**
