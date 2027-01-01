@@ -106,7 +106,6 @@ void Problem::addUnits(UnitList* newUnits)
       static_cast<Clause*>(u)->incRefCnt();
     }
   }
-  _units = UnitList::concat(newUnits, _units);
   if(_propertyValid) {
     TIME_TRACE(TimeTrace::PROPERTY_EVALUATION);
     _property->add(newUnits);
@@ -115,6 +114,7 @@ void Problem::addUnits(UnitList* newUnits)
   else {
     invalidateEverything();
   }
+  _units = UnitList::concat(newUnits, _units);
 }
 
 /**
