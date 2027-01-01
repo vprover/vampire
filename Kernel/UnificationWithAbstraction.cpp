@@ -1372,7 +1372,6 @@ Option<Recycled<Stack<unsigned>>> AbstractingUnifier::unifiableSymbols(SymbolId 
   ASS(fid.kind == TermKind::TERM) // not implemented for literals
 
   auto anything = []() -> Option<Recycled<Stack<unsigned>>> { return {}; };
-  auto nothing  = []() -> Option<Recycled<Stack<unsigned>>> { return some(recycledStack<unsigned>()); };
   switch (_uwa._mode) {
     case Options::UnificationWithAbstraction::AUTO: {
       ASSERTION_VIOLATION_REP("UnificationWithAbstraction::AUTO should have been resolved to a concrete value by now")
@@ -1384,7 +1383,13 @@ Option<Recycled<Stack<unsigned>>> AbstractingUnifier::unifiableSymbols(SymbolId 
       return theory->isInterpretedFunction(f) ? anything() : some(recycledStack(f));
     }
     case Options::UnificationWithAbstraction::CONSTANT: {
-      return theory->isInterpretedConstant(f) ? anything() : nothing();
+      if (f < Term::SPECIAL_FUNCTOR_LOWER_BOUND) {
+        auto sym = env.signature->getFunction(f);
+        if (sym->interpreted() || sym->termAlgebraCons() || sym->numTermArguments() > 0) {
+          return anything();
+        }
+      }
+      return some(recycledStack(f));
     }
     case Options::UnificationWithAbstraction::ONE_INTERP:
     case Options::UnificationWithAbstraction::ALL:
