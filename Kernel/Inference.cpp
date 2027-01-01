@@ -123,6 +123,16 @@ Inference::Inference(const ComponentClauseInference& cci) {
   _ptr2 = cci.causalParent;
 }
 
+Inference Inference::fromRuleAndPremises(InferenceRule rule, UnitList* premises, GoalAffinity affinity) {
+  Inference res{FromInput(affinity)};
+  if (premises) {
+    res.initMany(rule, premises);
+  } else {
+    res.init0(affinity, rule);
+  }
+  return res;
+}
+
 /**
  * Return an iterator for an inference with zero premises.
  * @since 04/01/2008 Torrevieja

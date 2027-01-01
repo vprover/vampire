@@ -120,12 +120,11 @@ namespace Shell
                     {
                         UnitList::push(premise, premises);
                     }
-                    else
-                    {
-                        premise->decRefCnt();
-                    }
                 }
-                current->inference() = NonspecificInferenceMany(current->inference().rule(), premises);
+                InferenceRule rule = current->inference().rule();
+                Inference rebuilt = Inference::fromRuleAndPremises(rule, UnitList::reverse(premises));
+                current->inference().destroy();
+                current->inference() = rebuilt;
             }
         }
     }
@@ -484,7 +483,7 @@ namespace Shell
         prems = List<Unit*>::reverse(prems);  //we want items in the same order
 
         Formula* f = Formula::fromClause(cur->asClause());
-        FormulaUnit* fu = new FormulaUnit(f,NonspecificInferenceMany(rule,prems));
+        FormulaUnit* fu = new FormulaUnit(f, Inference::fromRuleAndPremises(rule, prems, inf.goalAffinity()));
 
         if (cur->inheritedColor() != COLOR_INVALID) {
             fu->setInheritedColor(cur->inheritedColor());
