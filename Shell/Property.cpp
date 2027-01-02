@@ -85,6 +85,7 @@ Property::Property()
     _allClausesGround(true),
     _allNonTheoryClausesGround(true),
     _allQuantifiersEssentiallyExistential(true),
+    _onlyExistsForallPrefix(true),
     _hasNumeralsInt(false),
     _hasNumeralsRat(false),
     _hasNumeralsReal(false),
@@ -124,8 +125,11 @@ void Property::add(UnitList* units)
     dropProp(PR_ESSENTIALLY_GROUND);
   }
 
-  if ((_maxFunArity == 0) && onlyExistsForallPrefix(units)) {
+  if (_onlyExistsForallPrefix && (_maxFunArity == 0) && onlyExistsForallPrefix(units)) {
     addProp(PR_ESSENTIALLY_BSR);
+  } else {
+    _onlyExistsForallPrefix = false;
+    dropProp(PR_ESSENTIALLY_BSR);
   }
 
   // information about sorts is read from the environment, not from the problem

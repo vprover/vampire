@@ -328,6 +328,7 @@ public:
   bool _allClausesGround;
   bool _allNonTheoryClausesGround;
   bool _allQuantifiersEssentiallyExistential;
+  bool _onlyExistsForallPrefix;
   bool _hasNumeralsInt;
   bool _hasNumeralsRat;
   bool _hasNumeralsReal;

@@ -104,6 +104,7 @@ set(UNIT_TESTS
     UnitTests/tMap.cpp
     UnitTests/tOption.cpp
     UnitTests/tPredicateElimination.cpp
+    UnitTests/tProblem.cpp
     UnitTests/tProofOutput.cpp
     UnitTests/tOptionConstraints.cpp
     UnitTests/tQKbo.cpp
