@@ -189,6 +189,26 @@ public:
 
 
 
+static bool isGroundUnderSubs(TermSpec const& t, RobSubstitution const& subs)
+{
+  if (t.definitelyGround()) {
+    return true;
+  }
+  Scratch<Stack<TermSpec>> todo;
+  todo->push(t);
+  while (todo->isNonEmpty()) {
+    auto next = todo->pop();
+    auto& dt = subs.derefBound(next);
+    if (dt.isVar()) {
+      return false;
+    }
+    if (!dt.definitelyGround()) {
+      todo->loadFromIterator(dt.allArgs());
+    }
+  }
+  return true;
+}
+
 bool AbstractionOracle::canAbstract(AbstractingUnifier* au, TermSpec const& t1, TermSpec const& t2) const
 {
   if(!(t1.isTerm() && t2.isTerm())) return false;
@@ -213,10 +233,13 @@ bool AbstractionOracle::canAbstract(AbstractingUnifier* au, TermSpec const& t1, 
             && (isInterpreted(t1.functor()) || t1.nTermArgs())
             && (isInterpreted(t2.functor()) || t2.nTermArgs());
     }
-    case Shell::Options::UnificationWithAbstraction::ALL:
-    case Shell::Options::UnificationWithAbstraction::GROUND: {
+    case Shell::Options::UnificationWithAbstraction::ALL: {
       if(!(t1.isTerm() && t2.isTerm())) return false;
       return true;
+    }
+    case Shell::Options::UnificationWithAbstraction::GROUND: {
+      if(!(t1.isTerm() && t2.isTerm())) return false;
+      return isGroundUnderSubs(t1, au->subs()) && isGroundUnderSubs(t2, au->subs());
     }
     case Shell::Options::UnificationWithAbstraction::OFF: {
       return false;

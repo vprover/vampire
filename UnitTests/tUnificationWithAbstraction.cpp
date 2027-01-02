@@ -2501,3 +2501,69 @@ TEST_FUN(bug06) {
     uwa.unifyOnce(a(x), 2, b + 3, 0);
   }
 }
+
+TEST_FUN(ground_rejects_non_ground_pair) {
+  NUMBER_SUGAR(Rat)
+  DECL_CONST(a, Rat)
+  DECL_FUNC(f, {Rat}, Rat)
+  DECL_FUNC(g, {Rat}, Rat)
+  DECL_VAR_SORTED(x, 0, Rat)
+  DECL_VAR_SORTED(y, 1, Rat)
+
+  auto mode = AbstractionOracle(Options::UnificationWithAbstraction::GROUND);
+
+  // Distinct top symbols with an open term on either side must not abstract.
+  for (bool reverse : {false, true}) {
+    auto uwa = AbstractingUnifier::empty(mode);
+    TypedTermList open = TypedTermList(f(x).sugaredExpr(), RatTraits::sort());
+    TypedTermList closed = TypedTermList(g(a).sugaredExpr(), RatTraits::sort());
+    bool ok = reverse
+      ? uwa.unifyOnce(closed, 0, open, 1)
+      : uwa.unifyOnce(open, 0, closed, 1);
+    ASS(!ok);
+    ASS(uwa.constr().isEmpty());
+  }
+
+  // Both terms open: also must not abstract.
+  {
+    auto uwa = AbstractingUnifier::empty(mode);
+    TypedTermList left = TypedTermList(f(x).sugaredExpr(), RatTraits::sort());
+    TypedTermList right = TypedTermList(g(y).sugaredExpr(), RatTraits::sort());
+    ASS(!uwa.unifyOnce(left, 0, right, 1));
+    ASS(uwa.constr().isEmpty());
+  }
+}
+
+TEST_FUN(ground_accepts_ground_and_bound_pairs) {
+  NUMBER_SUGAR(Rat)
+  DECL_CONST(a, Rat)
+  DECL_CONST(b, Rat)
+  DECL_FUNC(f, {Rat}, Rat)
+  DECL_FUNC(g, {Rat}, Rat)
+  DECL_VAR_SORTED(x, 0, Rat)
+
+  auto mode = AbstractionOracle(Options::UnificationWithAbstraction::GROUND);
+
+  // Syntactically ground pair succeeds with a ground constraint.
+  {
+    auto uwa = AbstractingUnifier::empty(mode);
+    TypedTermList left = TypedTermList(f(a).sugaredExpr(), RatTraits::sort());
+    TypedTermList right = TypedTermList(g(b).sugaredExpr(), RatTraits::sort());
+    ASS(uwa.unifyOnce(left, 0, right, 1));
+    auto lits = uwa.computeConstraintLiterals();
+    ASS_EQ(lits->size(), 1u);
+    ASS((*lits)[0]->ground());
+  }
+
+  // Variable bound to a ground term in the substitution makes f(X) ground under the unifier.
+  {
+    auto uwa = AbstractingUnifier::empty(mode);
+    ASS(uwa.unifyOnce(TermList::var(0), 0, a.sugaredExpr(), 0));
+    TypedTermList boundTerm = TypedTermList(f(x).sugaredExpr(), RatTraits::sort());
+    TypedTermList closed = TypedTermList(g(a).sugaredExpr(), RatTraits::sort());
+    ASS(uwa.unifyOnce(boundTerm, 0, closed, 1));
+    auto lits = uwa.computeConstraintLiterals();
+    ASS_EQ(lits->size(), 1u);
+    ASS((*lits)[0]->ground());
+  }
+}
