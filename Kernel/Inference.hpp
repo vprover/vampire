@@ -816,6 +816,9 @@ public:
   Inference(const InferenceOfASatClause& isc);
   Inference(const ComponentClauseInference& cci);
 
+  /** Reconstruct an inference with an arbitrary rule and explicit premises (e.g., when rewriting a proof DAG). */
+  static Inference fromRuleAndPremises(InferenceRule rule, UnitList* premises, GoalAffinity affinity = GoalAffinity::AXIOM);
+
   Inference(const Inference&) = default;
 
   /**

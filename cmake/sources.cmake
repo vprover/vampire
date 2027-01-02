@@ -95,6 +95,7 @@ set(UNIT_TESTS
     UnitTests/tInferences_TautologyDeletionISE.cpp
     UnitTests/tInferences_URResolution.cpp
     UnitTests/tIntegerConstantType.cpp
+    UnitTests/tInterpolants.cpp
     UnitTests/tInterpretedFunctions.cpp
     UnitTests/tIterator.cpp
     UnitTests/tKBO.cpp
