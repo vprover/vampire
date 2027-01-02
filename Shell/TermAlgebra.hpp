@@ -101,6 +101,7 @@ namespace Shell {
     TermAlgebra(TermList sort,
                 std::initializer_list<TermAlgebraConstructor*> constrs,
                 bool allowsCyclicTerms = false);
+    ~TermAlgebra();
 
     unsigned nTypeArgs() const { return _sort.term()->arity(); }
     unsigned nConstructors() const { return _n; }

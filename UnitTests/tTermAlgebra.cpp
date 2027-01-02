@@ -74,3 +74,19 @@ TEST_FUN(excludeNested) {
   TermStack exp1 = { b(), r(x1,b()), r(x1,r(x3,b())), r(x1,r(x3,r(x5,b()))) };
   ASS_EQ(a, exp1);
 }
+
+TEST_FUN(inductionTemplatesOwnedByAlgebra) {
+  DECL_SORT(ts)
+  DECL_SORT(nts)
+  DECL_CONST(b, ts)
+  DECL_FUNC(r, {nts, ts}, ts)
+  DECL_TERM_ALGEBRA(ts, {b, r})
+
+  auto ta = env.signature->getTermAlgebraOfSort(ts.sugaredExpr());
+  ASS(ta);
+  ASS(ta->getInductionTemplateOne());
+  ASS(ta->getInductionTemplateTwo());
+  ASS(ta->getInductionTemplateThree());
+  ASS(ta->constructor(0)->discriminator() < env.signature->predicates());
+  ASS(ta->constructor(1)->discriminator() < env.signature->predicates());
+}

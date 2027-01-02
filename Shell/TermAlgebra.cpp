@@ -169,6 +169,13 @@ TermAlgebra::TermAlgebra(TermList sort,
   }
 }
 
+TermAlgebra::~TermAlgebra()
+{
+  for (unsigned i = 0; i < _n; i++) {
+    delete _constrs[i];
+  }
+}
+
 bool TermAlgebra::emptyDomain()
 {
   if (_n == 0) {
