@@ -127,6 +127,7 @@ set(UNIT_TESTS
     UnitTests/tTimer.cpp
     UnitTests/tTuple.cpp
     UnitTests/tUnificationWithAbstraction.cpp
+    UnitTests/tUwaConstantIndex.cpp
     UnitTests/HOL/tHOL_Printing.cpp
     UnitTests/HOL/tHOL_BetaReduction.cpp
     UnitTests/HOL/tHOL_EtaReduction.cpp
