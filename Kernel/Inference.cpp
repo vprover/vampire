@@ -85,22 +85,24 @@ void Inference::destroy()
     case Kind::INFERENCE_012:
       if (_ptr1) static_cast<Unit*>(_ptr1)->decRefCnt();
       if (_ptr2) static_cast<Unit*>(_ptr2)->decRefCnt();
-      break;
+      return;
     case Kind::SAT:
       static_cast<SATClause *>(_ptr2)->destroy();
+      break;
     case Kind::SAT_NEEDS_MINIMIZATION:
       delete static_cast<NeedsMinimizationInfo*>(_ptr2);
-      // intentionally fall further
+      break;
     case Kind::INFERENCE_MANY:
-      UnitList* it=static_cast<UnitList*>(_ptr1);
-      while(it) {
-        it->head()->decRefCnt();
-        it=it->tail();
-      }
-
-      UnitList::destroy(static_cast<UnitList*>(_ptr1));
       break;
   }
+
+  UnitList* it=static_cast<UnitList*>(_ptr1);
+  while(it) {
+    it->head()->decRefCnt();
+    it=it->tail();
+  }
+
+  UnitList::destroy(static_cast<UnitList*>(_ptr1));
 }
 
 Inference::Inference(const NeedsMinimization& fsr) {
