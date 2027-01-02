@@ -17,6 +17,11 @@
 #define __RobSubstitution__
 
 
+#include <bit>
+#include <cstdint>
+#include <memory>
+#include <type_traits>
+
 #include "Forwards.hpp"
 #include "Lib/Backtrackable.hpp"
 #include "Lib/Recycled.hpp"
@@ -257,6 +262,7 @@ public:
                         : init(); 
   }
   void reset() { _memo.reset(); }
+  bool isEmpty() const { return _memo.isEmpty(); }
 };
 
 class UnificationConstraint
@@ -286,6 +292,237 @@ public:
 
 using namespace Lib;
 
+/**
+ * Direct-indexed variable map for dense ordinary (bank, var) pairs, with an
+ * overflow Map<VarSpec, T, VarSpecHash> for larger indices, higher banks,
+ * negative banks (e.g. GLUE_INDEX / UNBOUND_INDEX), and special variables.
+ *
+ * Dense ordinary variables in [0..FAST_BANKS) x [0..FAST_VARS) are stored in
+ * an inline array guarded by a 64-bit occupancy bitmask: O(1) single-probe
+ * hits and misses with no hashing, no linear probing, and O(1) reset().
+ */
+template<class T>
+class DirectVarMap
+{
+public:
+  static constexpr unsigned FAST_BANKS = 4;
+  static constexpr unsigned FAST_VARS = 16;
+  static constexpr unsigned FAST_SLOTS = FAST_BANKS * FAST_VARS;
+  static_assert(FAST_SLOTS <= 64);
+
+private:
+  union Slot {
+    unsigned char raw;
+    T val;
+    Slot() {}
+    ~Slot() requires std::is_trivially_destructible_v<T> = default;
+    ~Slot() {}
+  };
+
+  uint64_t _fastOcc = 0;
+  mutable bool _overflowUsed = false;
+  mutable Map<VarSpec, T, VarSpecHash> _overflow;
+  Slot _fastSlots[FAST_SLOTS];
+
+  void destroyFastSlots()
+  {
+    if constexpr (!std::is_trivially_destructible_v<T>) {
+      uint64_t m = _fastOcc;
+      while (m) {
+        unsigned i = static_cast<unsigned>(std::countr_zero(m));
+        m &= m - 1;
+        std::destroy_at(&_fastSlots[i].val);
+      }
+    }
+    _fastOcc = 0;
+  }
+
+  void moveFrom(DirectVarMap&& other) noexcept
+  {
+    _overflow = std::move(other._overflow);
+    _overflowUsed = other._overflowUsed;
+    other._overflowUsed = false;
+    uint64_t m = other._fastOcc;
+    while (m) {
+      unsigned i = static_cast<unsigned>(std::countr_zero(m));
+      m &= m - 1;
+      std::construct_at(&_fastSlots[i].val, std::move(other._fastSlots[i].val));
+      if constexpr (!std::is_trivially_destructible_v<T>) {
+        std::destroy_at(&other._fastSlots[i].val);
+      }
+      _fastOcc |= (uint64_t(1) << i);
+    }
+    other._fastOcc = 0;
+  }
+
+public:
+  DirectVarMap() = default;
+  ~DirectVarMap() { destroyFastSlots(); }
+
+  DirectVarMap(const DirectVarMap&) = delete;
+  DirectVarMap& operator=(const DirectVarMap&) = delete;
+
+  DirectVarMap(DirectVarMap&& other) noexcept { moveFrom(std::move(other)); }
+  DirectVarMap& operator=(DirectVarMap&& other) noexcept
+  {
+    if (this != &other) {
+      destroyFastSlots();
+      moveFrom(std::move(other));
+    }
+    return *this;
+  }
+
+  static inline bool fastSlot(VarSpec v, unsigned& slot)
+  {
+    unsigned bank = static_cast<unsigned>(v.index);
+    unsigned var = v.var();
+    if (__builtin_expect((bank < FAST_BANKS) & (var < FAST_VARS) & !v.special(), 1)) {
+      slot = (bank << 4) | var;
+      return true;
+    }
+    return false;
+  }
+
+  inline T* getFastPtr(unsigned slot) const
+  {
+    return (_fastOcc & (uint64_t(1) << slot)) ? const_cast<T*>(&_fastSlots[slot].val) : nullptr;
+  }
+
+  inline T* getPtr(VarSpec v) const
+  {
+    unsigned slot;
+    if (__builtin_expect(fastSlot(v, slot), 1)) {
+      return (_fastOcc & (uint64_t(1) << slot)) ? const_cast<T*>(&_fastSlots[slot].val) : nullptr;
+    }
+    return _overflow.getPtr(v);
+  }
+
+  Option<T&> find(VarSpec v)
+  {
+    T* p = getPtr(v);
+    return p ? Option<T&>(*p) : Option<T&>();
+  }
+
+  Option<const T&> find(VarSpec v) const
+  {
+    const T* p = getPtr(v);
+    return p ? Option<const T&>(*p) : Option<const T&>();
+  }
+
+  void insertFresh(VarSpec v, T val)
+  {
+    unsigned slot;
+    if (__builtin_expect(fastSlot(v, slot), 1)) {
+      ASS_EQ(_fastOcc & (uint64_t(1) << slot), 0u);
+      std::construct_at(&_fastSlots[slot].val, std::move(val));
+      _fastOcc |= (uint64_t(1) << slot);
+      return;
+    }
+    ALWAYS(_overflow.insert(v, std::move(val)));
+    _overflowUsed = true;
+  }
+
+  bool findOrInsert(VarSpec v, T& out, T initial)
+  {
+    unsigned slot;
+    if (__builtin_expect(fastSlot(v, slot), 1)) {
+      uint64_t bit = uint64_t(1) << slot;
+      if (_fastOcc & bit) {
+        out = _fastSlots[slot].val;
+        return false;
+      }
+      std::construct_at(&_fastSlots[slot].val, std::move(initial));
+      _fastOcc |= bit;
+      out = _fastSlots[slot].val;
+      return true;
+    }
+    bool inserted = _overflow.findOrInsert(v, out, std::move(initial));
+    if (inserted) {
+      _overflowUsed = true;
+    }
+    return inserted;
+  }
+
+  bool remove(VarSpec v)
+  {
+    unsigned slot;
+    if (__builtin_expect(fastSlot(v, slot), 1)) {
+      uint64_t bit = uint64_t(1) << slot;
+      if (!(_fastOcc & bit)) {
+        return false;
+      }
+      std::destroy_at(&_fastSlots[slot].val);
+      _fastOcc &= ~bit;
+      return true;
+    }
+    bool erased = _overflow.erase(v);
+    if (erased && _overflow.isEmpty()) {
+      _overflowUsed = false;
+    }
+    return erased;
+  }
+
+  void reset()
+  {
+    destroyFastSlots();
+    if (_overflowUsed) {
+      _overflow.reset();
+      _overflowUsed = false;
+    }
+  }
+
+  unsigned size() const { return static_cast<unsigned>(std::popcount(_fastOcc)) + _overflow.size(); }
+  bool isEmpty() const { return _fastOcc == 0 && _overflow.isEmpty(); }
+  bool keepRecycled() const { return _overflow.keepRecycled(); }
+
+  void loadFromMap(const DirectVarMap& other)
+  {
+    if (this == &other) {
+      return;
+    }
+    reset();
+    uint64_t m = other._fastOcc;
+    while (m) {
+      unsigned i = static_cast<unsigned>(std::countr_zero(m));
+      m &= m - 1;
+      std::construct_at(&_fastSlots[i].val, other._fastSlots[i].val);
+      _fastOcc |= (uint64_t(1) << i);
+    }
+    if (other._overflowUsed) {
+      _overflow.loadFromMap(other._overflow);
+      _overflowUsed = !_overflow.isEmpty();
+    }
+  }
+
+  friend std::ostream& operator<<(std::ostream& out, DirectVarMap const& self)
+  {
+    out << "{";
+    bool first = true;
+    uint64_t m = self._fastOcc;
+    while (m) {
+      unsigned i = static_cast<unsigned>(std::countr_zero(m));
+      m &= m - 1;
+      if (!first) {
+        out << ", ";
+      }
+      VarSpec vs(TermList::var(i & (FAST_VARS - 1)), static_cast<int>(i >> 4));
+      out << vs << " -> " << self._fastSlots[i].val;
+      first = false;
+    }
+    if (self._overflowUsed && !self._overflow.isEmpty()) {
+      auto it = self._overflow.iter();
+      while (it.hasNext()) {
+        if (!first) {
+          out << ", ";
+        }
+        out << it.next();
+        first = false;
+      }
+    }
+    return out << "}";
+  }
+};
+
 class AbstractingUnifier;
 class UnificationConstraint;
 
@@ -294,9 +531,9 @@ class RobSubstitution
 {
   friend class AbstractingUnifier;
   friend class UnificationConstraint;
- 
-  Map<VarSpec, TermSpec, VarSpecHash> _bindings;
-  mutable Map<VarSpec, unsigned, VarSpecHash> _outputVarBindings;
+
+  DirectVarMap<TermSpec> _bindings;
+  mutable DirectVarMap<unsigned> _outputVarBindings;
   mutable bool _startedBindingOutputVars;
   mutable unsigned _nextUnboundAvailable;
   mutable unsigned _nextGlueAvailable;
@@ -408,8 +645,12 @@ public:
     _startedBindingOutputVars = false;
     _nextUnboundAvailable=0;
     _nextGlueAvailable=0;
-    _gluedTerms.reset();
-    _applyMemo.reset();
+    if (!_gluedTerms.isEmpty()) {
+      _gluedTerms.reset();
+    }
+    if (!_applyMemo.isEmpty()) {
+      _applyMemo.reset();
+    }
   }
   bool keepRecycled() const { return _bindings.keepRecycled() || _outputVarBindings.keepRecycled(); }
   void copy(const RobSubstitution& other) {
@@ -419,7 +660,9 @@ public:
     _startedBindingOutputVars = other._startedBindingOutputVars;
     _nextUnboundAvailable = other._nextUnboundAvailable;
     _nextGlueAvailable = other._nextGlueAvailable;
-    _gluedTerms.loadFromMap(other._gluedTerms);
+    if (!other._gluedTerms.isEmpty()) {
+      _gluedTerms.loadFromMap(other._gluedTerms);
+    }
     // we are probably ok without _applyMemo
   }
 
@@ -446,7 +689,7 @@ public:
   size_t getApplicationResultWeight(TermList t, int index) const;
   size_t getApplicationResultWeight(const Literal* lit, int index) const;
 
-  bool isEmpty() const { return _bindings.size() == 0 && _outputVarBindings.size() == 0; }
+  bool isEmpty() const { return _bindings.isEmpty() && _outputVarBindings.isEmpty(); }
 
   friend std::ostream& operator<<(std::ostream& out, RobSubstitution const& self);
   std::ostream& output(std::ostream& out, bool deref) const;
@@ -467,15 +710,40 @@ public:
 
   RobSubstitution(RobSubstitution&& obj) = default;
   RobSubstitution& operator=(RobSubstitution&& obj) = default;
-  TermSpec const& derefBound(TermSpec const& v) const;
-  unsigned findOrIntroduceOutputVariable(VarSpec v) const;
+
+  inline TermSpec const& derefBound(TermSpec const& v) const
+  {
+    TermSpec const* t = &v;
+    for (;;) {
+      if (t->isTerm()) {
+        return *t;
+      }
+      TermSpec* binding = _bindings.getPtr(t->varSpec());
+      if (!binding) {
+        return *t;
+      }
+      t = binding;
+    }
+  }
+
+  inline unsigned findOrIntroduceOutputVariable(VarSpec v) const
+  {
+    unsigned slot;
+    if (_startedBindingOutputVars && DirectVarMap<unsigned>::fastSlot(v, slot)) {
+      if (unsigned* existing = _outputVarBindings.getFastPtr(slot)) {
+        return *existing;
+      }
+    }
+    return findOrIntroduceOutputVariableSlow(v);
+  }
 private:
+  unsigned findOrIntroduceOutputVariableSlow(VarSpec v) const;
   TermList apply(TermSpec);
   RobSubstitution(const RobSubstitution& obj) = delete;
   RobSubstitution& operator=(const RobSubstitution& obj) = delete;
 
-  template<class T, class Hash>
-  void bind(Map<VarSpec, T, Hash>& map, const VarSpec& v, T b);
+  template<class T>
+  void bind(DirectVarMap<T>& map, const VarSpec& v, T b);
   void bind(const VarSpec& v, TermSpec b);
   void bindVar(const VarSpec& var, const VarSpec& to);
   bool match(TermSpec base, TermSpec instance);
