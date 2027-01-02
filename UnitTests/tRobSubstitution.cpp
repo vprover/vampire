@@ -129,3 +129,66 @@ TEST_FUN(unify_under_lambda_no_escape_nested) {
   RobSubstitution subs;
   ASS(!subs.unify(lam(srt, ap(f, x)), 0, lam(srt, ap(f, db0)), 1))
 }
+
+TEST_FUN(direct_var_map_boundaries_and_backtracking) {
+  DECL_SORT(s)
+  DECL_CONST(a, s)
+  DECL_CONST(b, s)
+  DECL_CONST(c, s)
+  DECL_CONST(d, s)
+  DECL_FUNC(f, {s}, s)
+
+  RobSubstitution subs;
+  BacktrackData bd;
+  subs.bdRecord(bd);
+
+  // Fast-path boundaries: banks 0..3 and ordinary vars 0..15.
+  TermList v15(15, false);
+  ASS(subs.unify(v15, 0, TermList(f(a)), 1))
+  ASS(subs.unify(TermList::var(0), 3, TermList(f(b)), 1))
+  ASS_EQ(subs.apply(v15, 0), TermList(f(a)))
+  ASS_EQ(subs.apply(TermList::var(0), 3), TermList(f(b)))
+  ASS(!subs.isUnbound(VarSpec(v15, 0)))
+  ASS(!subs.isUnbound(VarSpec(TermList::var(0), 3)))
+
+  // Overflow ordinary vars (>= 16) and overflow banks (>= 4).
+  TermList v16(16, false);
+  TermList v40(40, false);
+  ASS(subs.unify(v16, 0, TermList(f(c)), 1))
+  ASS(subs.unify(TermList::var(0), 4, TermList(f(v40)), 5))
+  ASS_EQ(subs.apply(v16, 0), TermList(f(c)))
+  ASS_EQ(subs.apply(TermList::var(0), 4), TermList(f(TermList::var(0))))
+  ASS_EQ(subs.derefBound(TermSpec(TermList::var(0), 4)), TermSpec(TermList(f(v40)), 5))
+  ASS(!subs.isUnbound(VarSpec(v16, 0)))
+
+  // Cross fast -> overflow chain and special variables.
+  TermList spec0 = TermList::var(0, true);
+  ASS(subs.unify(spec0, 0, TermList(v16), 0))
+  ASS_EQ(subs.apply(spec0, 0), TermList(f(c)))
+
+  // Copy & move preserve both fast and overflow bindings.
+  RobSubstitution copied;
+  copied.copy(subs);
+  ASS_EQ(copied.apply(v15, 0), TermList(f(a)))
+  ASS_EQ(copied.apply(v16, 0), TermList(f(c)))
+  ASS_EQ(copied.apply(spec0, 0), TermList(f(c)))
+
+  RobSubstitution moved(std::move(copied));
+  ASS_EQ(moved.apply(TermList::var(0), 3), TermList(f(b)))
+  ASS_EQ(moved.apply(v16, 0), TermList(f(c)))
+
+  // Backtrack releases both fast and overflow bindings and output vars.
+  subs.bdDone();
+  bd.backtrack();
+  ASS(subs.isUnbound(VarSpec(v15, 0)))
+  ASS(subs.isUnbound(VarSpec(v16, 0)))
+  ASS(subs.isUnbound(VarSpec(TermList::var(0), 3)))
+  ASS(subs.isUnbound(VarSpec(TermList::var(0), 4)))
+  ASS(subs.isUnbound(VarSpec(spec0, 0)))
+
+  // Rebinding after reset/backtrack works cleanly.
+  ASS(subs.unify(v15, 0, TermList(d), 1))
+  ASS(subs.unify(v16, 0, TermList(d), 1))
+  ASS_EQ(subs.apply(v15, 0), TermList(d))
+  ASS_EQ(subs.apply(v16, 0), TermList(d))
+}

@@ -133,44 +133,26 @@ TermList::Top RobSubstitution::getSpecialVarTop(unsigned specialVar, unsigned in
     v = binding->varSpec();
   }
 }
-/**
- * If @b t is a non-variable, return @b t. Else, if @b t is a variable bound to
- * a non-variable term, return the term. Otherwise, return the root variable
- * to which @b t belongs.
- */
-TermSpec const& RobSubstitution::derefBound(TermSpec const& t_) const
-{
-  TermSpec const* t = &t_;
-  for(;;) {
-    if (t->isTerm()) {
-      return *t;
-    } else {
-      auto binding = _bindings.find(t->varSpec());
-      if (!binding) {
-        return *t;
-      } else {
-        t = &binding.unwrap();
-      }
-    }
-  }
-}
-
-template<class T, class Hash>
-void RobSubstitution::bind(Map<VarSpec, T, Hash>& map, const VarSpec& v, T b)
+template<class T>
+void RobSubstitution::bind(DirectVarMap<T>& map, const VarSpec& v, T b)
 {
   if(bdIsRecording()) {
     ASS(map.find(v).isNone());
     bdAdd(BacktrackObject::fromClosure([this, v, &map](){
       map.remove(v);
-      _applyMemo.reset();
+      if (!_applyMemo.isEmpty()) {
+        _applyMemo.reset();
+      }
     }));
   }
-  map.set(v,std::move(b));
-  _applyMemo.reset();
+  map.insertFresh(v,std::move(b));
+  if (!_applyMemo.isEmpty()) {
+    _applyMemo.reset();
+  }
 }
 
 
-unsigned RobSubstitution::findOrIntroduceOutputVariable(VarSpec v) const
+unsigned RobSubstitution::findOrIntroduceOutputVariableSlow(VarSpec v) const
 {
   if (!_startedBindingOutputVars) {
     _startedBindingOutputVars = true;
@@ -181,7 +163,9 @@ unsigned RobSubstitution::findOrIntroduceOutputVariable(VarSpec v) const
         _outputVarBindings.reset();
         _nextUnboundAvailable = 0;
         _startedBindingOutputVars = false;
-        _applyMemo.reset();
+        if (!_applyMemo.isEmpty()) {
+          _applyMemo.reset();
+        }
       }));
     }
   }
